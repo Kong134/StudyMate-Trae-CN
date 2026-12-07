@@ -249,102 +249,136 @@ while (1)
 <section class="callout warn"><h3 class="callout-title">这不是&quot;理论风险&quot;</h3><p>新手调试时很常见的操作：&quot;我把两个脚短接，让它们同步&quot;——如果都是推挽且输出相反，第一次上电就烧。</p>
 <p><strong>要短接两个引脚，至少一方必须是开漏</strong>（或都加上拉/串联电阻）。这样最坏情况只是&quot;谁拉低谁赢&quot;，没有短路通路。</p>
 </section>
-<h3>1.4 开漏的第一个用途：一根线上挂多个&quot;只能拉低&quot;的输出</h3>
-<p>想象三个设备共用一根<strong>故障线</strong>：</p>
+<h3>1.4 开漏的第一个用途：两个 GPIO 控制同一个 LED</h3>
+<p>先做一个看得见的实验。拿一个红色 LED、一个 470Ω 电阻，按下面接线：</p>
+<pre><code>3.3V ──[470Ω]──●──── LED ──── GND
+                │
+              PA0
+              PA1
+</code></pre>
+<p>PA0、PA1 都配成<strong>开漏输出</strong>，并且都接到电阻和 LED 之间的那个点（●）。</p>
+<p>现象：</p>
 <ul>
-<li>每个设备正常时：松手，不碰这根线；</li>
-<li>任何一个设备出故障：把线拉到地（0V）；</li>
-<li>线头上接一个 4.7kΩ 上拉电阻到 3.3V。</li>
+<li>PA0、PA1 都写 1（松手）：LED 亮；</li>
+<li>任意一个写 0（拉低）：LED 灭。</li>
 </ul>
-<p>结果：</p>
-<ul>
-<li>只要有一个设备拉低，整根线就是 0V；</li>
-<li>三个都正常、都松手，上拉电阻才把线拉到 3.3V。</li>
-</ul>
-<p>STM32 的开漏引脚就是这种设备：写 0 = 拉低（报故障），写 1 = 松手（正常）。把 PA0、PA1 都配成开漏，接到同一根线，就得到同样的效果。</p>
 <table>
 <thead>
 <tr>
 <th>PA0</th>
 <th>PA1</th>
-<th>线电平</th>
-<th>谁在拉</th>
+<th>那个点</th>
+<th>LED</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>0（拉低）</td>
-<td>0（拉低）</td>
-<td>0</td>
-<td>至少一个</td>
+<td>1（松手）</td>
+<td>1（松手）</td>
+<td>被电阻和 LED 拉高</td>
+<td>亮</td>
 </tr>
 <tr>
 <td>0（拉低）</td>
 <td>1（松手）</td>
-<td>0</td>
-<td>PA0</td>
+<td>0V</td>
+<td>灭</td>
 </tr>
 <tr>
 <td>1（松手）</td>
 <td>0（拉低）</td>
-<td>0</td>
-<td>PA1</td>
+<td>0V</td>
+<td>灭</td>
 </tr>
 <tr>
-<td>1（松手）</td>
-<td>1（松手）</td>
-<td>1</td>
-<td>没人，上拉电阻拉高</td>
+<td>0（拉低）</td>
+<td>0（拉低）</td>
+<td>0V</td>
+<td>灭</td>
 </tr>
 </tbody></table>
-<p>为什么叫&quot;线与&quot;：把&quot;松手&quot;记作 1，&quot;拉低&quot;记作 0，只有两个都是 1，线才是 1；任何一个 0，结果就是 0。这和逻辑&quot;与&quot;完全一样。</p>
+<p>只有<strong>两个都松手</strong>，LED 才亮；只要有一个拉低，LED 就灭。</p>
 
-<section class="callout note"><h3 class="callout-title">电流到底怎么走</h3><ul>
-<li>有人拉低时：电流从 3.3V → 上拉电阻 → 线 → 被拉低的那个脚 → GND。线被拉到接近 0V。</li>
-<li>全部松手时：没有电流，电阻上没有压降，线就停在 3.3V。</li>
+<section class="callout note"><h3 class="callout-title">那个点为什么不是 3.3V？</h3><p>红色 LED 导通后两端约 2V，所以 LED 亮时那个点被钳在 2V 左右，不是标准的 3.3V。这里用&quot;亮/灭&quot;表示&quot;1/0&quot;，不影响线与的道理；真要做一根标准的逻辑线，会把 LED 换成上拉电阻。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">为什么？看电流怎么走</h3><ul>
+<li>两个都松手：电流从 3.3V → 470Ω → 那个点 → LED → GND，LED 亮。</li>
+<li>任意一个拉低：电流从 3.3V → 470Ω → 那个点 → 被拉低的引脚 → GND。LED 两端都接近 0V，没有电流，所以灭。</li>
 </ul>
 </section>
+<p>这个结果就是&quot;<strong>全 1 才为 1</strong>&quot;：把&quot;松手&quot;记作 1，&quot;拉低&quot;记作 0，只有两个都是 1，那个点才是高，LED 才亮。所以它叫<strong>线与</strong>（wired-AND）。</p>
 
-<section class="callout key"><h3 class="callout-title">一句话记法</h3><p><strong>开漏的 0 = &quot;我拉低&quot;，1 = &quot;我松手&quot;；线高不高，看有没有人拉低。</strong></p>
+<section class="callout key"><h3 class="callout-title">一句话记法</h3><p><strong>开漏的 0 = &quot;我拉低&quot;，1 = &quot;我松手&quot;；只有所有人松手，线才是高。</strong></p>
 </section>
 
-<section class="callout note"><h3 class="callout-title">为什么推挽不能这么接</h3><p>推挽写 1 不是松手，而是主动把线顶到 3.3V。一个推挽顶高、另一个推挽拉低，就是 3.3V 对 GND 短路。</p>
+<section class="callout warn"><h3 class="callout-title">配错会看到什么</h3><p>如果 PA0、PA1 配成<strong>推挽</strong>：</p>
+<ul>
+<li>一个写 1、一个写 0：3.3V 直接对 GND，IO 会发烫，时间长了可能烧；</li>
+<li>LED 可能忽明忽暗，取决于两个输出谁&quot;顶&quot;得更狠。</li>
+</ul>
+<p>开漏不会出现这种&quot;对顶&quot;，因为它只会拉低，不会主动顶高。</p>
 </section>
-<h3>1.5 开漏的第二个用途：用 3.3V 去控制 5V 的模块</h3>
-<p>场景：你有一个 5V 供电的 LED 模块，它的控制线要 5V 才算&quot;高&quot;；STM32 推挽最多只给 3.3V，模块不认。</p>
-<p>接法：PA0 配开漏，控制线上用 4.7kΩ 电阻上拉到 5V。</p>
+<h3>1.5 开漏的第二个用途：用 3.3V 控制 5V 的 LED</h3>
+<p>再做一个实验。这次用 5V 电源、红色 LED、470Ω 电阻：</p>
+<pre><code>5V ── LED ──[470Ω]──● PA0
+                     │
+                  (内部开关)
+                     │
+                    GND
+</code></pre>
+<p>PA0 仍然配成开漏输出。</p>
+<p>现象：</p>
+<ul>
+<li>PA0 写 0：LED 亮；</li>
+<li>PA0 写 1：LED 灭。</li>
+</ul>
+
+<section class="callout note"><h3 class="callout-title">5V 是谁给的？</h3><ul>
+<li>写 0 时，PA0 内部的下开关闭合，把 LED 下端拉到 GND。电流从 <strong>5V → LED → 470Ω → PA0 → GND</strong>，LED 亮。</li>
+<li>写 1 时，PA0 松手，电路断开，没有电流，LED 灭。</li>
+</ul>
+<p><strong>5V 是外部 5V 电源提供的，PA0 从来没有输出 5V。它只负责把下端拉低。</strong></p>
+</section>
+<p>如果外部不是 LED，而是一个&quot;要 5V 才算高&quot;的控制脚，把 LED 换成控制脚，再加一个上拉到 5V 的电阻：</p>
+<pre><code>5V ──[4.7kΩ]──●── 控制脚
+               │
+              PA0
+</code></pre>
 <table>
 <thead>
 <tr>
 <th>PA0 写</th>
-<th>下开关</th>
-<th>控制线</th>
-<th>电流怎么走</th>
+<th>控制脚</th>
+<th>模块看到</th>
 </tr>
 </thead>
 <tbody><tr>
 <td>0</td>
-<td>闭合</td>
 <td>0V</td>
-<td>5V → 电阻 → PA0 → GND</td>
+<td>低</td>
 </tr>
 <tr>
 <td>1</td>
-<td>断开</td>
-<td>5V</td>
-<td>没有电流，电阻上没有压降</td>
+<td>5V（电阻上拉）</td>
+<td>高</td>
 </tr>
 </tbody></table>
-<p>写 1 时，5V 电源通过电阻把控制线拉到 5V；STM32 本身不输出 5V，它只是&quot;松手&quot;。</p>
+<p>这就是<strong>电平转换</strong>：STM32 内部还是 3.3V，但控制脚的高电平由 5V 上拉电阻决定。STM32 只负责拉低，高电平由 5V 电源&quot;送&quot;上去。</p>
 <p>推挽为什么不行：</p>
 <ul>
-<li>推挽写 1 会把控制线顶到 3.3V，模块不认 3.3V 为高；</li>
-<li>如果控制线上本来有 5V，推挽写 1 还会把 5V 往芯片里倒灌。</li>
+<li>推挽写 1 会把控制脚顶到 3.3V，5V 模块不认 3.3V 为高；</li>
+<li>如果控制脚上本来有 5V，推挽写 1 还会把 5V 往芯片里倒灌。</li>
 </ul>
 
 <section class="callout key"><h3 class="callout-title">一句话记法</h3><p><strong>开漏 + 5V 上拉：STM32 只负责拉低，高电平由 5V 电源通过电阻提供。</strong></p>
 </section>
 
-<section class="callout warn"><h3 class="callout-title">5V 上拉不是所有引脚都能用</h3><p>只有数据手册标 <strong>FT（5V 容忍）</strong> 的引脚，才能在&quot;松手&quot;时承受 5V。非 FT 引脚的上保护二极管会把电压钳在 VDD 附近，并可能把电流倒灌进芯片。</p>
+<section class="callout warn"><h3 class="callout-title">配错会看到什么</h3><ul>
+<li>推挽直接接 5V 模块：高电平只有 3.3V，模块可能不动作；外部 5V 还可能倒灌。</li>
+<li>开漏忘了上拉：PA0 松手时控制脚悬空，模块可能乱触发；用万用表量会看到电压飘。</li>
+<li>非 FT 引脚接 5V 上拉：可能被保护二极管钳位、倒灌，发热甚至损坏。</li>
+</ul>
+<p>只有数据手册标 <strong>FT（5V 容忍）</strong> 的引脚，才能在&quot;松手&quot;时承受 5V。非 FT 引脚的上保护二极管会把电压钳在 VDD 附近，并可能把电流倒灌进芯片。</p>
 <p>上拉电压不能超过引脚耐压（FT 引脚通常 5.5V）。模拟功能、部分特殊引脚要单独查手册；不确定就用 3.3V 上拉，或加专用电平转换芯片。</p>
 <p>另外，5V 电源和 STM32 必须<strong>共地</strong>，否则两边没有共同的 0V 参考。如果对方是<strong>推挽输出</strong>，也不能直接和开漏对接：对方输出高、你输出低时仍然会短路。</p>
 </section>
@@ -368,7 +402,7 @@ while (1)
 <td>要快速充放电</td>
 </tr>
 <tr>
-<td>两个开漏输出接同一根线</td>
+<td>两个开漏输出控制同一个 LED</td>
 <td>开漏</td>
 <td>实现线与，避免短路</td>
 </tr>
@@ -396,7 +430,7 @@ while (1)
 </div></details></section>
 
 <section class="callout exercise"><h3 class="callout-title">练习 2：判断该用哪种</h3><p>下面四个场景分别该用推挽还是开漏？
-(1) 点亮一个 LED；(2) 和一个只接收电平、不主动驱动的 3.3V 芯片引脚相连；(3) 两个开漏输出脚接在同一根线上；(4) 输出 5V 高电平给一个外部电路。</p>
+(1) 点亮一个 LED；(2) 和一个只接收电平、不主动驱动的 3.3V 芯片引脚相连；(3) 两个开漏输出控制同一个 LED；(4) 输出 5V 高电平给一个外部电路。</p>
 
 <details class="answer"><summary>参考答案</summary><div class="answer-body"><p>(1) <strong>推挽</strong>。要主动提供电流。
 (2) <strong>推挽</strong>。对方不会反向驱动，没有短路风险。
@@ -1068,7 +1102,7 @@ void Error_Handler(void)
 
 <section class="callout selfcheck"><h3 class="callout-title">自检</h3><ul>
 <li><input disabled="" type="checkbox"> 我能画出推挽和开漏的内部结构，说出上管的差别</li>
-<li><input disabled="" type="checkbox"> 我能解释两个开漏输出接同一根线时，为什么不会短路</li>
+<li><input disabled="" type="checkbox"> 我能解释两个开漏输出控制同一个 LED 时，为什么不会短路</li>
 <li><input disabled="" type="checkbox"> 我能算出一个红色 LED 串 470Ω 时的电流</li>
 <li><input disabled="" type="checkbox"> 我知道单个 IO 的安全电流范围</li>
 <li><input disabled="" type="checkbox"> 我能说出 BSRR 比 ODR 好在哪</li>
