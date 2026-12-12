@@ -219,16 +219,82 @@ while (1)
 
 ### 1.4 开漏的第一个用途：两个 GPIO 控制同一个 LED
 
-先做一个看得见的实验。拿一个红色 LED、一个 470Ω 电阻，按下面接线：
+先做一个看得见的实验。你需要三样东西：
 
-```
-3.3V ──[470Ω]──●──── LED ──── GND
-                │
-              PA0
-              PA1
-```
+- 一个红色 LED：**长脚是正极（+），短脚是负极（−）**；
+- 一个 470Ω 电阻：两端不分正负；
+- 蓝板上的 3.3V、GND、PA0、PA1。
 
-PA0、PA1 都配成**开漏输出**，并且都接到电阻和 LED 之间的那个点（●）。
+<svg class="diagram" viewBox="0 0 460 400" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="两个开漏 GPIO 控制同一个 LED 的接线图">
+  <rect class="box" x="8" y="8" width="444" height="384" rx="12"/>
+  <text class="label" x="20" y="34" font-size="14">两个开漏输出控制同一个 LED</text>
+  <text class="sub" x="20" y="52" font-size="11">PA0、PA1 都接节点 A</text>
+
+  <line x1="30" y1="80" x2="430" y2="80" stroke="#c0392b" stroke-width="2.5"/>
+  <text class="sub" x="30" y="70" font-size="11">3.3V（蓝板 3.3V 引脚）</text>
+
+  <line x1="130" y1="80" x2="130" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <rect class="box" x="108" y="100" width="44" height="60" rx="5"/>
+  <text class="label" x="160" y="128" font-size="13">470Ω</text>
+  <text class="sub" x="160" y="145" font-size="10">两端不分正负</text>
+  <line x1="130" y1="160" x2="130" y2="195" stroke="#2c3e50" stroke-width="2"/>
+
+  <circle cx="130" cy="195" r="5.5" fill="#2c3e50"/>
+  <text class="label" x="142" y="190" font-size="13">节点 A</text>
+
+  <line x1="130" y1="195" x2="215" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <polygon points="215,173 215,217 250,195" fill="none" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="250" y1="173" x2="250" y2="217" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="250" y1="195" x2="310" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <text class="label" x="200" y="165" font-size="11">长脚 +</text>
+  <text class="label" x="255" y="165" font-size="11">短脚 −</text>
+  <text class="sub" x="220" y="235" font-size="10.5">红色 LED</text>
+
+  <line x1="310" y1="195" x2="310" y2="320" stroke="#27ae60" stroke-width="2.5"/>
+  <line x1="260" y1="320" x2="360" y2="320" stroke="#27ae60" stroke-width="2.5"/>
+  <text class="sub" x="260" y="338" font-size="11">GND（蓝板 GND）</text>
+
+  <line x1="130" y1="195" x2="130" y2="235" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="130" cy="235" r="5" fill="#2c3e50"/>
+  <line x1="75" y1="235" x2="195" y2="235" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="75" y1="235" x2="75" y2="255" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="195" y1="235" x2="195" y2="255" stroke="#2c3e50" stroke-width="2"/>
+  <rect class="box acc" x="30" y="255" width="90" height="42" rx="6"/>
+  <text class="label" x="55" y="280" font-size="13">PA0</text>
+  <text class="sub" x="45" y="294" font-size="9">开漏输出</text>
+  <rect class="box acc" x="150" y="255" width="90" height="42" rx="6"/>
+  <text class="label" x="175" y="280" font-size="13">PA1</text>
+  <text class="sub" x="165" y="294" font-size="9">开漏输出</text>
+</svg>
+
+::: note 接线就 5 步，一根一根对
+1. **3.3V** → 470Ω 的任意一端；
+2. 470Ω 的另一端 → **节点 A**（面包板上单独的一排孔，或者几根线拧在一起的那个点）；
+3. **节点 A** → LED 的**长脚（+）**；
+4. LED 的**短脚（−）** → **GND**；
+5. **节点 A** → **PA0**；**节点 A** → **PA1**。
+
+| 从 | 到 |
+| --- | --- |
+| 3.3V | 470Ω 一端 |
+| 470Ω 另一端 | 节点 A |
+| 节点 A | LED 长脚（+） |
+| LED 短脚（−） | GND |
+| 节点 A | PA0 |
+| 节点 A | PA1 |
+
+**节点 A 是 470Ω、LED 长脚、PA0、PA1 四个东西连在一起的那个点。** PA0、PA1 不是分别接在电阻的两端。
+
+面包板上：470Ω 一端插 3.3V 排，另一端插 A 排；LED 长脚插 A 排，短脚插 GND 排；PA0、PA1 各用一根杜邦线插到 A 排。
+:::
+
+::: warn 接错会看到什么
+- LED 长脚、短脚接反：LED 不亮。
+- PA0、PA1 接到 LED 的短脚（GND 侧）：LED 会一直亮，写 0 也关不掉。
+- PA0、PA1 只接了一个：另一个脚不起作用，LED 只受一个脚控制。
+:::
+
+PA0、PA1 都配成**开漏输出**，并且都接到节点 A。
 
 现象：
 
@@ -272,13 +338,63 @@ PA0、PA1 都配成**开漏输出**，并且都接到电阻和 LED 之间的那�
 
 再做一个实验。这次用 5V 电源、红色 LED、470Ω 电阻：
 
-```
-5V ── LED ──[470Ω]──● PA0
-                     │
-                  (内部开关)
-                     │
-                    GND
-```
+<svg class="diagram" viewBox="0 0 460 400" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="3.3V GPIO 控制 5V LED 的接线图">
+  <rect class="box" x="8" y="8" width="444" height="384" rx="12"/>
+  <text class="label" x="20" y="34" font-size="14">用 3.3V 控制 5V 的 LED</text>
+  <text class="sub" x="20" y="52" font-size="11">5V 只经过 LED 和电阻，PA0 只负责拉低</text>
+
+  <line x1="30" y1="80" x2="430" y2="80" stroke="#c0392b" stroke-width="2.5"/>
+  <text class="sub" x="30" y="70" font-size="11">5V 电源正极</text>
+
+  <line x1="140" y1="80" x2="140" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <polygon points="115,100 165,100 140,140" fill="none" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="115" y1="140" x2="165" y2="140" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="140" y1="140" x2="140" y2="165" stroke="#2c3e50" stroke-width="2"/>
+  <text class="label" x="175" y="112" font-size="11">长脚 +</text>
+  <text class="label" x="175" y="150" font-size="11">短脚 −</text>
+  <text class="sub" x="175" y="170" font-size="10.5">红色 LED</text>
+
+  <rect class="box" x="118" y="165" width="44" height="60" rx="5"/>
+  <text class="label" x="170" y="190" font-size="13">470Ω</text>
+  <text class="sub" x="170" y="207" font-size="10">两端不分正负</text>
+  <line x1="140" y1="225" x2="140" y2="260" stroke="#2c3e50" stroke-width="2"/>
+
+  <circle cx="140" cy="260" r="5" fill="#2c3e50"/>
+  <rect class="box acc" x="85" y="270" width="110" height="42" rx="6"/>
+  <text class="label" x="110" y="295" font-size="13">PA0</text>
+  <text class="sub" x="95" y="309" font-size="9">开漏输出</text>
+  <line x1="140" y1="312" x2="140" y2="340" stroke="#2c3e50" stroke-width="2" stroke-dasharray="5 4"/>
+  <text class="sub" x="30" y="360" font-size="10">芯片内部开关到 GND</text>
+
+  <line x1="30" y1="340" x2="430" y2="340" stroke="#27ae60" stroke-width="2.5"/>
+  <text class="sub" x="30" y="330" font-size="11">5V 负极 → GND（共地）</text>
+  <text class="sub" x="205" y="275" font-size="10.5">写 0：开关闭合，LED 亮</text>
+  <text class="sub" x="205" y="295" font-size="10.5">写 1：开关断开，LED 灭</text>
+</svg>
+
+::: note 接线就 4 步
+1. **5V 正极** → LED 的**长脚（+）**；
+2. LED 的**短脚（−）** → 470Ω 一端；
+3. 470Ω 另一端 → **PA0**；
+4. **5V 负极** → **STM32 的 GND**。
+
+| 从 | 到 |
+| --- | --- |
+| 5V 正极 | LED 长脚（+） |
+| LED 短脚（−） | 470Ω 一端 |
+| 470Ω 另一端 | PA0 |
+| 5V 负极 | STM32 GND |
+
+注意：这里没有把 5V 接到 PA0。**5V 只经过 LED 和电阻，PA0 接在电阻的下端。**
+
+面包板上：5V 正极 → LED 长脚；LED 短脚 → 470Ω → PA0；5V 负极 → GND 排。
+:::
+
+::: warn 接错会看到什么
+- LED 反接：不亮。
+- 5V 负极没接 STM32 的 GND：LED 不亮或乱闪，因为两边没有共同的 0V。
+- PA0 配成推挽：写 1 时 PA0 会把下端顶到 3.3V，LED 可能微亮或不灭，5V 还可能倒灌。
+:::
 
 PA0 仍然配成开漏输出。
 
@@ -296,11 +412,59 @@ PA0 仍然配成开漏输出。
 
 如果外部不是 LED，而是一个"要 5V 才算高"的控制脚，把 LED 换成控制脚，再加一个上拉到 5V 的电阻：
 
-```
-5V ──[4.7kΩ]──●── 控制脚
-               │
-              PA0
-```
+<svg class="diagram" viewBox="0 0 460 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="开漏加 5V 上拉控制 5V 模块的接线图">
+  <rect class="box" x="8" y="8" width="444" height="344" rx="12"/>
+  <text class="label" x="20" y="34" font-size="14">5V 模块控制脚：4.7kΩ 上拉</text>
+  <text class="sub" x="20" y="52" font-size="11">PA0 只负责拉低，高电平由 5V 提供</text>
+
+  <line x1="30" y1="80" x2="430" y2="80" stroke="#c0392b" stroke-width="2.5"/>
+  <text class="sub" x="30" y="70" font-size="11">5V 电源正极</text>
+
+  <line x1="140" y1="80" x2="140" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <rect class="box" x="118" y="100" width="44" height="60" rx="5"/>
+  <text class="label" x="170" y="128" font-size="13">4.7kΩ</text>
+  <text class="sub" x="170" y="145" font-size="10">上拉电阻</text>
+  <line x1="140" y1="160" x2="140" y2="195" stroke="#2c3e50" stroke-width="2"/>
+
+  <circle cx="140" cy="195" r="5" fill="#2c3e50"/>
+  <text class="label" x="152" y="190" font-size="13">节点 B</text>
+
+  <line x1="140" y1="195" x2="250" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <rect class="box acc" x="250" y="175" width="160" height="40" rx="6"/>
+  <text class="label" x="270" y="200" font-size="12">5V 控制脚</text>
+
+  <line x1="140" y1="195" x2="140" y2="235" stroke="#2c3e50" stroke-width="2"/>
+  <rect class="box acc" x="85" y="245" width="110" height="40" rx="6"/>
+  <text class="label" x="110" y="270" font-size="13">PA0</text>
+  <text class="sub" x="95" y="283" font-size="9">开漏输出</text>
+  <line x1="140" y1="285" x2="140" y2="315" stroke="#2c3e50" stroke-width="2" stroke-dasharray="5 4"/>
+  <text class="sub" x="230" y="305" font-size="10">内部开关到 GND</text>
+
+  <line x1="30" y1="315" x2="430" y2="315" stroke="#27ae60" stroke-width="2.5"/>
+  <text class="sub" x="30" y="330" font-size="11">5V 负极 → GND（共地）</text>
+  <text class="sub" x="280" y="240" font-size="10.5">控制脚只接收电平</text>
+  <text class="sub" x="280" y="258" font-size="10.5">PA0=0→0V；PA0=1→5V</text>
+</svg>
+
+::: note 接线就 5 步
+1. **5V 正极** → 4.7kΩ 一端；
+2. 4.7kΩ 另一端 → **节点 B**；
+3. **节点 B** → 5V 模块的控制脚；
+4. **节点 B** → **PA0**；
+5. **5V 负极** → **STM32 的 GND**。
+
+| 从 | 到 |
+| --- | --- |
+| 5V 正极 | 4.7kΩ 一端 |
+| 4.7kΩ 另一端 | 节点 B |
+| 节点 B | 5V 模块控制脚 |
+| 节点 B | PA0 |
+| 5V 负极 | STM32 GND |
+
+**节点 B 是 4.7kΩ、控制脚、PA0 三个东西连在一起的那个点。**
+
+注意：如果模块的控制脚内部已经有上拉电阻，就不要再外加这个 4.7kΩ，否则等效上拉会变强；先查模块资料或问卖家。
+:::
 
 | PA0 写 | 控制脚 | 模块看到 |
 | --- | --- | --- |
