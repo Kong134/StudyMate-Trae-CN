@@ -462,6 +462,27 @@ int fputc(int ch, FILE *f)
 
 <section class="callout project"><h3 class="callout-title">动手项目</h3><p><strong>串口命令行小工具</strong></p>
 <p>在 PA9(TX)/PA10(RX) 接 USB-TTL（注意 <strong>TX 接模块 RX、RX 接模块 TX、GND 共地</strong>），实现：</p>
+<table>
+<thead>
+<tr>
+<th>STM32</th>
+<th>USB-TTL</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>PA9（TX）</td>
+<td>RXD</td>
+</tr>
+<tr>
+<td>PA10（RX）</td>
+<td>TXD</td>
+</tr>
+<tr>
+<td>GND</td>
+<td>GND</td>
+</tr>
+</tbody></table>
+<p>USB-TTL 的电平选 <strong>3.3V</strong>；不要用 RS-232 的 ±12V 电平直接接单片机。TX/RX 接反的现象是“能发不能收”或完全没反应。</p>
 <ol>
 <li><code>printf</code> 重定向，上电打印 <code>&quot;STM32 ready\r\n&quot;</code>。</li>
 <li>用 IDLE + DMA 收不定长命令，支持：<ul>

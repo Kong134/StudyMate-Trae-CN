@@ -801,6 +801,14 @@ F103 的启动模式由 **BOOT0/BOOT1** 决定：
 
 只要把 BOOT0 拉高、复位，芯片就完全不看你的 Flash，**即使 App 和 Bootloader 都写坏了也能救回来**。然后用 STM32CubeProgrammer 或 FlyMcu 通过 PA9/PA10 重新烧。
 
+| STM32 | USB-TTL |
+| --- | --- |
+| PA9（TX） | RXD |
+| PA10（RX） | TXD |
+| GND | GND |
+
+USB-TTL 选 3.3V 电平；BOOT0 拉高后复位进入 Boot ROM，下载完把 BOOT0 拉低再复位。
+
 **做 IAP 实验前，先把 BOOT0 跳线/按钮准备好。** 这是唯一不会因为代码写错而失效的恢复手段。
 :::
 

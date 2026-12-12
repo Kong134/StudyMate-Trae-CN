@@ -82,6 +82,38 @@
 </ul>
 <p><strong>标准值：100kHz 用 4.7kΩ，400kHz 用 2.2kΩ，短线可以用 10kΩ。</strong></p>
 </section>
+<h3>1.1 接线：OLED 四根线怎么接</h3>
+<table>
+<thead>
+<tr>
+<th>OLED 模块丝印</th>
+<th>蓝板</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>VCC / VDD</td>
+<td>3.3V</td>
+</tr>
+<tr>
+<td>GND / VSS</td>
+<td>GND</td>
+</tr>
+<tr>
+<td>SCL / SCK</td>
+<td>PB6</td>
+</tr>
+<tr>
+<td>SDA</td>
+<td>PB7</td>
+</tr>
+</tbody></table>
+<p>注意：</p>
+<ul>
+<li>按<strong>丝印</strong>接，不要按四根线的排列顺序接，不同模块的顺序可能不同。</li>
+<li>VCC 先接 3.3V；除非模块明确写“3.3–5V”，不要接 5V。</li>
+<li>SCL/SDA 接反，屏幕通常不亮，<code>HAL_I2C_Master_Transmit</code> 返回 <code>HAL_ERROR</code>。</li>
+<li>模块背面如果有 4.7kΩ 上拉，不用再加；没有就补上。</li>
+</ul>
 <hr>
 <h2 id="sec-2">2. 三个必须认得的时序</h2>
 <p>I2C 没有片选线，靠<strong>起始和停止信号</strong>划分每一次通信。</p>

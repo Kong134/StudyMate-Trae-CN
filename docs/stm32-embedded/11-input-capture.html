@@ -643,6 +643,12 @@ void Error_Handler(void)
 
 <section class="callout project"><h3 class="callout-title">动手项目</h3><p><strong>旋钮调光 + 串口读数</strong></p>
 <p>硬件：EC11 编码器接 PA6/PA7，LED 接 PA0（PWM，s10 已会）。</p>
+<p><strong>编码器接线</strong>：</p>
+<ul>
+<li>模块带 VCC/GND：VCC → 3.3V，GND → GND；A → PA6，B → PA7；按键一端 → PB0，另一端 → GND。</li>
+<li>裸 EC11：公共端 → GND；A → PA6，B → PA7；按键一端 → PB0，另一端 → GND。</li>
+</ul>
+<p>A/B 接反只会让正反转方向相反，不会烧；方向不对就交换 A/B。</p>
 <p>要实现：</p>
 <ol>
 <li>编码器每转一格，LED 占空比变化 5%（范围 0~100%）。</li>

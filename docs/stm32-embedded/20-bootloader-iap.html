@@ -837,6 +837,27 @@ void Boot_MarkInvalid(void)
 <li>BOOT0 = 1：从**系统存储器（Boot ROM）**启动，跑 ST 出厂的串口下载程序。</li>
 </ul>
 <p>只要把 BOOT0 拉高、复位，芯片就完全不看你的 Flash，<strong>即使 App 和 Bootloader 都写坏了也能救回来</strong>。然后用 STM32CubeProgrammer 或 FlyMcu 通过 PA9/PA10 重新烧。</p>
+<table>
+<thead>
+<tr>
+<th>STM32</th>
+<th>USB-TTL</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>PA9（TX）</td>
+<td>RXD</td>
+</tr>
+<tr>
+<td>PA10（RX）</td>
+<td>TXD</td>
+</tr>
+<tr>
+<td>GND</td>
+<td>GND</td>
+</tr>
+</tbody></table>
+<p>USB-TTL 选 3.3V 电平；BOOT0 拉高后复位进入 Boot ROM，下载完把 BOOT0 拉低再复位。</p>
 <p><strong>做 IAP 实验前，先把 BOOT0 跳线/按钮准备好。</strong> 这是唯一不会因为代码写错而失效的恢复手段。</p>
 </section>
 <hr>

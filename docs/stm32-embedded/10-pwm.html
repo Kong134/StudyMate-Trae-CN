@@ -487,6 +487,27 @@ __HAL_TIM_SET_COMPARE(&amp;htim2, TIM_CHANNEL_1, ccr);                          
 
 <section class="callout warn"><h3 class="callout-title">舵机不能用 USB 直接供电</h3><p>普通 SG90 舵机堵转电流能到 700mA 以上，远超 USB 口和 ST-Link 的 3.3V 供电能力。</p>
 <p><strong>正确接法</strong>：舵机电源单独接 5V（电池或独立电源），<strong>GND 必须和单片机共地</strong>，信号线接 PA0。</p>
+<table>
+<thead>
+<tr>
+<th>舵机线</th>
+<th>接到</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>棕/黑（GND）</td>
+<td>5V 电源负极 + STM32 GND</td>
+</tr>
+<tr>
+<td>红（VCC）</td>
+<td>5V 电源正极</td>
+</tr>
+<tr>
+<td>橙/黄/白（信号）</td>
+<td>PA0</td>
+</tr>
+</tbody></table>
+<p>不同品牌颜色可能不同，以舵机标签为准；共地是必须的。</p>
 <p>不共地的现象：舵机乱抖、单片机复位。因为信号电平没有共同的参考零点。</p>
 </section>
 <hr>

@@ -193,6 +193,46 @@
 <hr>
 <h2 id="sec-3">3. W25Q64：SPI 的&quot;Hello World&quot;</h2>
 <p>W25Q64 是一颗 <strong>8MB（64Mbit）</strong> 的 SPI Flash，价格便宜、引脚少，几乎每块开发板都带。它的操作流程能覆盖 SPI 的所有要点。</p>
+<h3>3.0 接线：W25Q64 怎么接</h3>
+<table>
+<thead>
+<tr>
+<th>W25Q64 模块丝印</th>
+<th>蓝板</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>VCC</td>
+<td>3.3V</td>
+</tr>
+<tr>
+<td>GND</td>
+<td>GND</td>
+</tr>
+<tr>
+<td>CS / /CS</td>
+<td>PA4</td>
+</tr>
+<tr>
+<td>CLK / SCK</td>
+<td>PA5</td>
+</tr>
+<tr>
+<td>DI / MOSI</td>
+<td>PA7</td>
+</tr>
+<tr>
+<td>DO / MISO</td>
+<td>PA6</td>
+</tr>
+</tbody></table>
+<p>注意：</p>
+<ul>
+<li>CS 是软件控制的普通 GPIO，不是 SPI 外设自动产生的；每次操作前拉低，结束后拉高。</li>
+<li>W25Q64 是 3.3V 器件，VCC 不要接 5V。</li>
+<li>DI/DO 不要和 MOSI/MISO 接反；接反的典型现象是 JEDEC ID 读回 <code>FF FF FF</code>。</li>
+<li>必须共地；杜邦线尽量短，调试时先把 SPI 时钟降到 1MHz。</li>
+</ul>
 <h3>3.1 常用命令</h3>
 <table>
 <thead>

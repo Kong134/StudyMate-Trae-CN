@@ -112,6 +112,18 @@ duration: 180
 | PB5 | 蜂鸣器 | 推挽输出 | 经三极管驱动 |
 | PC13 | 板载 LED | 推挽输出 | 低电平亮 |
 
+### 3.1 模块接线表
+
+| 模块 | 模块引脚 | 蓝板 |
+| --- | --- | --- |
+| OLED | VCC / GND / SCL / SDA | 3.3V / GND / PB6 / PB7 |
+| NTC 分压 | 3.3V — 10kΩ — PA0 — NTC — GND | PA0 取中间点 |
+| 按键 1 | 一端 PB0，另一端 GND | 内部上拉 |
+| 按键 2 | 一端 PB1，另一端 GND | 内部上拉 |
+| USB-TTL | RXD / TXD / GND | PA9 / PA10 / GND（交叉） |
+
+NTC 分压的中间点就是 PA0：3.3V 先过 10kΩ 到 PA0，再从 PA0 过 NTC 到 GND。不要把这几个元件接到 5V。
+
 ::: warn 引脚冲突是"玄学 bug"的头号来源
 常见冲突：
 

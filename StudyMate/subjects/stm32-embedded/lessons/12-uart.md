@@ -470,6 +470,14 @@ $$\text{实际波特率} = \frac{36\,000\,000}{16 \times 468.75} = 4800$$
 
 在 PA9(TX)/PA10(RX) 接 USB-TTL（注意 **TX 接模块 RX、RX 接模块 TX、GND 共地**），实现：
 
+| STM32 | USB-TTL |
+| --- | --- |
+| PA9（TX） | RXD |
+| PA10（RX） | TXD |
+| GND | GND |
+
+USB-TTL 的电平选 **3.3V**；不要用 RS-232 的 ±12V 电平直接接单片机。TX/RX 接反的现象是“能发不能收”或完全没反应。
+
 1. `printf` 重定向，上电打印 `"STM32 ready\r\n"`。
 2. 用 IDLE + DMA 收不定长命令，支持：
    - `led on` / `led off` → 控制 PC13

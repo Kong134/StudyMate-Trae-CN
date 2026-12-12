@@ -46,35 +46,112 @@ STM32 每个 IO 内部都有两个可选接通的电阻：
 
 ## 2. 按键电路：为什么几乎总是"上拉 + 接地"
 
-最常见的按键接法只有两种：
+最常见的按键接法只有两种。先看图，再按图下面的接线表一根一根接。
 
-<svg class="diagram" viewBox="0 0 820 300" xmlns="http://www.w3.org/2000/svg">
-  <rect class="box" x="16" y="18" width="380" height="264" rx="12"/>
-  <text class="label" x="36" y="44" font-size="12.5">接法 A：按键接地 + 上拉</text>
+<svg class="diagram" viewBox="0 0 460 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="接法 A：上拉电阻加按键接地">
+  <rect class="box" x="8" y="8" width="444" height="324" rx="12"/>
+  <text class="label" x="20" y="34" font-size="14">接法 A：上拉电阻 + 按键接地</text>
+  <text class="sub" x="20" y="52" font-size="11">松开高、按下低，最常用</text>
 
-  <text class="sub" x="48" y="76" font-size="11">3.3V ──[ 内部/外部上拉 ]──┬── PA0</text>
-  <text class="sub" x="48" y="100" font-size="11">　　　　　　　　　　　　│</text>
-  <text class="sub" x="48" y="124" font-size="11">　　　　　　　　　　　 [按键]</text>
-  <text class="sub" x="48" y="148" font-size="11">　　　　　　　　　　　　│</text>
-  <text class="sub" x="48" y="172" font-size="11">　　　　　　　　　　　 GND</text>
+  <line x1="30" y1="75" x2="430" y2="75" stroke="#c0392b" stroke-width="2.5"/>
+  <text class="sub" x="30" y="65" font-size="11">3.3V（蓝板 3.3V 引脚）</text>
 
-  <text class="sub" x="48" y="212" font-size="11">松开：读到 <tspan font-size="12">1</tspan></text>
-  <text class="sub" x="48" y="234" font-size="11">按下：读到 <tspan font-size="12">0</tspan></text>
-  <text class="sub" x="48" y="262" font-size="10.5">→ 常用，因为"低电平有效"抗干扰更好</text>
+  <line x1="130" y1="75" x2="130" y2="95" stroke="#2c3e50" stroke-width="2"/>
+  <rect class="box" x="108" y="95" width="44" height="60" rx="5"/>
+  <text class="label" x="160" y="125" font-size="13">10kΩ</text>
+  <text class="sub" x="160" y="142" font-size="10">上拉电阻</text>
+  <line x1="130" y1="155" x2="130" y2="190" stroke="#2c3e50" stroke-width="2"/>
 
-  <rect class="box" x="424" y="18" width="380" height="264" rx="12"/>
-  <text class="label" x="444" y="44" font-size="12.5">接法 B：按键接 3.3V + 下拉</text>
+  <circle cx="130" cy="190" r="5.5" fill="#2c3e50"/>
+  <text class="label" x="142" y="185" font-size="13">节点 A</text>
 
-  <text class="sub" x="456" y="76" font-size="11">3.3V ──[按键]──┬── PA0</text>
-  <text class="sub" x="456" y="100" font-size="11">　　　　　　　 │</text>
-  <text class="sub" x="456" y="124" font-size="11">　　　　　 [ 下拉电阻 ]</text>
-  <text class="sub" x="456" y="148" font-size="11">　　　　　　　 │</text>
-  <text class="sub" x="456" y="172" font-size="11">　　　　　　　GND</text>
+  <line x1="130" y1="190" x2="225" y2="190" stroke="#2c3e50" stroke-width="2"/>
+  <rect class="box acc" x="225" y="170" width="125" height="40" rx="6"/>
+  <text class="label" x="245" y="195" font-size="12">PA0</text>
 
-  <text class="sub" x="456" y="212" font-size="11">松开：读到 <tspan font-size="12">0</tspan></text>
-  <text class="sub" x="456" y="234" font-size="11">按下：读到 <tspan font-size="12">1</tspan></text>
-  <text class="sub" x="456" y="262" font-size="10.5">→ 也可用，但长线上"串入干扰"更容易误触发</text>
+  <line x1="130" y1="190" x2="130" y2="220" stroke="#2c3e50" stroke-width="2"/>
+  <rect class="box acc" x="90" y="220" width="80" height="40" rx="6"/>
+  <text class="label" x="112" y="245" font-size="12">按键</text>
+  <line x1="130" y1="260" x2="130" y2="290" stroke="#27ae60" stroke-width="2.5"/>
+  <line x1="80" y1="290" x2="220" y2="290" stroke="#27ae60" stroke-width="2.5"/>
+  <text class="sub" x="80" y="310" font-size="11">GND（蓝板 GND 引脚）</text>
+
+  <text class="sub" x="230" y="240" font-size="11">松开：PA0 = 1</text>
+  <text class="sub" x="230" y="260" font-size="11">按下：PA0 = 0</text>
 </svg>
+
+::: note 接法 A 接线 5 步
+1. **3.3V** → 10kΩ 一端；
+2. 10kΩ 另一端 → **节点 A**；
+3. **节点 A** → **PA0**；
+4. **节点 A** → **按键一端**；
+5. **按键另一端** → **GND**。
+
+| 从 | 到 |
+| --- | --- |
+| 3.3V | 10kΩ 一端 |
+| 10kΩ 另一端 | 节点 A |
+| 节点 A | PA0 |
+| 节点 A | 按键一端 |
+| 按键另一端 | GND |
+
+**节点 A 是 10kΩ、PA0、按键一端三个东西连在一起的点。** 按键不分正负，另外两端随便哪端接节点 A、哪端接 GND 都可以。
+:::
+
+<svg class="diagram" viewBox="0 0 460 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="接法 B：按键接 3.3V 加下拉电阻">
+  <rect class="box" x="8" y="8" width="444" height="324" rx="12"/>
+  <text class="label" x="20" y="34" font-size="14">接法 B：按键接 3.3V + 下拉</text>
+  <text class="sub" x="20" y="52" font-size="11">松开低、按下高</text>
+
+  <line x1="30" y1="75" x2="430" y2="75" stroke="#c0392b" stroke-width="2.5"/>
+  <text class="sub" x="30" y="65" font-size="11">3.3V（蓝板 3.3V 引脚）</text>
+
+  <line x1="130" y1="75" x2="130" y2="95" stroke="#2c3e50" stroke-width="2"/>
+  <rect class="box acc" x="90" y="95" width="80" height="40" rx="6"/>
+  <text class="label" x="112" y="120" font-size="12">按键</text>
+  <line x1="130" y1="135" x2="130" y2="180" stroke="#2c3e50" stroke-width="2"/>
+
+  <circle cx="130" cy="180" r="5.5" fill="#2c3e50"/>
+  <text class="label" x="142" y="175" font-size="13">节点 B</text>
+
+  <line x1="130" y1="180" x2="225" y2="180" stroke="#2c3e50" stroke-width="2"/>
+  <rect class="box acc" x="225" y="160" width="125" height="40" rx="6"/>
+  <text class="label" x="245" y="185" font-size="12">PA0</text>
+
+  <line x1="130" y1="180" x2="130" y2="210" stroke="#2c3e50" stroke-width="2"/>
+  <rect class="box" x="108" y="210" width="44" height="60" rx="5"/>
+  <text class="label" x="160" y="240" font-size="13">10kΩ</text>
+  <text class="sub" x="160" y="257" font-size="10">下拉电阻</text>
+  <line x1="130" y1="270" x2="130" y2="300" stroke="#27ae60" stroke-width="2.5"/>
+  <line x1="80" y1="300" x2="220" y2="300" stroke="#27ae60" stroke-width="2.5"/>
+  <text class="sub" x="80" y="320" font-size="11">GND（蓝板 GND 引脚）</text>
+
+  <text class="sub" x="230" y="230" font-size="11">松开：PA0 = 0</text>
+  <text class="sub" x="230" y="250" font-size="11">按下：PA0 = 1</text>
+</svg>
+
+::: note 接法 B 接线 5 步
+1. **3.3V** → **按键一端**；
+2. **按键另一端** → **节点 B**；
+3. **节点 B** → **PA0**；
+4. **节点 B** → 10kΩ 一端；
+5. 10kΩ 另一端 → **GND**。
+
+| 从 | 到 |
+| --- | --- |
+| 3.3V | 按键一端 |
+| 按键另一端 | 节点 B |
+| 节点 B | PA0 |
+| 节点 B | 10kΩ 一端 |
+| 10kΩ 另一端 | GND |
+:::
+
+::: warn 接错会看到什么
+- **接法 A 忘了上拉**：PA0 悬空，松开时读数乱跳；按下才稳定为 0。
+- **接法 A 把按键另一端接到 3.3V**（而不是 GND）：松开、按下都读到 1，按键失效。
+- **接法 B 忘了下拉**：松开时读数乱跳；按下才稳定为 1。
+- **接法 B 把按键另一端接到 GND**（而不是 3.3V）：松开、按下都读到 0，按键失效。
+:::
 
 为什么接法 A 更常见？三个理由：
 

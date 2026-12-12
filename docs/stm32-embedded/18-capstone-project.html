@@ -204,6 +204,42 @@
 <td>低电平亮</td>
 </tr>
 </tbody></table>
+<h3>3.1 模块接线表</h3>
+<table>
+<thead>
+<tr>
+<th>模块</th>
+<th>模块引脚</th>
+<th>蓝板</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>OLED</td>
+<td>VCC / GND / SCL / SDA</td>
+<td>3.3V / GND / PB6 / PB7</td>
+</tr>
+<tr>
+<td>NTC 分压</td>
+<td>3.3V — 10kΩ — PA0 — NTC — GND</td>
+<td>PA0 取中间点</td>
+</tr>
+<tr>
+<td>按键 1</td>
+<td>一端 PB0，另一端 GND</td>
+<td>内部上拉</td>
+</tr>
+<tr>
+<td>按键 2</td>
+<td>一端 PB1，另一端 GND</td>
+<td>内部上拉</td>
+</tr>
+<tr>
+<td>USB-TTL</td>
+<td>RXD / TXD / GND</td>
+<td>PA9 / PA10 / GND（交叉）</td>
+</tr>
+</tbody></table>
+<p>NTC 分压的中间点就是 PA0：3.3V 先过 10kΩ 到 PA0，再从 PA0 过 NTC 到 GND。不要把这几个元件接到 5V。</p>
 
 <section class="callout warn"><h3 class="callout-title">引脚冲突是&quot;玄学 bug&quot;的头号来源</h3><p>常见冲突：</p>
 <ul>
