@@ -341,6 +341,10 @@ while (1)
 <p>面包板上：470Ω 一端插 3.3V 排，另一端插 A 排；LED 长脚插 A 排，短脚插 GND 排；PA0、PA1 各用一根杜邦线插到 A 排。</p>
 </section>
 
+<section class="callout note"><h3 class="callout-title">节点 A 不是“选一个接”</h3><p>节点 A 是一根导线上的同一个点，不是元件。470Ω 一端、LED 长脚、PA0、PA1 <strong>四样东西必须同时接在这个点上</strong>；不是“用 PA0 就连 PA0，用 PA1 就连 PA1”。</p>
+<p>PA0、PA1 都接着，代码里让哪个拉低，哪个就起作用；另一个写 1 松手，不干扰。</p>
+</section>
+
 <section class="callout warn"><h3 class="callout-title">接错会看到什么</h3><ul>
 <li>LED 长脚、短脚接反：LED 不亮。</li>
 <li>PA0、PA1 接到 LED 的短脚（GND 侧）：LED 会一直亮，写 0 也关不掉。</li>
