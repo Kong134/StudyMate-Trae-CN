@@ -158,24 +158,28 @@
 <td>...</td>
 </tr>
 <tr>
-<td><code>0x3C</code></td>
+<td><code>0x2C</code></td>
 <td><code>SVC_Handler</code></td>
 </tr>
 <tr>
-<td><code>0x40</code></td>
+<td><code>0x30</code></td>
 <td><code>DebugMon_Handler</code></td>
 </tr>
 <tr>
-<td><code>0x44</code></td>
+<td><code>0x34</code></td>
+<td>保留</td>
+</tr>
+<tr>
+<td><code>0x38</code></td>
 <td><code>PendSV_Handler</code></td>
 </tr>
 <tr>
-<td><code>0x48</code></td>
+<td><code>0x3C</code></td>
 <td><code>SysTick_Handler</code></td>
 </tr>
 <tr>
-<td><code>0x4C</code> 起</td>
-<td>外设中断：<code>WWDG</code>、<code>PVD</code>、<code>EXTI0</code>、<code>EXTI1</code>…</td>
+<td><code>0x40</code> 起</td>
+<td>外设中断：<code>WWDG</code>(0x40)、<code>PVD</code>(0x44)、<code>TAMPER</code>(0x48)、<code>RTC</code>(0x4C)、<code>FLASH</code>(0x50)、<code>RCC</code>(0x54)、<code>EXTI0</code>(0x58)…</td>
 </tr>
 </tbody></table>
 

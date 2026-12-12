@@ -339,7 +339,7 @@ void Error_Handler(void)
 </ul>
 </section>
 
-<section class="callout note"><h3 class="callout-title">为什么不用 `HAL_UART_Receive_IT`</h3><p><code>HAL_UART_Receive_IT(&amp;huart1, buf, 10)</code> 是<strong>定长</strong>的：收满 10 字节才回调一次。对 <code>&quot;OK\r\n&quot;</code>（4 字节）永远等不到；对 200 字节的长包又只给你前 10 个。想用中断做不定长，只能&quot;每次收 1 字节、在回调里再挂一次&quot;，115200 下每秒 11520 次中断，CPU 一半时间在进进出出。<strong>IDLE + DMA 是同一件事的省力版本：搬运不花 CPU，只在包尾打断一次。</strong></p>
+<section class="callout note"><h3 class="callout-title">为什么不用 `HAL_UART_Receive_IT`</h3><p><code>HAL_UART_Receive_IT(&amp;huart1, buf, 10)</code> 是<strong>定长</strong>的：收满 10 字节才回调一次。对 <code>&quot;OK\r\n&quot;</code>（4 字节）永远等不到；对 200 字节的长包又只给你前 10 个。想用中断做不定长，只能&quot;每次收 1 字节、在回调里再挂一次&quot;，115200 下每秒 11520 次中断；按每次 1<del>3μs 算，CPU 占用约 2%</del>4%，真正麻烦的是每字节都要重挂 + 延迟解析，不是 CPU 被吃光。<strong>IDLE + DMA 是同一件事的省力版本：搬运不花 CPU，只在包尾打断一次。</strong></p>
 </section>
 
 <section class="callout note"><h3 class="callout-title">哪些代码&quot;故意没写&quot;</h3><p><code>MX_USART1_UART_Init()</code> 负责 BRR/字长/停止位；<code>HAL_UART_MspInit()</code>（在 <code>Core/Src/usart.c</code>）负责开 USART1 和 DMA 时钟、把 PA9/PA10 配成复用推挽、把 <code>hdma_usart1_rx</code> 绑到 <code>huart1.hdmarx</code>；<code>MX_DMA_Init()</code> 开 DMA1 时钟和 NVIC。<strong>这些手写只会漏</strong>：漏了 <code>MX_DMA_Init</code> 的典型现象是 <code>HAL_UART_Receive_DMA</code> 返回 <code>HAL_ERROR</code>、一个字节也收不到。</p>

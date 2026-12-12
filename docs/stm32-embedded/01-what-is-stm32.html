@@ -317,7 +317,7 @@
 <ul>
 <li><strong>掉电就丢的是 SRAM</strong>，Flash 里的东西断电不丢，所以配置参数要存 Flash 而不是普通变量。</li>
 <li><strong><code>0x2000_0000</code> 往上是 20KB</strong>，你定义一个 <code>float buf[6000]</code> 就是 24KB，编译能过但链接会报 <code>region RAM overflowed</code>，因为根本放不下。</li>
-<li><strong>外设也是&quot;地址&quot;</strong>：你在代码里写 <code>GPIOA-&gt;ODR = 0x2000</code>，本质上是在往 <code>0x4002_080C</code> 这个地址写值。HAL 库只是替你在做这件事。</li>
+<li><strong>外设也是&quot;地址&quot;</strong>：你在代码里写 <code>GPIOA-&gt;ODR = 0x2000</code>，本质上是在往 <code>0x4001_080C</code> 这个地址写值（GPIOA 基址 <code>0x4001_0800</code> + ODR 偏移 <code>0x0C</code>）。HAL 库只是替你在做这件事。</li>
 </ul>
 
 <section class="callout key"><h3 class="callout-title">关键结论</h3><p><strong>把外设看成&quot;内存地址&quot;</strong>，是从&quot;会用库&quot;到&quot;懂单片机&quot;的分水岭，也是面试里&quot;寄存器映射&quot;这类问题的标准答案。</p>

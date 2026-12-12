@@ -386,7 +386,7 @@ void BSP_PowerEnterStopOnce(void)
 :::
 
 ::: note 看门狗在 Stop 模式里还在跑
-这条很容易被忽略：STM32F1 的 IWDG 挂在 VDD 域，**进入 Stop 后它照样计数**（Standby 才停）。
+这条很容易被忽略：STM32F1 的 IWDG 挂在 VDD 域，由 LSI 供时钟，**Sleep、Stop、Standby 三种低功耗模式下都继续计数**，Standby 也不会停。
 
 所以"2 秒看门狗 + 进 Stop 等按键"会互相打架：用户 3 秒不按键，芯片就被狗复位。工程上有两种正解（外加一个调试手段）：
 

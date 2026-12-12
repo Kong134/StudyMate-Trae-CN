@@ -225,7 +225,7 @@ SWD 下载 = <strong>外部工具直接改芯片的 Flash</strong>（芯片配�
 <tr>
 <td>GPIO mode</td>
 <td><strong>Output Push Pull</strong>（推挽）</td>
-<td>推挽能主动输出高和低。开漏（Open Drain）只能主动拉低，要亮灯必须外接上拉电阻，这里不需要</td>
+<td>推挽能主动输出高和低。开漏（Open Drain）只能主动拉低，不能主动输出高；对蓝板这种低电平点亮的 LED 也能用（它只负责拉低），但推挽更简单、通用</td>
 </tr>
 <tr>
 <td>GPIO Pull-up/Pull-down</td>
@@ -404,9 +404,14 @@ RCC-&gt;CFGR |= RCC_CFGR_SW_PLL;                       // 切 SYSCLK 到 PLL
 <li><strong>栈和堆的大小</strong>在 <code>startup_stm32f103xb.s</code>：<code>Stack_Size = 0x400</code>（1KB）、<code>Heap_Size = 0x200</code>（512B）。这个汇编文件由 CubeMX 按芯片型号带进来，不用手写。但要知道 1KB 很小：函数里开 <code>uint8_t buf[1500]</code> 局部数组就会踩穿栈，现象是&quot;一进函数就 HardFault&quot;，而编译完全不报错。</li>
 </ul>
 
-<section class="callout warn"><h3 class="callout-title">一个非常经典的现象：程序慢了大约 9 倍</h3><p>如果晶振没起振（虚焊、负载电容不对、或者你根本没焊晶振），<code>HAL_RCC_OscConfig()</code> 会返回 <code>HAL_ERROR</code>。此时 PLL 无法工作，芯片<strong>回落到内部 HSI 8MHz</strong>继续跑——不报错，不崩溃，只是所有定时都慢了 9 倍。</p>
-<p>字幕第 13 集里作者遇到过一模一样的事：他画的板子把晶振两个脚焊短路了，定时器定 1 秒实际过了约 9 秒。</p>
-<p><strong>判断方法</strong>：用调试器看 <code>SystemCoreClock</code> 变量，正常应该是 <code>72000000</code>，如果是 <code>8000000</code>，就是 HSE 起振失败。这个变量是排查时钟问题的第一现场。</p>
+<section class="callout warn"><h3 class="callout-title">一个非常经典的现象：程序慢了大约 9 倍</h3><p>如果晶振没起振（虚焊、负载电容不对、或者你根本没焊晶振），<code>HAL_RCC_OscConfig()</code> 会返回 <code>HAL_ERROR</code>。</p>
+<p><strong>结果取决于代码有没有检查返回值</strong>：</p>
+<ul>
+<li>本课的 <code>SystemClock_Config()</code> 检查了返回值，失败会调用 <code>Error_Handler()</code>，程序停在 <code>__disable_irq()</code> + 死循环里，现象是<strong>灯完全不闪</strong>。</li>
+<li>只有不检查返回值、继续往下跑的工程，才会回落到内部 HSI 8MHz，表现为所有定时慢约 9 倍。</li>
+</ul>
+<p>字幕第 13 集里作者遇到的是后一种：他画的板子把晶振两个脚焊短路了，定时器定 1 秒实际过了约 9 秒。</p>
+<p><strong>判断方法</strong>：用调试器看 <code>SystemCoreClock</code> 变量，正常应该是 <code>72000000</code>，如果是 <code>8000000</code>，就是 HSE 起振失败。如果程序停在 <code>Error_Handler()</code>，先查晶振和负载电容。</p>
 </section>
 <h3><code>MX_GPIO_Init()</code></h3>
 <p>如果你在 3.6 勾了&quot;每个外设生成一对 .c/.h&quot;，这个函数在 <code>Core/Src/gpio.c</code>，<code>main.c</code> 只是通过 <code>gpio.h</code> 调用它。这两个文件由 CubeMX 生成，内容就是下面这样，不用手写：</p>
@@ -455,7 +460,7 @@ void MX_GPIO_Init(void)
 </code></pre>
 <p>这段没有时钟配置那种&quot;仪式感&quot;，但每个字段的坑一点没少：</p>
 <ul>
-<li><strong><code>Mode = GPIO_MODE_OUTPUT_PP</code></strong>：写成 <code>GPIO_MODE_OUTPUT_OD</code>（开漏）也不报错，但灯永远点不亮——开漏没有上管，拉不高，第 3 课细讲。写成 <code>GPIO_MODE_INPUT</code> 更常见，现象是&quot;写什么都不变&quot;，因为你把输入脚当输出用，写 <code>ODR</code> 根本不影响引脚。</li>
+<li><strong><code>Mode = GPIO_MODE_OUTPUT_PP</code></strong>：写成 <code>GPIO_MODE_OUTPUT_OD</code>（开漏）也不报错。对蓝板这种&quot;3.3V→电阻→LED→PC13&quot;的低电平点亮接法，开漏其实也能点亮，因为它能拉低（灌电流）；它不能用于&quot;LED 接 GND、需要引脚输出高&quot;的拉电流接法。这里选推挽是为了简单、通用。写成 <code>GPIO_MODE_INPUT</code> 更常见，现象是&quot;写什么都不变&quot;，因为你把输入脚当输出用，写 <code>ODR</code> 根本不影响引脚。</li>
 <li><strong><code>Pull = GPIO_NOPULL</code></strong>：推挽输出自己有驱动能力，配上下拉纯属多余。选 <code>PULLUP</code> 不会坏，只是白白多一条 40kΩ 到 3.3V 的通路。</li>
 <li><strong><code>Speed = GPIO_SPEED_FREQ_LOW</code></strong>：这是&quot;最大翻转速率&quot;，不是&quot;电流大小&quot;。选 Low 只是边沿更缓、干扰更小，不影响能不能点亮。</li>
 <li><strong>为什么只赋 4 个字段</strong>：F1 的 <code>GPIO_InitTypeDef</code> 就 <code>Pin / Mode / Pull / Speed</code> 四项。你在 F4 教程里看到的 <code>Alternate</code> 字段是 F4 才有的，不是 CubeMX 漏生成。</li>
@@ -546,7 +551,7 @@ void Error_Handler(void)
   }
 }
 </code></pre>
-<p>为什么用 <code>TogglePin</code> 而不是&quot;先写 RESET 再写 SET&quot;：Toggle 只要一句，不用知道当前状态；两句 Write 要自己记&quot;上次是亮还是灭&quot;，中途被中断打断就可能记错。<code>TogglePin</code> 的本质是<strong>异或</strong>：<code>GPIOx-&gt;ODR ^= GPIO_PIN_13</code>，当前是 0 就变 1，是 1 就变 0。</p>
+<p>为什么用 <code>TogglePin</code> 而不是&quot;先写 RESET 再写 SET&quot;：Toggle 只要一句，不用知道当前状态；两句 Write 要自己记&quot;上次是亮还是灭&quot;，中途被中断打断就可能记错。<code>TogglePin</code> 的<strong>语义</strong>是翻转，等价于异或；F1 HAL 的实现是先读 <code>ODR</code> 判断当前位，再向 <code>BSRR</code> 写复位/置位，不是 <code>GPIOx-&gt;ODR ^= GPIO_PIN_13</code> 这种读-改-写回 <code>ODR</code> 的写法。</p>
 <p>为什么不在 <code>while(1)</code> 里写 <code>for</code> 循环闪 10 次：<code>for (int i = 0; i &lt; 10; i++) { Toggle; Delay(500); }</code> 也能闪，但闪完循环结束，<code>main()</code> 会一路执行到函数末尾——Cortex-M 的 <code>main()</code> 一旦 <code>return</code>，会跳到未定义地址，通常直接 HardFault。<code>while(1)</code> 不是装饰，是&quot;main 永不返回&quot;的约定。</p>
 <p>为什么不把 <code>HAL_Delay</code> 换成空 <code>for</code> 循环：<code>for (volatile int i = 0; i &lt; 100000; i++);</code> 看着&quot;不依赖中断&quot;，但编译器一优化、主频一改，延时就全变，而且你根本不知道等了多少微秒。<code>HAL_Delay</code> 的单位明确是毫秒，代价是靠 SysTick 中断驱动——所以<strong>不能在中断函数里调用它</strong>，原因见上面 <code>HAL_Init()</code> 的 note。</p>
 
@@ -652,9 +657,14 @@ void Error_Handler(void)
 <td>调试器暂停，看停在哪；检查 USER CODE 区</td>
 </tr>
 <tr>
+<td>灯完全不闪（停在 Error_Handler）</td>
+<td>HSE 没起振，代码检查了返回值</td>
+<td>查晶振/负载电容；调试器看是否停在 Error_Handler</td>
+</tr>
+<tr>
 <td>闪得明显慢（约 9 倍）</td>
-<td>HSE 没起振，回落到 HSI 8MHz</td>
-<td>调试看 <code>SystemCoreClock</code> 是否为 72000000</td>
+<td>工程没检查 HSE 返回值，回落到 HSI 8MHz</td>
+<td>看 <code>SystemCoreClock</code> 是否为 72000000</td>
 </tr>
 <tr>
 <td>一上电就亮，过会儿才闪</td>
@@ -993,10 +1003,10 @@ void Error_Handler(void)
 
 <section class="callout exercise"><h3 class="callout-title">练习 2：为什么反而不闪了</h3><p>有人把 <code>HAL_Delay(500)</code> 写成了 <code>HAL_Delay(0)</code>，灯会怎样？</p>
 
-<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>灯<strong>不再闪，保持初始化时的状态不变</strong>（或者看起来&quot;常亮/常灭&quot;）。</p>
-<p>原因：<code>HAL_Delay(0)</code> 的循环条件是 <code>HAL_GetTick() - start &lt; 0</code>，这个条件永远为假，函数立刻返回，没有任何等待。</p>
-<p>于是 <code>while(1)</code> 变成一个每秒执行几百万次的极速翻转循环。人眼有视觉暂留（约 1/24 秒），看不出这么快的翻转，看到的是<strong>平均亮度</strong>——也就是&quot;半亮&quot;状态，或者如果你初始化后是灭的，看起来就是灭的。</p>
-<p><strong>这个练习的意义</strong>：<code>HAL_Delay</code> 的参数是毫秒，0 就是不等。要看清&quot;程序在跑但看不出来&quot;的情况，得靠调试器或示波器。</p>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>灯<strong>看起来像不闪</strong>（通常看到平均亮度，偏半亮）。</p>
+<p>原因：真实 HAL 的 <code>HAL_Delay()</code> 会把 <code>wait</code> 再加上一个 <code>uwTickFreq</code>，所以 <code>HAL_Delay(0)</code> 实际等约 <strong>1ms</strong>，不是立刻返回。</p>
+<p>于是 <code>while(1)</code> 变成每约 1ms 翻转一次（约 500Hz）。人眼有视觉暂留，看不出这么快的翻转，看到的是<strong>平均亮度</strong>——也就是&quot;半亮&quot;状态，或者如果你初始化后是灭的，看起来就是灭的。</p>
+<p><strong>这个练习的意义</strong>：<code>HAL_Delay</code> 的参数是毫秒，0 也会等约 1ms（HAL 实现），不是&quot;0 就不等&quot;。要看清&quot;程序在跑但看不出来&quot;的情况，得靠调试器或示波器。</p>
 </div></details></section>
 <hr>
 <h2 id="sec-9">附：PPT 原图对照</h2>

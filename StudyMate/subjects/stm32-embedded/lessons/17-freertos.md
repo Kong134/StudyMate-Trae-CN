@@ -582,7 +582,7 @@ void vTaskKey(void *p)
 | USE_MUTEXES | Enabled | 用互斥量必须开 |
 | USE_COUNTING_SEMAPHORES | Enabled | — |
 
-另外必须把 **SYS → Timebase Source 从 SysTick 改成 TIM2**（或 TIM6/TIM7），否则 `HAL_Delay` 和内核抢 SysTick。
+另外必须把 **SYS → Timebase Source 从 SysTick 改成 TIM2**（F103C8T6 只有 TIM1~TIM4，没有 TIM6/TIM7），否则 `HAL_Delay` 和内核抢 SysTick。
 
 ::: warn 中断优先级必须 ≥ 5，否则 FromISR 会崩
 FreeRTOS 在 Cortex-M 上把中断分成两类：
@@ -1513,7 +1513,7 @@ void Error_Handler(void)
 
 **为什么 `SysTick_Handler` 只给内核**：FreeRTOS 的 tick 必须独占 SysTick，HAL 的 1ms 时基改用 TIM2，两者互不干扰。若还让 `HAL_IncTick()` 在 SysTick 里跑，就会和 `xPortSysTickHandler()` 抢同一个异常，表现为 `HAL_Delay` 时快时慢。
 
-**哪些没写、默认值是多少**：`FreeRTOSConfig.h` 由 CubeMX 生成，本课依赖 `configTICK_RATE_HZ = 1000`、`configMAX_PRIORITIES = 7`、`configTOTAL_HEAP_SIZE = 10240`、`configMAX_SYSCALL_INTERRUPT_PRIORITY = 5`、`configCHECK_FOR_STACK_OVERFLOW = 2`；`port.c`/`heap_4.c`/`tasks.c`/`queue.c` 来自 `Middlewares/Third_Party/FreeRTOS/Source/`，不要手改；`gpio.c` 里 KEY1/KEY2 是上拉输入 + 下降沿 EXTI，NVIC 优先级 5；`i2c.c` 是 400kHz 标准模式；`adc.c` 的 ADC 预分频由 CubeMX 配成 12MHz（ADC 时钟不能超过 14MHz）。这些默认值错了，现象分别是：收不到按键中断、OLED 无应答、ADC 读数漂。
+**哪些没写、默认值是多少**：`FreeRTOSConfig.h` 由 CubeMX 生成，本课依赖 `configTICK_RATE_HZ = 1000`、`configMAX_PRIORITIES = 7`、`configTOTAL_HEAP_SIZE = 10240`、`configMAX_SYSCALL_INTERRUPT_PRIORITY = 5`、`configCHECK_FOR_STACK_OVERFLOW = 2`；`port.c`/`heap_4.c`/`tasks.c`/`queue.c` 来自 `Middlewares/Third_Party/FreeRTOS/Source/`，不要手改；`gpio.c` 里 KEY1/KEY2 是上拉输入 + 下降沿 EXTI，NVIC 优先级 5；`i2c.c` 是 400kHz **Fast-mode（快速模式）**，不是 Standard-mode（标准模式上限 100kHz）；`adc.c` 的 ADC 预分频由 CubeMX 配成 12MHz（ADC 时钟不能超过 14MHz）。这些默认值错了，现象分别是：收不到按键中断、OLED 无应答、ADC 读数漂。
 :::
 
 ---

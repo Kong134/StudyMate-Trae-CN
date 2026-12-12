@@ -130,11 +130,12 @@ CPU 被中断时，怎么知道该跳到哪个函数？
 | `0x14` | `BusFault_Handler` |
 | `0x18` | `UsageFault_Handler` |
 | ... | ... |
-| `0x3C` | `SVC_Handler` |
-| `0x40` | `DebugMon_Handler` |
-| `0x44` | `PendSV_Handler` |
-| `0x48` | `SysTick_Handler` |
-| `0x4C` 起 | 外设中断：`WWDG`、`PVD`、`EXTI0`、`EXTI1`… |
+| `0x2C` | `SVC_Handler` |
+| `0x30` | `DebugMon_Handler` |
+| `0x34` | 保留 |
+| `0x38` | `PendSV_Handler` |
+| `0x3C` | `SysTick_Handler` |
+| `0x40` 起 | 外设中断：`WWDG`(0x40)、`PVD`(0x44)、`TAMPER`(0x48)、`RTC`(0x4C)、`FLASH`(0x50)、`RCC`(0x54)、`EXTI0`(0x58)… |
 
 ::: warn 第 0 项不是函数，是栈顶地址
 `0x0800_0000` 存的是**初始栈指针**（指向 SRAM 末尾 `0x2000_5000`），不是函数指针。

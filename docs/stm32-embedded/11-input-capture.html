@@ -335,7 +335,7 @@ void Error_Handler(void)
 <li><code>#include &quot;tim.h&quot;</code>：<code>htim2</code> 定义在 <code>tim.c</code>、声明在 <code>tim.h</code>。自己在 main.c 再写一遍 <code>TIM_HandleTypeDef htim2;</code> 是<strong>重复定义</strong>，链接直接报错。</li>
 <li>用 <code>Start_IT</code> 而不是 <code>Start</code>：<code>HAL_TIM_IC_Start</code> 只开捕获不开中断，CCR1 里的数一直在更新却没人去抄，现象是<strong>串口一个字都不打印</strong>。</li>
 <li><code>volatile</code>：<code>g_capture_period</code>/<code>s_ready</code> 在中断里写、主循环里读，不加这个关键字，编译器可能把 <code>if (s_ready)</code> 优化成永远读寄存器里的旧值，现象是<strong>中断进了、串口没输出</strong>。</li>
-<li><code>per != 0</code>：第一次中断时 <code>s_last</code> 还是 0，会算出一个离谱的大数；更要紧的是 <code>1000000 / 0</code> 会触发硬件异常，程序直接卡死。</li>
+<li><code>per != 0</code>：第一次中断时 <code>s_last</code> 还是 0，会算出离谱的大数；另外 C 里除以 0 是未定义行为。Cortex-M3 没有硬件除法指令，实际会调用库函数，通常返回 0，不会进 HardFault；但结果不可依赖，所以必须先判 0。</li>
 <li><code>printf</code> 在 CubeIDE 里不会自己出门，要靠 s12 的 <code>_write</code> 重定向；没有重定向时不是&quot;没捕获到&quot;，而是&quot;打印被丢进了黑洞&quot;。</li>
 </ul>
 </section>

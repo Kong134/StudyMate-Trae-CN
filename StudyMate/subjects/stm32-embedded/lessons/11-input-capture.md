@@ -262,7 +262,7 @@ void Error_Handler(void)
 - `#include "tim.h"`：`htim2` 定义在 `tim.c`、声明在 `tim.h`。自己在 main.c 再写一遍 `TIM_HandleTypeDef htim2;` 是**重复定义**，链接直接报错。
 - 用 `Start_IT` 而不是 `Start`：`HAL_TIM_IC_Start` 只开捕获不开中断，CCR1 里的数一直在更新却没人去抄，现象是**串口一个字都不打印**。
 - `volatile`：`g_capture_period`/`s_ready` 在中断里写、主循环里读，不加这个关键字，编译器可能把 `if (s_ready)` 优化成永远读寄存器里的旧值，现象是**中断进了、串口没输出**。
-- `per != 0`：第一次中断时 `s_last` 还是 0，会算出一个离谱的大数；更要紧的是 `1000000 / 0` 会触发硬件异常，程序直接卡死。
+- `per != 0`：第一次中断时 `s_last` 还是 0，会算出离谱的大数；另外 C 里除以 0 是未定义行为。Cortex-M3 没有硬件除法指令，实际会调用库函数，通常返回 0，不会进 HardFault；但结果不可依赖，所以必须先判 0。
 - `printf` 在 CubeIDE 里不会自己出门，要靠 s12 的 `_write` 重定向；没有重定向时不是"没捕获到"，而是"打印被丢进了黑洞"。
 :::
 

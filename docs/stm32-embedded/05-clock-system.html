@@ -487,7 +487,7 @@ void Error_Handler(void)
 
 <details class="answer"><summary>参考答案</summary><div class="answer-body"><p><strong>芯片根本不会按 128MHz 跑，而且可能损坏。</strong></p>
 <ol>
-<li><strong>PLLMUL 没有 ×16 这个选项</strong>。F103 的 PLL 倍频范围是 ×2~×16，但 ×16 是给 HSE 4MHz 用的（4×16=64）。用它配 8MHz 输入，输出 128MHz 超出了 72MHz 的上限。</li>
+<li><strong>F103 的 PLL 倍频范围是 ×2~×16，包含 ×16</strong>；×16 是给 4MHz HSE 用的（4×16=64MHz）。用它配 8MHz 输入，输出 128MHz，超出了 72MHz 的上限。</li>
 <li><strong>超频后果</strong>：内核时序不满足，取指出错、程序跑飞；Flash 等待周期不够；ADC、USB 等外设时钟超范围直接不工作。</li>
 <li><strong>不是&quot;更快&quot;而是&quot;随机崩溃&quot;</strong>。温度低的时候可能能跑，温度一高就死机，是最难查的一类问题。</li>
 </ol>

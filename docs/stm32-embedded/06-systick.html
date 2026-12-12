@@ -94,7 +94,7 @@
 
 <section class="callout note"><h3 class="callout-title">为什么 LOAD 要减 1</h3><p>因为计数器是<strong>从 LOAD 数到 0</strong>，包含两端共 <code>LOAD + 1</code> 个数。</p>
 <p>要 1000 次计数（1ms），就填 999。填 1000 会变成 1001 次，慢 0.1%。</p>
-<p>这个&quot;+1&quot;在定时器和 SysTick 里到处都是，是计算题最常见的失分点。记住：<strong>计数值 = 目标值 + 1</strong>。</p>
+<p>这个&quot;+1&quot;在定时器和 SysTick 里到处都是，是计算题最常见的失分点。记住：<strong>寄存器值 = 想要的计数次数 − 1</strong>；LOAD/ARR 都要减 1。</p>
 </section>
 <hr>
 <h2 id="sec-2">2. HAL 在 <code>HAL_Init()</code> 里做了什么</h2>
@@ -977,7 +977,7 @@ void Error_Handler(void)
 <h2 id="sec-7">7. 本课小结</h2>
 <ul>
 <li>SysTick 是内核自带的 24 位<strong>递减</strong>计数器，三个寄存器：<code>LOAD</code>/<code>VAL</code>/<code>CTRL</code>。</li>
-<li>计数值 = 目标值 + 1，<code>LOAD</code> 要减 1。</li>
+<li>想要的计数次数 = 寄存器值 + 1，所以 <code>LOAD</code> 要减 1。</li>
 <li>HAL 把它配成 1ms 中断，中断里 <code>uwTick++</code>，优先级是最低的 15。</li>
 <li><code>HAL_Delay</code> 是忙等，<strong>阻塞 CPU</strong>；在高于 SysTick 优先级的中断里调用会<strong>死锁</strong>。</li>
 <li>非阻塞：<code>if (HAL_GetTick() - last &gt;= period)</code>，无符号减法自动处理溢出。</li>
