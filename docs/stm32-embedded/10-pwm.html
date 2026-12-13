@@ -602,6 +602,40 @@ __HAL_TIM_SET_COMPARE(&amp;htim2, TIM_CHANNEL_1, ccr);                          
 <td>GPIO_Input，Pull-up，User Label=<code>KEY</code>（按键另一端接 GND，按下为低）</td>
 </tr>
 </tbody></table>
+
+<section class="callout note"><h3 class="callout-title">江协用的是标准库，写法不一样，但配的是同一件事</h3><p>你在江协视频里看到的是这几行（标准库直接写寄存器封装）：</p>
+<pre><code class="language-c">GPIO_InitTypeDef GPIO_InitStructure;
+GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_AF_PP;    /* 复用推挽：引脚交给 TIM2 */
+GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_0;         /* PA0 = TIM2_CH1 */
+GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+GPIO_Init(GPIOA, &amp;GPIO_InitStructure);
+
+TIM_TimeBaseInitTypeDef TIM_TimeBaseInitStructure;  /* 下面填 PSC=71、ARR=999 */
+TIM_OCInitTypeDef TIM_OCInitStructure;              /* 通道 1、PWM1、极性、CCR */
+</code></pre>
+<p>本课用 HAL + CubeMX，同样的事被拆到三处，<strong>你没有少配，只是换了个地方</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>江协标准库</th>
+<th>本课 HAL / CubeMX 里在哪</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GPIO_Mode_AF_PP</code> + <code>GPIO_Init(GPIOA, …)</code></td>
+<td>CubeMX 把 PA0 选成 <code>TIM2_CH1</code>，生成的 <code>HAL_TIM_MspPostInit()</code> 里就是 <code>GPIO_MODE_AF_PP</code></td>
+</tr>
+<tr>
+<td><code>TIM_TimeBaseInit()</code> 填 PSC/ARR</td>
+<td><code>MX_TIM2_Init()</code> 里的 <code>Prescaler = 71</code>、<code>Period = 999</code></td>
+</tr>
+<tr>
+<td><code>TIM_OC1Init()</code> 填 PWM1/极性/CCR</td>
+<td><code>sConfigOC.OCMode = TIM_OCMODE_PWM1</code>、<code>OCPolarity</code>、<code>Pulse</code></td>
+</tr>
+</tbody></table>
+<p>关键一句：<strong>PA0 必须选 <code>TIM2_CH1</code>，不能选 <code>GPIO_Output</code></strong>。选成普通输出，引脚就只是被你手动拉高拉低，TIM2 的波形根本出不来——现象是改 <code>CCR</code> 时 PA0 一动不动，或者一直是 0V / 3.3V。</p>
+</section>
 <h3>7.2 文件放置表</h3>
 <table>
 <thead>

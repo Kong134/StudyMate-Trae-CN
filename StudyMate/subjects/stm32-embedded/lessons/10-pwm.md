@@ -496,6 +496,31 @@ L298N/TB6612 内部就是两个 H 桥（可以驱动两个电机）。`IN1/IN2` 
 | TIM2 | PSC=71、ARR=999、Up、ARPE=Enable，**不用勾 NVIC** |
 | PA1 | GPIO_Input，Pull-up，User Label=`KEY`（按键另一端接 GND，按下为低） |
 
+::: note 江协用的是标准库，写法不一样，但配的是同一件事
+你在江协视频里看到的是这几行（标准库直接写寄存器封装）：
+
+```c
+GPIO_InitTypeDef GPIO_InitStructure;
+GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_AF_PP;    /* 复用推挽：引脚交给 TIM2 */
+GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_0;         /* PA0 = TIM2_CH1 */
+GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+GPIO_Init(GPIOA, &GPIO_InitStructure);
+
+TIM_TimeBaseInitTypeDef TIM_TimeBaseInitStructure;  /* 下面填 PSC=71、ARR=999 */
+TIM_OCInitTypeDef TIM_OCInitStructure;              /* 通道 1、PWM1、极性、CCR */
+```
+
+本课用 HAL + CubeMX，同样的事被拆到三处，**你没有少配，只是换了个地方**：
+
+| 江协标准库 | 本课 HAL / CubeMX 里在哪 |
+| --- | --- |
+| `GPIO_Mode_AF_PP` + `GPIO_Init(GPIOA, …)` | CubeMX 把 PA0 选成 `TIM2_CH1`，生成的 `HAL_TIM_MspPostInit()` 里就是 `GPIO_MODE_AF_PP` |
+| `TIM_TimeBaseInit()` 填 PSC/ARR | `MX_TIM2_Init()` 里的 `Prescaler = 71`、`Period = 999` |
+| `TIM_OC1Init()` 填 PWM1/极性/CCR | `sConfigOC.OCMode = TIM_OCMODE_PWM1`、`OCPolarity`、`Pulse` |
+
+关键一句：**PA0 必须选 `TIM2_CH1`，不能选 `GPIO_Output`**。选成普通输出，引脚就只是被你手动拉高拉低，TIM2 的波形根本出不来——现象是改 `CCR` 时 PA0 一动不动，或者一直是 0V / 3.3V。
+:::
+
 ### 7.2 文件放置表
 
 | 文件 | 文件夹 | 作用 |
