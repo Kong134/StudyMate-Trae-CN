@@ -5,6 +5,36 @@ type: concept
 duration: 90
 ---
 
+::: note 这一课的文件放哪（动手前先看一眼）
+- `Core/Src/main.c`（调用初始化与主循环）
+- `Core/Inc/main.h`（引脚宏定义）
+- `Core/Src/stm32f1xx_it.c`（中断入口）
+- `Hardware/Inc/bsp_key.h`（按键驱动声明）
+- `Hardware/Src/bsp_key.c`（按键扫描实现）
+- `Hardware/Inc/bsp_oled.h`（OLED 驱动声明）
+- `Hardware/Src/bsp_oled.c`（OLED 驱动实现）
+- `Hardware/Inc/bsp_adc.h`（ADC 驱动声明）
+- `Hardware/Src/bsp_adc.c`（ADC 采样实现）
+- `Hardware/Inc/bsp_uart.h`（串口驱动声明）
+- `Hardware/Src/bsp_uart.c`（串口收发实现）
+- `App/Inc/app_main.h`（创建任务声明）
+- `App/Src/app_main.c`（创建并启动任务）
+- `App/Inc/app_tasks.h`（任务函数声明）
+- `App/Inc/app_comm.h`（队列信号量声明）
+- `App/Src/app_comm.c`（队列信号量实现）
+- `App/Src/app_task_led.c`（LED 任务）
+- `App/Src/app_task_key.c`（按键任务）
+- `App/Src/app_task_sensor.c`（采集任务）
+- `App/Src/app_task_display.c`（显示任务）
+- `App/Src/app_isr.c`（中断回调转交）
+
+**在 CubeIDE 里**：文件放进对应文件夹后按 `F5` 刷新即可参与编译；**新建的文件夹**还要在 `Properties → C/C++ Build → Settings → Tool Settings → MCU GCC Compiler → Include paths` 里加一次，否则报 `fatal error: xxx.h: No such file or directory`。
+
+**在 Keil 里**：新建的 `.c` 要右键对应 Group → `Add Existing Files` 挂进工程，`Include Paths` 要包含 `.\Hardware`、`.\App`（细节见 s2b）。**文件放对文件夹，不等于会被编译。**
+
+`main.c` 只放"调哪几个初始化 + 主循环"，细节下沉到 `Hardware\` 和 `App\`。
+:::
+
 ## 这一课要解决的问题
 
 ::: goal

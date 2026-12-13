@@ -5,6 +5,38 @@ type: project
 duration: 180
 ---
 
+::: note 这一课的文件放哪（动手前先看一眼）
+- `Core/Src/main.c`（调用初始化与主循环）
+- `Core/Inc/main.h`（引脚宏定义）
+- `Core/Inc/iwdg.h`（看门狗头文件）
+- `Core/Src/iwdg.c`（看门狗初始化）
+- `Core/Src/stm32f1xx_it.c`（中断入口）
+- `Hardware/Inc/bsp_key.h`（按键驱动声明）
+- `Hardware/Src/bsp_key.c`（按键扫描实现）
+- `Hardware/Inc/bsp_oled.h`（OLED 驱动声明）
+- `Hardware/Src/bsp_oled.c`（OLED 驱动实现）
+- `Hardware/Inc/bsp_adc.h`（ADC 驱动声明）
+- `Hardware/Src/bsp_adc.c`（ADC 采样实现）
+- `Hardware/Inc/bsp_buzzer.h`（蜂鸣器驱动声明）
+- `Hardware/Src/bsp_buzzer.c`（蜂鸣器驱动实现）
+- `Hardware/Inc/bsp_flash.h`（Flash 参数声明）
+- `Hardware/Src/bsp_flash.c`（Flash 参数读写）
+- `Hardware/Inc/bsp_uart.h`（串口驱动声明）
+- `Hardware/Src/bsp_uart.c`（串口收发实现）
+- `App/Inc/app_main.h`（主业务声明）
+- `App/Src/app_main.c`（主业务实现）
+- `App/Inc/app_page.h`（页面接口声明）
+- `App/Src/app_page.c`（页面切换实现）
+- `App/Inc/app_test.h`（自检接口声明）
+- `App/Src/app_test.c`（上电自检实现）
+
+**在 CubeIDE 里**：文件放进对应文件夹后按 `F5` 刷新即可参与编译；**新建的文件夹**还要在 `Properties → C/C++ Build → Settings → Tool Settings → MCU GCC Compiler → Include paths` 里加一次，否则报 `fatal error: xxx.h: No such file or directory`。
+
+**在 Keil 里**：新建的 `.c` 要右键对应 Group → `Add Existing Files` 挂进工程，`Include Paths` 要包含 `.\Hardware`、`.\App`（细节见 s2b）。**文件放对文件夹，不等于会被编译。**
+
+`main.c` 只放"调哪几个初始化 + 主循环"，细节下沉到 `Hardware\` 和 `App\`。
+:::
+
 ## 这一课要解决的问题
 
 ::: goal

@@ -23,7 +23,13 @@
     
   </div>
   <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 两分钟项目讲述：背下这个骨架</a></li><li><a href="#sec-2">2. C 语言：这 6 个必考</a></li><li><a href="#sec-3">3. 单片机原理：三个必考流程</a></li><li><a href="#sec-4">4. 通信与外设：一张对比表打天下</a></li><li><a href="#sec-5">5. RTOS：三个必答</a></li><li><a href="#sec-6">6. 不会的问题怎么接</a></li><li><a href="#sec-7">7. 模拟面试（先自己答，再看要点）</a></li><li><a href="#sec-8">8. 面试最后：反问什么</a></li><li><a href="#sec-9">9. 本课小结</a></li><li><a href="#sec-10">10. 下一课预告</a></li></ol></nav>
-  <h2 id="sec-0">这一课要解决的问题</h2>
+  
+<section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><p>本课不涉及新建工程文件，代码片段只是示例。</p>
+<p><strong>在 CubeIDE 里</strong>：文件放进对应文件夹后按 <code>F5</code> 刷新即可参与编译；<strong>新建的文件夹</strong>还要在 <code>Properties → C/C++ Build → Settings → Tool Settings → MCU GCC Compiler → Include paths</code> 里加一次，否则报 <code>fatal error: xxx.h: No such file or directory</code>。</p>
+<p><strong>在 Keil 里</strong>：新建的 <code>.c</code> 要右键对应 Group → <code>Add Existing Files</code> 挂进工程，<code>Include Paths</code> 要包含 <code>.\Hardware</code>、<code>.\App</code>（细节见 s2b）。<strong>文件放对文件夹，不等于会被编译。</strong></p>
+<p><code>main.c</code> 只放&quot;调哪几个初始化 + 主循环&quot;，细节下沉到 <code>Hardware\</code> 和 <code>App\</code>。</p>
+</section>
+<h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：用 2 分钟把项目讲清楚（背景→方案→难点→结果）；答对 C 语言、单片机原理、通信协议、RTOS 四类高频题；遇到不会的问题知道怎么体面地接住；知道面试最后该反问什么。</p>
 </section>

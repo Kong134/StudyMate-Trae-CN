@@ -23,7 +23,25 @@
     
   </div>
   <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 四根线，各管一件事</a></li><li><a href="#sec-2">2. 四种模式：CPOL 和 CPHA</a></li><li><a href="#sec-3">3. W25Q64：SPI 的&amp;quot;Hello World&amp;quot;</a></li><li><a href="#sec-4">4. I2C 和 SPI 怎么选</a></li><li><a href="#sec-5">5. 算一算</a></li><li><a href="#sec-6">6. 动手项目</a></li><li><a href="#sec-7">7. 本课小结</a></li><li><a href="#sec-8">8. 下一课预告</a></li></ol></nav>
-  <h2 id="sec-0">这一课要解决的问题</h2>
+  
+<section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
+<li><code>Core/Src/main.c</code>（调用初始化与主循环）</li>
+<li><code>Core/Inc/main.h</code>（引脚宏定义）</li>
+<li><code>Hardware/Inc/w25q64.h</code>（Flash 驱动声明）</li>
+<li><code>Hardware/Src/w25q64.c</code>（Flash 读写实现）</li>
+<li><code>Hardware/Inc/key.h</code>（按键驱动声明）</li>
+<li><code>Hardware/Src/key.c</code>（按键扫描实现）</li>
+<li><code>Hardware/Src/retarget.c</code>（printf 重定向）</li>
+<li><code>App/Inc/app_flash_test.h</code>（测试接口声明）</li>
+<li><code>App/Src/app_flash_test.c</code>（Flash 读写测试）</li>
+<li><code>App/Inc/app_cfg.h</code>（配置存储声明）</li>
+<li><code>App/Src/app_cfg.c</code>（配置存入 Flash）</li>
+</ul>
+<p><strong>在 CubeIDE 里</strong>：文件放进对应文件夹后按 <code>F5</code> 刷新即可参与编译；<strong>新建的文件夹</strong>还要在 <code>Properties → C/C++ Build → Settings → Tool Settings → MCU GCC Compiler → Include paths</code> 里加一次，否则报 <code>fatal error: xxx.h: No such file or directory</code>。</p>
+<p><strong>在 Keil 里</strong>：新建的 <code>.c</code> 要右键对应 Group → <code>Add Existing Files</code> 挂进工程，<code>Include Paths</code> 要包含 <code>.\Hardware</code>、<code>.\App</code>（细节见 s2b）。<strong>文件放对文件夹，不等于会被编译。</strong></p>
+<p><code>main.c</code> 只放&quot;调哪几个初始化 + 主循环&quot;，细节下沉到 <code>Hardware\</code> 和 <code>App\</code>。</p>
+</section>
+<h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：说清 SPI 四根线各干什么、为什么它能全双工；根据 CPOL/CPHA 判断设备该用模式 0/1/2/3；用 SPI 读 W25Q64 的 ID、擦除扇区、写读数据；说清 I2C 和 SPI 各自适合什么场合。</p>
 </section>

@@ -5,6 +5,28 @@ type: lab
 duration: 80
 ---
 
+::: note 这一课的文件放哪（动手前先看一眼）
+- `Core/Src/main.c`（调用初始化与主循环）
+- `Core/Inc/main.h`（引脚宏定义）
+- `Hardware/Inc/adc_bsp.h`（ADC 驱动声明）
+- `Hardware/Src/adc_bsp.c`（ADC 采样实现）
+- `Hardware/Inc/adc_filter.h`（滤波接口声明）
+- `Hardware/Src/adc_filter.c`（滑动平均滤波）
+- `Hardware/Inc/ssd1306.h`（OLED 驱动声明）
+- `Hardware/Src/ssd1306.c`（OLED 驱动实现）
+- `Hardware/Inc/ssd1306_text.h`（文字显示声明）
+- `Hardware/Src/ssd1306_text.c`（字库文字显示）
+- `Hardware/Src/retarget.c`（printf 重定向）
+- `App/Inc/app_adc.h`（业务接口声明）
+- `App/Src/app_adc.c`（采样显示业务）
+
+**在 CubeIDE 里**：文件放进对应文件夹后按 `F5` 刷新即可参与编译；**新建的文件夹**还要在 `Properties → C/C++ Build → Settings → Tool Settings → MCU GCC Compiler → Include paths` 里加一次，否则报 `fatal error: xxx.h: No such file or directory`。
+
+**在 Keil 里**：新建的 `.c` 要右键对应 Group → `Add Existing Files` 挂进工程，`Include Paths` 要包含 `.\Hardware`、`.\App`（细节见 s2b）。**文件放对文件夹，不等于会被编译。**
+
+`main.c` 只放"调哪几个初始化 + 主循环"，细节下沉到 `Hardware\` 和 `App\`。
+:::
+
 ## 这一课要解决的问题
 
 ::: goal

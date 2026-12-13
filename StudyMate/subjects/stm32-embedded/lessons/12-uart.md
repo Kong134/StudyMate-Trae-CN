@@ -4,6 +4,24 @@ title: 串口 UART：帧格式、波特率与 printf 重定向
 type: practice
 duration: 90
 ---
+
+::: note 这一课的文件放哪（动手前先看一眼）
+- `Core/Src/main.c`（调用初始化与主循环）
+- `Core/Inc/main.h`（引脚宏定义）
+- `Core/Src/stm32f1xx_it.c`（串口中断入口）
+- `Hardware/Inc/bsp_uart.h`（串口驱动声明）
+- `Hardware/Src/bsp_uart.c`（环形缓冲收发）
+- `Hardware/Src/retarget.c`（printf 重定向）
+- `App/Inc/app_cmd.h`（命令解析声明）
+- `App/Src/app_cmd.c`（串口命令行处理）
+
+**在 CubeIDE 里**：文件放进对应文件夹后按 `F5` 刷新即可参与编译；**新建的文件夹**还要在 `Properties → C/C++ Build → Settings → Tool Settings → MCU GCC Compiler → Include paths` 里加一次，否则报 `fatal error: xxx.h: No such file or directory`。
+
+**在 Keil 里**：新建的 `.c` 要右键对应 Group → `Add Existing Files` 挂进工程，`Include Paths` 要包含 `.\Hardware`、`.\App`（细节见 s2b）。**文件放对文件夹，不等于会被编译。**
+
+`main.c` 只放"调哪几个初始化 + 主循环"，细节下沉到 `Hardware\` 和 `App\`。
+:::
+
 ## 这一课要解决的问题
 
 ::: goal

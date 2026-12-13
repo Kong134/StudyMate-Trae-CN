@@ -23,7 +23,18 @@
     
   </div>
   <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 定时器的本质：一个会数数的计数器</a></li><li><a href="#sec-2">2. 时基单元：三个部件</a></li><li><a href="#sec-3">3. 算一遍：1 秒定时</a></li><li><a href="#sec-4">4. 最大定时时间：59.65 秒是怎么来的</a></li><li><a href="#sec-5">5. 影子寄存器：一个反直觉的设计</a></li><li><a href="#sec-6">6. 三种计数模式</a></li><li><a href="#sec-7">7. HAL 代码</a></li><li><a href="#sec-8">8. 动手项目</a></li><li><a href="#sec-9">附：PPT 原图对照</a></li><li><a href="#sec-10">9. 本课小结</a></li></ol></nav>
-  <h2 id="sec-0">这一课要解决的问题</h2>
+  
+<section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
+<li><code>Core/Src/tim.c</code>（TIM3 时基初始化）</li>
+<li><code>Core/Src/main.c</code>（初始化与调度）</li>
+<li><code>App/Inc/blink.h</code>（秒闪接口）</li>
+<li><code>App/Src/blink.c</code>（1 秒定时闪灯）</li>
+</ul>
+<p><strong>在 CubeIDE 里</strong>：文件放进对应文件夹后按 <code>F5</code> 刷新即可参与编译；<strong>新建的文件夹</strong>还要在 <code>Properties → C/C++ Build → Settings → Tool Settings → MCU GCC Compiler → Include paths</code> 里加一次，否则报 <code>fatal error: xxx.h: No such file or directory</code>。</p>
+<p><strong>在 Keil 里</strong>：新建的 <code>.c</code> 要右键对应 Group → <code>Add Existing Files</code> 挂进工程，<code>Include Paths</code> 要包含 <code>.\Hardware</code>、<code>.\App</code>（细节见 s2b）。<strong>文件放对文件夹，不等于会被编译。</strong></p>
+<p><code>main.c</code> 只放&quot;调哪几个初始化 + 主循环&quot;，细节下沉到 <code>Hardware\</code> 和 <code>App\</code>。</p>
+</section>
+<h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：画出时基单元的三个部件并说出各自作用；由任意目标定时算出 PSC 和 ARR；解释影子寄存器为什么存在、什么时候会坑你；独立配出 1 秒定时中断并让 LED 按秒闪烁。</p>
 </section>

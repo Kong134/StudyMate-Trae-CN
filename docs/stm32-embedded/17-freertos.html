@@ -23,7 +23,35 @@
     
   </div>
   <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 裸机的墙：一个慢任务拖死所有人</a></li><li><a href="#sec-2">2. 任务：一个有自己栈的无限循环</a></li><li><a href="#sec-3">3. 任务之间怎么传数据：队列</a></li><li><a href="#sec-4">4. 信号量：只传&amp;quot;发生了&amp;quot;，不传数据</a></li><li><a href="#sec-5">5. CubeMX 配置 + 中断优先级的硬性规定</a></li><li><a href="#sec-6">6. 算一算 / 想一想</a></li><li><a href="#sec-7">7. 动手项目</a></li><li><a href="#sec-8">8. 本课小结</a></li><li><a href="#sec-9">9. 下一课预告</a></li></ol></nav>
-  <h2 id="sec-0">这一课要解决的问题</h2>
+  
+<section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
+<li><code>Core/Src/main.c</code>（调用初始化与主循环）</li>
+<li><code>Core/Inc/main.h</code>（引脚宏定义）</li>
+<li><code>Core/Src/stm32f1xx_it.c</code>（中断入口）</li>
+<li><code>Hardware/Inc/bsp_key.h</code>（按键驱动声明）</li>
+<li><code>Hardware/Src/bsp_key.c</code>（按键扫描实现）</li>
+<li><code>Hardware/Inc/bsp_oled.h</code>（OLED 驱动声明）</li>
+<li><code>Hardware/Src/bsp_oled.c</code>（OLED 驱动实现）</li>
+<li><code>Hardware/Inc/bsp_adc.h</code>（ADC 驱动声明）</li>
+<li><code>Hardware/Src/bsp_adc.c</code>（ADC 采样实现）</li>
+<li><code>Hardware/Inc/bsp_uart.h</code>（串口驱动声明）</li>
+<li><code>Hardware/Src/bsp_uart.c</code>（串口收发实现）</li>
+<li><code>App/Inc/app_main.h</code>（创建任务声明）</li>
+<li><code>App/Src/app_main.c</code>（创建并启动任务）</li>
+<li><code>App/Inc/app_tasks.h</code>（任务函数声明）</li>
+<li><code>App/Inc/app_comm.h</code>（队列信号量声明）</li>
+<li><code>App/Src/app_comm.c</code>（队列信号量实现）</li>
+<li><code>App/Src/app_task_led.c</code>（LED 任务）</li>
+<li><code>App/Src/app_task_key.c</code>（按键任务）</li>
+<li><code>App/Src/app_task_sensor.c</code>（采集任务）</li>
+<li><code>App/Src/app_task_display.c</code>（显示任务）</li>
+<li><code>App/Src/app_isr.c</code>（中断回调转交）</li>
+</ul>
+<p><strong>在 CubeIDE 里</strong>：文件放进对应文件夹后按 <code>F5</code> 刷新即可参与编译；<strong>新建的文件夹</strong>还要在 <code>Properties → C/C++ Build → Settings → Tool Settings → MCU GCC Compiler → Include paths</code> 里加一次，否则报 <code>fatal error: xxx.h: No such file or directory</code>。</p>
+<p><strong>在 Keil 里</strong>：新建的 <code>.c</code> 要右键对应 Group → <code>Add Existing Files</code> 挂进工程，<code>Include Paths</code> 要包含 <code>.\Hardware</code>、<code>.\App</code>（细节见 s2b）。<strong>文件放对文件夹，不等于会被编译。</strong></p>
+<p><code>main.c</code> 只放&quot;调哪几个初始化 + 主循环&quot;，细节下沉到 <code>Hardware\</code> 和 <code>App\</code>。</p>
+</section>
+<h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：说清裸机&quot;前后台&quot;框架在任务变多后会撞上什么墙；用 FreeRTOS 创建多个任务并排优先级；用队列在任务之间传数据、用信号量在中断和任务之间同步；知道任务栈该给多大、什么代码绝对不能出现在中断里。</p>
 </section>

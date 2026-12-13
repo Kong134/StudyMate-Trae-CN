@@ -5,6 +5,37 @@ type: practice
 duration: 90
 ---
 
+::: note 这一课的文件放哪（动手前先看一眼）
+**Bootloader 工程**：
+- `IAP_Bootloader/Core/Src/main.c`（引导主循环）
+- `IAP_Bootloader/Core/Inc/main.h`（引脚宏定义）
+- `IAP_Bootloader/Hardware/Inc/bsp_param.h`（参数存储声明）
+- `IAP_Bootloader/Hardware/Src/bsp_param.c`（参数读写实现）
+- `IAP_Bootloader/Hardware/Inc/bsp_uart.h`（串口驱动声明）
+- `IAP_Bootloader/Hardware/Src/bsp_uart.c`（串口收发实现）
+- `IAP_Bootloader/App/Inc/boot_main.h`（引导流程声明）
+- `IAP_Bootloader/App/Src/boot_main.c`（引导流程实现）
+- `IAP_Bootloader/App/Inc/boot_iap.h`（IAP 接口声明）
+- `IAP_Bootloader/App/Src/boot_iap.c`（分包写入 Flash）
+- `IAP_Bootloader/App/Inc/boot_verify.h`（校验接口声明）
+- `IAP_Bootloader/App/Src/boot_verify.c`（固件校验实现）
+- `IAP_Bootloader/App/Inc/boot_jump.h`（跳转接口声明）
+- `IAP_Bootloader/App/Src/boot_jump.c`（跳转到 App）
+
+**App 工程**：
+- `IAP_App/Core/Src/main.c`（应用主循环）
+- `IAP_App/Core/Inc/main.h`（引脚宏定义）
+- `IAP_App/App/Inc/app_upgrade.h`（升级接口声明）
+- `IAP_App/App/Src/app_upgrade.c`（接收升级命令）
+- `IAP_App/STM32F103C8TX_FLASH.ld`（链接脚本偏移）
+
+**在 CubeIDE 里**：文件放进对应文件夹后按 `F5` 刷新即可参与编译；**新建的文件夹**还要在 `Properties → C/C++ Build → Settings → Tool Settings → MCU GCC Compiler → Include paths` 里加一次，否则报 `fatal error: xxx.h: No such file or directory`。
+
+**在 Keil 里**：新建的 `.c` 要右键对应 Group → `Add Existing Files` 挂进工程，`Include Paths` 要包含 `.\Hardware`、`.\App`（细节见 s2b）。**文件放对文件夹，不等于会被编译。**
+
+`main.c` 只放"调哪几个初始化 + 主循环"，细节下沉到 `Hardware\` 和 `App\`。
+:::
+
 ## 这一课要解决的问题
 
 ::: goal

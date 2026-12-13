@@ -5,6 +5,21 @@ type: practice
 duration: 80
 ---
 
+::: note 这一课的文件放哪（动手前先看一眼）
+- `Core/Inc/main.h`（引脚标号宏，不手写）
+- `Core/Inc/gpio.h`（CubeMX 生成，不手写）
+- `Core/Src/gpio.c`（CubeMX 生成，8 个 LED 脚初始化）
+- `Core/Src/main.c`（只做初始化与调度）
+- `App/Inc/app_marquee.h`（跑马灯接口声明）
+- `App/Src/app_marquee.c`（往返跑马灯逻辑）
+
+**在 CubeIDE 里**：文件放进对应文件夹后按 `F5` 刷新即可参与编译；**新建的文件夹**还要在 `Properties → C/C++ Build → Settings → Tool Settings → MCU GCC Compiler → Include paths` 里加一次，否则报 `fatal error: xxx.h: No such file or directory`。
+
+**在 Keil 里**：新建的 `.c` 要右键对应 Group → `Add Existing Files` 挂进工程，`Include Paths` 要包含 `.\Hardware`、`.\App`（细节见 s2b）。**文件放对文件夹，不等于会被编译。**
+
+`main.c` 只放"调哪几个初始化 + 主循环"，细节下沉到 `Hardware\` 和 `App\`。
+:::
+
 ## 这一课要解决的问题
 
 ::: goal

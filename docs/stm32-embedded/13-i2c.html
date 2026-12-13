@@ -23,7 +23,26 @@
     
   </div>
   <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 为什么必须是开漏：回到 s3 的&amp;quot;两个开关&amp;quot;</a></li><li><a href="#sec-2">2. 三个必须认得的时序</a></li><li><a href="#sec-3">3. 地址：7 位地址 + 1 位读写</a></li><li><a href="#sec-4">4. 一次写操作长什么样</a></li><li><a href="#sec-5">5. OLED：I2C 上最常见的负载</a></li><li><a href="#sec-6">6. 软件 I2C 的核心就是四行</a></li><li><a href="#sec-7">7. 算一算</a></li><li><a href="#sec-8">8. 动手项目</a></li><li><a href="#sec-9">9. 本课小结</a></li><li><a href="#sec-10">10. 下一课预告</a></li></ol></nav>
-  <h2 id="sec-0">这一课要解决的问题</h2>
+  
+<section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
+<li><code>Core/Src/main.c</code>（调用初始化与主循环）</li>
+<li><code>Core/Inc/main.h</code>（引脚宏定义）</li>
+<li><code>Hardware/Inc/i2c_bus.h</code>（I2C 总线声明）</li>
+<li><code>Hardware/Src/i2c_bus.c</code>（I2C 总线实现）</li>
+<li><code>Hardware/Inc/ssd1306.h</code>（OLED 驱动声明）</li>
+<li><code>Hardware/Src/ssd1306.c</code>（OLED 驱动实现）</li>
+<li><code>Hardware/Inc/ssd1306_text.h</code>（文字显示声明）</li>
+<li><code>Hardware/Src/ssd1306_text.c</code>（字库文字显示）</li>
+<li><code>Hardware/Src/i2c_mem_demo.c</code>（寄存器读写示例）</li>
+<li><code>Hardware/Src/retarget.c</code>（printf 重定向）</li>
+<li><code>App/Inc/app_i2c.h</code>（业务接口声明）</li>
+<li><code>App/Src/app_i2c.c</code>（OLED 显示业务）</li>
+</ul>
+<p><strong>在 CubeIDE 里</strong>：文件放进对应文件夹后按 <code>F5</code> 刷新即可参与编译；<strong>新建的文件夹</strong>还要在 <code>Properties → C/C++ Build → Settings → Tool Settings → MCU GCC Compiler → Include paths</code> 里加一次，否则报 <code>fatal error: xxx.h: No such file or directory</code>。</p>
+<p><strong>在 Keil 里</strong>：新建的 <code>.c</code> 要右键对应 Group → <code>Add Existing Files</code> 挂进工程，<code>Include Paths</code> 要包含 <code>.\Hardware</code>、<code>.\App</code>（细节见 s2b）。<strong>文件放对文件夹，不等于会被编译。</strong></p>
+<p><code>main.c</code> 只放&quot;调哪几个初始化 + 主循环&quot;，细节下沉到 <code>Hardware\</code> 和 <code>App\</code>。</p>
+</section>
+<h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：说清 I2C 为什么必须用开漏加外部上拉；看懂起始、应答、停止三个关键时序；自己拼出&quot;设备地址 + 寄存器地址 + 数据&quot;的写序列；用 I2C 驱动一块 0.96 寸 OLED 显示数字；知道软件 I2C 和硬件 I2C 什么时候各用哪个。</p>
 </section>

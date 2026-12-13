@@ -23,7 +23,24 @@
     
   </div>
   <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. SysTick 是什么</a></li><li><a href="#sec-2">2. HAL 在 HAL_Init() 里做了什么</a></li><li><a href="#sec-3">3. HAL_Delay 的两个致命缺陷</a></li><li><a href="#sec-4">4. 解法：时间戳差值法</a></li><li><a href="#sec-5">5. 三任务并行：把框架搭起来</a></li><li><a href="#sec-6">6. 动手项目</a></li><li><a href="#sec-7">7. 本课小结</a></li></ol></nav>
-  <h2 id="sec-0">这一课要解决的问题</h2>
+  
+<section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
+<li><code>Core/Inc/main.h</code>（引脚标号宏，不手写）</li>
+<li><code>Core/Inc/gpio.h</code>（GPIO 初始化声明）</li>
+<li><code>Core/Src/gpio.c</code>（LED 与按键脚初始化）</li>
+<li><code>Core/Src/main.c</code>（初始化与调度入口）</li>
+<li><code>Hardware/Inc/key.h</code>（按键事件接口）</li>
+<li><code>Hardware/Src/key.c</code>（消抖与事件输出）</li>
+<li><code>App/Inc/app_sched.h</code>（非阻塞调度器接口）</li>
+<li><code>App/Src/app_sched.c</code>（调度器实现）</li>
+<li><code>App/Inc/app_tasks.h</code>（三个演示任务声明）</li>
+<li><code>App/Src/app_tasks.c</code>（三个任务函数）</li>
+</ul>
+<p><strong>在 CubeIDE 里</strong>：文件放进对应文件夹后按 <code>F5</code> 刷新即可参与编译；<strong>新建的文件夹</strong>还要在 <code>Properties → C/C++ Build → Settings → Tool Settings → MCU GCC Compiler → Include paths</code> 里加一次，否则报 <code>fatal error: xxx.h: No such file or directory</code>。</p>
+<p><strong>在 Keil 里</strong>：新建的 <code>.c</code> 要右键对应 Group → <code>Add Existing Files</code> 挂进工程，<code>Include Paths</code> 要包含 <code>.\Hardware</code>、<code>.\App</code>（细节见 s2b）。<strong>文件放对文件夹，不等于会被编译。</strong></p>
+<p><code>main.c</code> 只放&quot;调哪几个初始化 + 主循环&quot;，细节下沉到 <code>Hardware\</code> 和 <code>App\</code>。</p>
+</section>
+<h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：说清 SysTick 的三个寄存器怎么工作；解释 <code>HAL_Delay</code> 的实现和两个致命缺陷；用&quot;时间戳差值法&quot;写出同时跑三个周期任务的非阻塞框架；知道 49 天溢出的坑怎么绕。</p>
 </section>

@@ -23,7 +23,27 @@
     
   </div>
   <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 12 位是什么意思：一把 4096 格的尺子</a></li><li><a href="#sec-2">2. ADC 内部怎么&amp;quot;量&amp;quot;：逐次逼近</a></li><li><a href="#sec-3">3. 采样时间：为什么读数会偏低</a></li><li><a href="#sec-4">4. DMA：让数据自己搬</a></li><li><a href="#sec-5">5. CubeMX 配置（两路 ADC + DMA）</a></li><li><a href="#sec-6">6. HAL 代码</a></li><li><a href="#sec-7">7. 算一算</a></li><li><a href="#sec-8">8. 动手项目</a></li><li><a href="#sec-9">9. 本课小结</a></li><li><a href="#sec-10">10. 下一课预告</a></li></ol></nav>
-  <h2 id="sec-0">这一课要解决的问题</h2>
+  
+<section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
+<li><code>Core/Src/main.c</code>（调用初始化与主循环）</li>
+<li><code>Core/Inc/main.h</code>（引脚宏定义）</li>
+<li><code>Hardware/Inc/adc_bsp.h</code>（ADC 驱动声明）</li>
+<li><code>Hardware/Src/adc_bsp.c</code>（ADC 采样实现）</li>
+<li><code>Hardware/Inc/adc_filter.h</code>（滤波接口声明）</li>
+<li><code>Hardware/Src/adc_filter.c</code>（滑动平均滤波）</li>
+<li><code>Hardware/Inc/ssd1306.h</code>（OLED 驱动声明）</li>
+<li><code>Hardware/Src/ssd1306.c</code>（OLED 驱动实现）</li>
+<li><code>Hardware/Inc/ssd1306_text.h</code>（文字显示声明）</li>
+<li><code>Hardware/Src/ssd1306_text.c</code>（字库文字显示）</li>
+<li><code>Hardware/Src/retarget.c</code>（printf 重定向）</li>
+<li><code>App/Inc/app_adc.h</code>（业务接口声明）</li>
+<li><code>App/Src/app_adc.c</code>（采样显示业务）</li>
+</ul>
+<p><strong>在 CubeIDE 里</strong>：文件放进对应文件夹后按 <code>F5</code> 刷新即可参与编译；<strong>新建的文件夹</strong>还要在 <code>Properties → C/C++ Build → Settings → Tool Settings → MCU GCC Compiler → Include paths</code> 里加一次，否则报 <code>fatal error: xxx.h: No such file or directory</code>。</p>
+<p><strong>在 Keil 里</strong>：新建的 <code>.c</code> 要右键对应 Group → <code>Add Existing Files</code> 挂进工程，<code>Include Paths</code> 要包含 <code>.\Hardware</code>、<code>.\App</code>（细节见 s2b）。<strong>文件放对文件夹，不等于会被编译。</strong></p>
+<p><code>main.c</code> 只放&quot;调哪几个初始化 + 主循环&quot;，细节下沉到 <code>Hardware\</code> 和 <code>App\</code>。</p>
+</section>
+<h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：把一个 0<del>3.3V 的电压读成 0</del>4095 的数字并换算回电压；说清采样时间不够时为什么读数偏低；用 DMA 让 ADC 连续采多个通道、CPU 完全不参与；知道 1 个 LSB 是多少毫伏、12 位到底够不够用。</p>
 </section>
