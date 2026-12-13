@@ -248,7 +248,7 @@ int main(void)
 #define LED_PIN    GPIO_Pin_13
 #define LED_RCC    RCC_APB2Periph_GPIOC
 </code></pre>
-<p>再把 <code>LED_On()</code> 里的 <code>GPIO_SetBits</code> 和 <code>LED_Off()</code> 里的 <code>GPIO_ResetBits</code> <strong>互换</strong>——因为 PC13 是<strong>低电平点亮</strong>。其余代码不动。</p>
+<p>再把 <code>LED_On()</code> 里的 <code>GPIO_SetBits</code> 和 <code>LED_Off()</code> 里的 <code>GPIO_ResetBits</code> <strong>互换</strong>——因为 PC13 是<strong>低电平点亮</strong>。<strong>还有 <code>LED_Init()</code> 最后那一行也要改</strong>：<code>GPIO_ResetBits</code> 换成 <code>GPIO_SetBits</code>，否则上电瞬间灯就是亮的（低电平=亮）。</p>
 </section>
 <hr>
 <h2 id="sec-7">7. 配错会看到什么</h2>

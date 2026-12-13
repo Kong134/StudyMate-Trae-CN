@@ -227,7 +227,7 @@ int main(void)
 #define LED_RCC    RCC_APB2Periph_GPIOC
 ```
 
-再把 `LED_On()` 里的 `GPIO_SetBits` 和 `LED_Off()` 里的 `GPIO_ResetBits` **互换**——因为 PC13 是**低电平点亮**。其余代码不动。
+再把 `LED_On()` 里的 `GPIO_SetBits` 和 `LED_Off()` 里的 `GPIO_ResetBits` **互换**——因为 PC13 是**低电平点亮**。**还有 `LED_Init()` 最后那一行也要改**：`GPIO_ResetBits` 换成 `GPIO_SetBits`，否则上电瞬间灯就是亮的（低电平=亮）。
 :::
 
 ---

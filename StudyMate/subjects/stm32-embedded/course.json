@@ -86,6 +86,19 @@
       "lesson": "04-gpio-input.md"
     },
     {
+      "id": "s4b",
+      "title": "GPIO 输入（标准库版）：按键、上拉下拉与消抖",
+      "type": "practice",
+      "layer": 1,
+      "status": "todo",
+      "estimated": 80,
+      "summary": "用 Keil + 标准库做出带消抖的按键控制：PB1 配内部上拉、按键接 GND，扫描函数只在按下的那一下返回真，并能排查接 3.3V / 浮空 / 无消抖三类典型故障",
+      "prereq": [
+        "s3b"
+      ],
+      "lesson": "04b-gpio-input-stdperiph.md"
+    },
+    {
       "id": "s5",
       "title": "时钟系统：8MHz 怎么变成 72MHz",
       "type": "concept",
