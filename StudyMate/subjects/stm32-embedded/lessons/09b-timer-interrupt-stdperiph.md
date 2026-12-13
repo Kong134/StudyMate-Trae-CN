@@ -60,7 +60,7 @@ CPU 跳到中断向量表里的 TIM3_IRQHandler
 | --- | --- | --- | --- |
 | `TIM_Prescaler` | `7200 - 1` | 72MHz → 10kHz，方便算 | 差 10 倍/100 倍，闪得飞快或几乎不动 |
 | `TIM_Period` | `10000 - 1` | 10kHz 数 10000 次 = 1 秒 | 同上，周期不对 |
-| `TIM_CounterMode` | `Up` | 0 数到 ARR，最直观 | 用中央对齐会变成两倍时间 |
+| `TIM_CounterMode` | `Up` | 0 数到 ARR 就清零，最直观 | 用中央对齐是上下都数，周期约变两倍 |
 | `TIM_ITConfig` | `TIM_IT_Update` | 允许"更新"事件产生中断 | 不写：永远不进中断 |
 | `NVIC_IRQChannel` | `TIM3_IRQn` | TIM3 的编号写错就跳到别的函数 | 不写：不进中断；写错：进错函数 |
 | 使能前 `TIM_ClearFlag` | 清一次 | 防止一启动就带着旧标志进去 | 一上电多进一次中断 |

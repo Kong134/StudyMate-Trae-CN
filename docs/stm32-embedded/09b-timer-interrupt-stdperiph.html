@@ -84,8 +84,8 @@ CPU 跳到中断向量表里的 TIM3_IRQHandler
 <tr>
 <td><code>TIM_CounterMode</code></td>
 <td><code>Up</code></td>
-<td>0 数到 ARR，最直观</td>
-<td>用中央对齐会变成两倍时间</td>
+<td>0 数到 ARR 就清零，最直观</td>
+<td>用中央对齐是上下都数，周期约变两倍</td>
 </tr>
 <tr>
 <td><code>TIM_ITConfig</code></td>
