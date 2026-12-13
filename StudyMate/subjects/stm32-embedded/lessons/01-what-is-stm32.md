@@ -29,7 +29,7 @@ duration: 60
 | 时钟、SysTick 延时 | s5、s6 |
 | 中断与 NVIC | s7 |
 | 外部中断 EXTI | s8 |
-| 定时器中断（PSC/ARR） | s9 |
+| 定时器中断（PSC/ARR） | s9、**s9b**（标准库版） |
 | PWM 输出 | s10、**s10b**（标准库版） |
 | 输入捕获、编码器 | s11 |
 | USART 串口 | s12 |
