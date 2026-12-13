@@ -32,7 +32,7 @@ duration: 60
 | 定时器中断（PSC/ARR） | s9、**s9b**（标准库版） |
 | PWM 输出 | s10、**s10b**（标准库版） |
 | 输入捕获、编码器 | s11 |
-| USART 串口 | s12 |
+| USART 串口 | s12、**s12b**（标准库版） |
 | I2C（OLED） | s13 |
 | SPI（W25Q64） | s14 |
 | ADC、DMA | s15 |
