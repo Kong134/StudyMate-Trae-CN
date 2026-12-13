@@ -34,11 +34,11 @@ duration: 120
   <text class="sub" x="38" y="158" font-size="11">├ Library（标准库 .c）</text>
   <text class="sub" x="38" y="180" font-size="11">├ User（main.c）</text>
   <text class="sub" x="38" y="202" font-size="11">├ System（delay.c）</text>
-  <text class="sub" x="38" y="224" font-size="11">├ Hardware（LED.c…）</text>
-  <text class="sub" x="38" y="246" font-size="11">└ Objects（编译产物）</text>
-  <text class="sub" x="26" y="272" font-size="11">双击文件名 → 在右侧打开</text>
-  <text class="sub" x="26" y="294" font-size="11">右键 Group → 添加/删除文件</text>
-  <text class="sub" x="26" y="316" font-size="11">文件名前有红叉 = 找不到文件</text>
+  <text class="sub" x="38" y="224" font-size="11">└ Hardware（LED.c…）</text>
+  <text class="sub" x="26" y="252" font-size="11">Objects 是输出目录，不在组里</text>
+  <text class="sub" x="26" y="274" font-size="11">双击文件名 → 在右侧打开</text>
+  <text class="sub" x="26" y="296" font-size="11">右键 Group → 添加/删除文件</text>
+  <text class="sub" x="26" y="318" font-size="11">红叉 = 找不到文件</text>
 
   <rect class="box" x="240" y="64" width="650" height="200" rx="8"/>
   <text class="label" x="256" y="90" font-size="13">③ 编辑区（代码、语法高亮、行号、折叠）</text>
