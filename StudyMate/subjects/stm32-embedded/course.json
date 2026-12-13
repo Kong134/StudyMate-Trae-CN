@@ -238,6 +238,19 @@
       "ref": "25-9-1 ~ 30-9-6（串口协议 / USART 外设 / 收发 / 数据包 / 串口下载）"
     },
     {
+      "id": "s12b",
+      "title": "USART 串口（标准库版）：从乱码到 printf 与中断接收",
+      "type": "practice",
+      "layer": 4,
+      "status": "todo",
+      "estimated": 100,
+      "summary": "用 Keil + 标准库打通 115200 串口：三线交叉接 USB-TTL、PA9 复用推挽、printf 重定向、RXNE 中断攒行回显，并能按现象区分乱码、空白、只收一个字符三类故障",
+      "prereq": [
+        "s9b"
+      ],
+      "lesson": "12b-uart-stdperiph.md"
+    },
+    {
       "id": "s13",
       "title": "I2C 总线：开漏、时序与 OLED 显示",
       "type": "practice",
