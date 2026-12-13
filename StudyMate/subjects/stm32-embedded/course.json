@@ -60,6 +60,19 @@
       "lesson": "03-gpio-output.md"
     },
     {
+      "id": "s3b",
+      "title": "GPIO 输出（标准库版）：从板载 LED 到外接 LED",
+      "type": "practice",
+      "layer": 1,
+      "status": "todo",
+      "estimated": 80,
+      "summary": "用 Keil + 标准库点亮板载 PC13 与外接 PB0 LED：算限流电阻、分清推挽开漏、代码分 Hardware/App/User 三层，并能排查时钟没开、文件没挂、头文件路径没配这三类问题",
+      "prereq": [
+        "s2b"
+      ],
+      "lesson": "03b-gpio-output-stdperiph.md"
+    },
+    {
       "id": "s4",
       "title": "GPIO 输入：上下拉、浮空与按键消抖",
       "type": "practice",

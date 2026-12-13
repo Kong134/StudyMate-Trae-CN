@@ -30,6 +30,9 @@
 
 <section class="callout note"><h3 class="callout-title">和已有课件的关系</h3><p>第 2 课走的是 <strong>CubeIDE + HAL</strong>，本课讲 <strong>Keil MDK5 + 标准库</strong>。原因很实际：你对照的江协科技视频、大部分学校教材和面试现场用的都是 Keil，你得会开这台&quot;车&quot;。</p>
 <p>两者的<strong>底层机制完全相同</strong>（启动文件、时钟、GPIO 寄存器、SWD 下载），差别只在软件界面和函数名。所以本课不会重复第 2 课的原理，只讲&quot;在 Keil 里怎么点&quot;。</p>
+
+<section class="callout note"><h3 class="callout-title">本课和 s2 的前后关系（别被&quot;第 2 课&quot;绕住）</h3><p>本课里出现&quot;原理见第 2 课&quot;，指的是 <strong>s2（CubeIDE 建工程）</strong>——它属于<strong>阶段二</strong>，现在<strong>不用去学</strong>。阶段一你只需要 <strong>s2 的第 1 节：ST-Link 四根线怎么接</strong>（3V3 / SWDIO / SWCLK / GND），其余内容等阶段二再回来看。</p>
+</section>
 <p><strong>学习顺序</strong>：这一课是<strong>阶段一的入口</strong>——先按它把 Keil 工程建起来，跟着江协视频做实验；等外设过一遍，再回 <code>s2</code> 学 CubeIDE + HAL（阶段二）。两套库不要混在同一个工程里。</p>
 </section>
 <hr>

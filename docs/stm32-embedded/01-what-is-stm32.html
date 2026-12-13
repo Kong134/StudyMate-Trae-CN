@@ -28,9 +28,84 @@
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能做到四件事：拆读一个 STM32 型号的每一位；说清最小系统由哪几部分组成；在一张存储地图上指出&quot;代码、变量、外设&quot;分别在哪；知道程序是通过哪两根线写进芯片的。</p>
 </section>
 
-<section class="callout note"><h3 class="callout-title">这套课怎么用：先跟江协，再回来学 CubeIDE</h3><p><strong>阶段一（现在）</strong>：跟江协科技的视频，用 <strong>Keil + 标准库</strong> 把外设学一遍。本课程里只用得上 <strong>s2b（Keil 全流程）</strong>，其余课先当参考书，不用跟着做。</p>
+<section class="callout note"><h3 class="callout-title">这套课怎么用：先跟江协，再回来学 CubeIDE</h3><p><strong>阶段一（现在）</strong>：跟江协科技的视频，用 <strong>Keil + 标准库</strong> 把外设学一遍。本课程这个时候只用得上两处：<strong>s2b（Keil 全流程：文件放哪、魔术棒怎么配、报错怎么查）</strong> 和 <strong>s2 第 1 节（ST-Link 四根线怎么接）</strong>。其余课先当参考书，不用跟着做。</p>
 <p><strong>阶段二（阶段一学完之后）</strong>：回到本课程，从 <strong>s2（CubeIDE 建工程）</strong> 开始，用 <strong>CubeIDE + HAL</strong> 把同样的实验重做一遍，再往后做项目课（s16 看门狗/低功耗、s17 FreeRTOS、s18 综合项目、s20 IAP）。</p>
 <p><strong>为什么不混着学</strong>：两套库的函数名、头文件、工程结构都不一样，同一个工程里混用就是一堆 <code>undefined symbol</code>。先把手艺练熟，再换工具。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">阶段二重做时，哪个实验看哪一课</h3><p>江协讲完一个主题，回来按这张表找对应的课；带&quot;b&quot;的是标准库版，不带的是 HAL 版。</p>
+<table>
+<thead>
+<tr>
+<th>江协讲的主题</th>
+<th>对应本课程</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GPIO 输出（点灯）</td>
+<td>s3、<strong>s3b</strong>（标准库版）</td>
+</tr>
+<tr>
+<td>GPIO 输入（按键）</td>
+<td>s4</td>
+</tr>
+<tr>
+<td>时钟、SysTick 延时</td>
+<td>s5、s6</td>
+</tr>
+<tr>
+<td>中断与 NVIC</td>
+<td>s7</td>
+</tr>
+<tr>
+<td>外部中断 EXTI</td>
+<td>s8</td>
+</tr>
+<tr>
+<td>定时器中断（PSC/ARR）</td>
+<td>s9</td>
+</tr>
+<tr>
+<td>PWM 输出</td>
+<td>s10、<strong>s10b</strong>（标准库版）</td>
+</tr>
+<tr>
+<td>输入捕获、编码器</td>
+<td>s11</td>
+</tr>
+<tr>
+<td>USART 串口</td>
+<td>s12</td>
+</tr>
+<tr>
+<td>I2C（OLED）</td>
+<td>s13</td>
+</tr>
+<tr>
+<td>SPI（W25Q64）</td>
+<td>s14</td>
+</tr>
+<tr>
+<td>ADC、DMA</td>
+<td>s15</td>
+</tr>
+<tr>
+<td>看门狗、低功耗、Flash</td>
+<td>s16</td>
+</tr>
+<tr>
+<td>FreeRTOS</td>
+<td>s17</td>
+</tr>
+<tr>
+<td>综合项目</td>
+<td>s18</td>
+</tr>
+<tr>
+<td>Bootloader / IAP</td>
+<td>s20</td>
+</tr>
+</tbody></table>
 </section>
 <p>下面这些问题，都是新手第一周最容易卡住的地方：</p>
 <ul>
