@@ -78,6 +78,19 @@ $$\text{频率} = \frac{72\,000\,000}{(PSC+1)\times(ARR+1)} \qquad \text{占空�
 
 ---
 
+### 3.1 配置表：每个参数配错会怎样
+
+| 配置项 | 本课的值 | 为什么 | 配错的现象 |
+| --- | --- | --- | --- |
+| `TIM_Prescaler` | `720 - 1` | 72MHz 先降到 100kHz | 频率差 10 倍（闪得更快/更慢） |
+| `TIM_Period` | `100 - 1` | 100kHz 再分 100 份 = 1kHz | 同上，且占空比不再等于 CCR% |
+| `TIM_OCMode` | `PWM1` | CNT < CCR 时输出有效电平 | 写 `PWM2`：亮的时间段反过来 |
+| `TIM_OCPolarity` | `High` | 高电平点亮（外接 LED 到 GND） | 写 `Low`：占空比越大反而越暗 |
+| `TIM_Pulse` | `0` | 上电先不亮 | 写成 `100`：一上电就最亮 |
+| `GPIO_Mode` | `GPIO_Mode_AF_PP` | 引脚交给 TIM2 | 写 `Out_PP`：CCR 怎么改引脚都不动 |
+
+---
+
 ## 4. 接线：三根线，接错灯不亮
 
 <svg class="diagram" viewBox="0 0 460 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="PWM 呼吸灯接线：PA0 经 470 欧电阻接 LED 到 GND">
