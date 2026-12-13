@@ -43,6 +43,10 @@
 <li><strong>有效电平</strong>：你这块板子上&quot;亮&quot;对应高电平还是低电平。本课外接 LED，<strong>高电平点亮</strong>。</li>
 </ul>
 
+<section class="callout warn"><h3 class="callout-title">为什么不继续用 s3b 那块 PB0 的 LED</h3><p>PB0 也能出 PWM——它是 <strong>TIM3_CH3</strong>，只是要配另一个定时器和另一个通道。本课先用 <strong>TIM2_CH1（PA0）</strong>，因为教程、示波器示例和你的板子丝印都对得上，等你把&quot;一个通道&quot;吃透，换成 TIM3_CH3 只是改几个名字。</p>
+<p>所以本课需要<strong>额外接一只 LED 到 PA0</strong>（s3b 那块 PB0 的线不用拆，两处可以同时亮）。</p>
+</section>
+
 <section class="callout warn"><h3 class="callout-title">为什么不直接用板载 LED</h3><p>板载 LED 接在 <strong>PC13</strong>，而 PC13 没有任何定时器通道，出不了 PWM。本课必须<strong>外接一只 LED 到 PA0</strong>。这一点很多人卡住：代码明明对了，板上的灯就是不呼吸。</p>
 </section>
 <hr>

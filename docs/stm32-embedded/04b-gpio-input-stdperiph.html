@@ -67,6 +67,41 @@
 </tr>
 </tbody></table>
 <p>芯片内部上拉电阻约 <strong>30~50kΩ</strong>（典型 40kΩ），点灯、按键完全够用，所以本课<strong>不接外部电阻</strong>。</p>
+<p>输入模式下，代码里要填对的四个地方：</p>
+<table>
+<thead>
+<tr>
+<th>配置项</th>
+<th>本课的值</th>
+<th>为什么</th>
+<th>配错的现象</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>RCC_APB2PeriphClockCmd</code></td>
+<td><code>ENABLE</code></td>
+<td>不开时钟，配置无效，引脚停在浮空</td>
+<td>按了没反应，还乱跳</td>
+</tr>
+<tr>
+<td><code>GPIO_Mode</code></td>
+<td><code>GPIO_Mode_IPU</code></td>
+<td>内部上拉，空闲读到 1</td>
+<td>配 <code>IPD</code>：一上电就相当于一直按着</td>
+</tr>
+<tr>
+<td><code>GPIO_Pin</code></td>
+<td><code>GPIO_Pin_1</code></td>
+<td>对应你实际接的脚（PB1）</td>
+<td>接 PB1、代码写 <code>Pin_0</code>：永远读不到按下</td>
+</tr>
+<tr>
+<td>读函数</td>
+<td><code>GPIO_ReadInputDataBit</code></td>
+<td>读输入寄存器 IDR</td>
+<td>误用 <code>GPIO_ReadOutputDataBit</code>：读的是自己写的值，按键无效</td>
+</tr>
+</tbody></table>
 <hr>
 <h2 id="sec-2">2. 接线：一根线加一个按键</h2>
 <svg class="diagram" viewBox="0 0 460 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="按键接线：PB1 接按键一端，另一端接 GND，引脚内部上拉">

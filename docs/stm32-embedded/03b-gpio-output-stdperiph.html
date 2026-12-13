@@ -56,6 +56,41 @@
 </tr>
 </tbody></table>
 <p>本课点灯用<strong>推挽</strong>。开漏的坑记住一句就够：<strong>配成开漏又不接上拉，灯要么不亮，要么很暗。</strong></p>
+<p>输出模式下，代码里一共就四个地方要填对：</p>
+<table>
+<thead>
+<tr>
+<th>配置项</th>
+<th>本课的值</th>
+<th>为什么</th>
+<th>配错的现象</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>RCC_APB2PeriphClockCmd</code></td>
+<td><code>ENABLE</code></td>
+<td>不开时钟，后面写的配置全无效</td>
+<td>灯完全不亮，怎么改引脚都没用</td>
+</tr>
+<tr>
+<td><code>GPIO_Mode</code></td>
+<td><code>GPIO_Mode_Out_PP</code></td>
+<td>推挽能主动输出高和低</td>
+<td>配成 <code>Out_OD</code> 又不接上拉：灯不亮或很暗</td>
+</tr>
+<tr>
+<td><code>GPIO_Pin</code></td>
+<td><code>GPIO_Pin_0</code></td>
+<td>对应你实际插的脚（PB0）</td>
+<td>插 PB0、代码写 <code>Pin_1</code>：灯不亮</td>
+</tr>
+<tr>
+<td><code>GPIO_Speed</code></td>
+<td><code>GPIO_Speed_50MHz</code></td>
+<td>决定翻转速度上限</td>
+<td>点灯看不出来；高频翻转时上升沿变缓</td>
+</tr>
+</tbody></table>
 <hr>
 <h2 id="sec-2">2. 为什么必须串电阻</h2>
 <p>LED 不是电阻，它导通后两端电压几乎不变（红色约 2V），剩下的电压全落在电阻上。不串电阻，电流会大到烧 LED 或烧引脚。</p>
