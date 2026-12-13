@@ -53,6 +53,7 @@ duration: 80
   <line stroke="#2c3e50" x1="224" y1="95" x2="224" y2="78"/>
   <line stroke="#2c3e50" x1="256" y1="113" x2="320" y2="113"/>
   <text class="sub" x="224" y="72" font-size="11" text-anchor="middle">按键</text>
+  <text class="sub" x="224" y="140" font-size="10" text-anchor="middle">按下 = 两端接通</text>
 
   <line stroke="#2c3e50" x1="320" y1="113" x2="320" y2="150"/>
   <line stroke="#2c3e50" x1="300" y1="150" x2="340" y2="150"/>
@@ -343,6 +344,7 @@ int main(void)
 | 按一次切好几次 | 没消抖，或消抖延时太短 | 用 `KEY_Scan()`，延时 10ms |
 | 按住不放一直切换 | 扫描函数里没锁存"已处理"标志 | 参照 `key_up` 的写法 |
 | 手不碰也乱跳 | 配成了 `GPIO_Mode_IN_FLOATING` | 改 `IPU` 或 `IPD` |
+| 按了没反应，手不碰也乱跳 | `RCC_APB2PeriphClockCmd` 没开 GPIOB 时钟，配置全部无效（引脚停在复位状态：浮空输入） | 检查 `KEY_Init()` 第一句 |
 | 只有偶尔能按到 | 按键插在同侧两个脚（一直短接） | 改插对角两个脚 |
 
 ---

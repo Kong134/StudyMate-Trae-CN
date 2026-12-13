@@ -282,7 +282,7 @@ int main(void)
 
 ::: note 为什么这样写（四个你可能想问的地方）
 - **为什么用 `LED_PORT`/`LED_PIN` 宏，不直接写 `GPIOB, GPIO_Pin_0`？** 换引脚只改头文件一行，`led.c` 一个字都不用动。
-- **为什么自己写 `LED_Toggle`？** 标准库没有这个函数（HAL 才有 `HAL_GPIO_TogglePin`），只能读输出寄存器再取反写回。
+- **为什么自己写 `LED_Toggle`？** 标准库没有提供现成的翻转函数，只能读输出寄存器再取反写回。
 - **为什么 `LED_Init()` 最后先 `ResetBits`？** 上电时寄存器是复位值（低），显式写一次是为了让"初始状态"写在代码里，不靠运气。
 - **为什么不用 `GPIO_Mode_Out_OD`？** 开漏只能拉低，输出高要靠外部上拉；点灯用推挽最直接。
 :::
@@ -297,6 +297,7 @@ int main(void)
 | 灯常亮不闪 | `while(1)` 里没调 `Blink_Task()`；或 `Delay_ms` 里没真正延时 | 单步看是否卡在延时函数 |
 | 灯很暗 | 电阻过大；或误配成 `GPIO_Mode_Out_OD` 且没上拉 | 换 470Ω；模式改回 `Out_PP` |
 | 板载灯写 1 反而灭 | PC13 是低电平点亮 | 互换 On/Off 里的 `SetBits`/`ResetBits` |
+| 点灯正常，但高频翻转时波形变差 | `GPIO_Speed` 配成了 2MHz | 点灯看不出来，示波器看上升沿；改 `GPIO_Speed_50MHz` |
 
 ---
 

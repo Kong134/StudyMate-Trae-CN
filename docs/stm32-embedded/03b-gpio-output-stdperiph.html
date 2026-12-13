@@ -296,7 +296,7 @@ int main(void)
 
 <section class="callout note"><h3 class="callout-title">为什么这样写（四个你可能想问的地方）</h3><ul>
 <li><strong>为什么用 <code>LED_PORT</code>/<code>LED_PIN</code> 宏，不直接写 <code>GPIOB, GPIO_Pin_0</code>？</strong> 换引脚只改头文件一行，<code>led.c</code> 一个字都不用动。</li>
-<li><strong>为什么自己写 <code>LED_Toggle</code>？</strong> 标准库没有这个函数（HAL 才有 <code>HAL_GPIO_TogglePin</code>），只能读输出寄存器再取反写回。</li>
+<li><strong>为什么自己写 <code>LED_Toggle</code>？</strong> 标准库没有提供现成的翻转函数，只能读输出寄存器再取反写回。</li>
 <li><strong>为什么 <code>LED_Init()</code> 最后先 <code>ResetBits</code>？</strong> 上电时寄存器是复位值（低），显式写一次是为了让&quot;初始状态&quot;写在代码里，不靠运气。</li>
 <li><strong>为什么不用 <code>GPIO_Mode_Out_OD</code>？</strong> 开漏只能拉低，输出高要靠外部上拉；点灯用推挽最直接。</li>
 </ul>
@@ -339,6 +339,11 @@ int main(void)
 <td>板载灯写 1 反而灭</td>
 <td>PC13 是低电平点亮</td>
 <td>互换 On/Off 里的 <code>SetBits</code>/<code>ResetBits</code></td>
+</tr>
+<tr>
+<td>点灯正常，但高频翻转时波形变差</td>
+<td><code>GPIO_Speed</code> 配成了 2MHz</td>
+<td>点灯看不出来，示波器看上升沿；改 <code>GPIO_Speed_50MHz</code></td>
 </tr>
 </tbody></table>
 <hr>

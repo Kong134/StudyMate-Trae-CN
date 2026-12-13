@@ -313,6 +313,7 @@ int main(void)
 | 灯完全不亮 | `CCR = 0`；或 LED 正负极反了；或没接外接 LED | 先把 `CCR` 设成 50，再量 PA0 电压（应约 1.65V） |
 | 改 `CCR` 灯毫无变化 | PA0 配成了 `GPIO_Mode_Out_PP`（普通输出），TIM 波形没送到引脚 | 改成 `GPIO_Mode_AF_PP`，这是本课第一大坑 |
 | 占空比越大反而越暗 | 极性配反（本课应是 `TIM_OCPolarity_High`） | 改回 High |
+| 波形有，但"亮"的时间段反了 | `TIM_OCMode_PWM1` 写成了 `PWM2` | PWM2 是"CNT 大于 CCR 才有效"，改回 PWM1 |
 | 一直最亮，不呼吸 | `TIM_Cmd(TIM2, ENABLE)` 漏了；或 `Breath_Task()` 没被调用 | 先写死 `PWM_SetDuty(50)` 验证链路 |
 | 灯在闪，不是渐变 | `Delay_ms(10)` 写成了 200 之类 | 一步 10ms，100 步刚好 1 秒 |
 | 频率不对（示波器量出来差 10 倍） | PSC 或 ARR 少减了 1 | 记住：填进去的值 = 想要的次数 − 1 |

@@ -357,6 +357,11 @@ int main(void)
 <td>改回 High</td>
 </tr>
 <tr>
+<td>波形有，但&quot;亮&quot;的时间段反了</td>
+<td><code>TIM_OCMode_PWM1</code> 写成了 <code>PWM2</code></td>
+<td>PWM2 是&quot;CNT 大于 CCR 才有效&quot;，改回 PWM1</td>
+</tr>
+<tr>
 <td>一直最亮，不呼吸</td>
 <td><code>TIM_Cmd(TIM2, ENABLE)</code> 漏了；或 <code>Breath_Task()</code> 没被调用</td>
 <td>先写死 <code>PWM_SetDuty(50)</code> 验证链路</td>
