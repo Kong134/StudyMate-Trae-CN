@@ -33,7 +33,7 @@
 <li><code>App/Src/app_main.c</code>（按键事件处理逻辑）</li>
 </ul>
 <p><strong>在 CubeIDE 里</strong>：文件放进对应文件夹后按 <code>F5</code> 刷新即可参与编译；<strong>新建的文件夹</strong>还要在 <code>Properties → C/C++ Build → Settings → Tool Settings → MCU GCC Compiler → Include paths</code> 里加一次，否则报 <code>fatal error: xxx.h: No such file or directory</code>。</p>
-<p><strong>在 Keil 里</strong>：新建的 <code>.c</code> 要右键对应 Group → <code>Add Existing Files</code> 挂进工程，<code>Include Paths</code> 要包含 <code>.\Hardware</code>、<code>.\App</code>（细节见 s2b）。<strong>文件放对文件夹，不等于会被编译。</strong></p>
+<p><strong>在 Keil 里</strong>：本课是 HAL 工程，用 CubeMX 生成 <code>MDK-ARM</code> 工程直接打开，<code>Core/Src</code>、<code>Core/Inc</code> 这些路径<strong>不变</strong>；只有你在 <code>Hardware/</code>、<code>App/</code> 下新建的 <code>.c</code> 才需要右键 Group → <code>Add Existing Files</code>，并把这两个目录加进 <code>Include Paths</code>（细节见 s2b）。<strong>文件放对文件夹，不等于会被编译。</strong></p>
 <p><code>main.c</code> 只放&quot;调哪几个初始化 + 主循环&quot;，细节下沉到 <code>Hardware\</code> 和 <code>App\</code>。</p>
 </section>
 <h2 id="sec-0">这一课要解决的问题</h2>
