@@ -208,6 +208,48 @@ void LED_Toggle(void)
     GPIO_WriteBit(LED_PORT, LED_PIN, (BitAction)(1 - level));
 }
 </code></pre>
+<p><strong>文件：<code>System\delay.h</code></strong>（s2b 已建过，这里列全，保证本课代码能直接编译）</p>
+<pre><code class="language-c">#ifndef __DELAY_H
+#define __DELAY_H
+
+#include &quot;stm32f10x.h&quot;
+
+void Delay_ms(uint32_t ms);
+void Delay_us(uint32_t us);
+
+#endif
+</code></pre>
+<p><strong>文件：<code>System\delay.c</code></strong></p>
+<pre><code class="language-c">#include &quot;delay.h&quot;
+
+/*
+ * 粗略延时：靠空循环消耗时间，不精确。
+ * 72MHz 主频下约 7200 次循环 ≈ 1ms，换主频要重新标定。
+ */
+void Delay_ms(uint32_t ms)
+{
+    uint32_t i;
+    while (ms--)
+    {
+        for (i = 0; i &lt; 7200; i++)
+        {
+            __NOP();          /* 空操作，防止编译器把空循环优化掉 */
+        }
+    }
+}
+
+void Delay_us(uint32_t us)
+{
+    uint32_t i;
+    while (us--)
+    {
+        for (i = 0; i &lt; 7; i++)
+        {
+            __NOP();
+        }
+    }
+}
+</code></pre>
 <p><strong>文件：<code>App\blink.h</code></strong></p>
 <pre><code class="language-c">#ifndef __BLINK_H
 #define __BLINK_H
@@ -251,6 +293,14 @@ int main(void)
 <p>再把 <code>LED_On()</code> 里的 <code>GPIO_SetBits</code> 和 <code>LED_Off()</code> 里的 <code>GPIO_ResetBits</code> <strong>互换</strong>——因为 PC13 是<strong>低电平点亮</strong>。<strong>还有 <code>LED_Init()</code> 最后那一行也要改</strong>：<code>GPIO_ResetBits</code> 换成 <code>GPIO_SetBits</code>，否则上电瞬间灯就是亮的（低电平=亮）。</p>
 </section>
 <hr>
+
+<section class="callout note"><h3 class="callout-title">为什么这样写（四个你可能想问的地方）</h3><ul>
+<li><strong>为什么用 <code>LED_PORT</code>/<code>LED_PIN</code> 宏，不直接写 <code>GPIOB, GPIO_Pin_0</code>？</strong> 换引脚只改头文件一行，<code>led.c</code> 一个字都不用动。</li>
+<li><strong>为什么自己写 <code>LED_Toggle</code>？</strong> 标准库没有这个函数（HAL 才有 <code>HAL_GPIO_TogglePin</code>），只能读输出寄存器再取反写回。</li>
+<li><strong>为什么 <code>LED_Init()</code> 最后先 <code>ResetBits</code>？</strong> 上电时寄存器是复位值（低），显式写一次是为了让&quot;初始状态&quot;写在代码里，不靠运气。</li>
+<li><strong>为什么不用 <code>GPIO_Mode_Out_OD</code>？</strong> 开漏只能拉低，输出高要靠外部上拉；点灯用推挽最直接。</li>
+</ul>
+</section>
 <h2 id="sec-7">7. 配错会看到什么</h2>
 <table>
 <thead>

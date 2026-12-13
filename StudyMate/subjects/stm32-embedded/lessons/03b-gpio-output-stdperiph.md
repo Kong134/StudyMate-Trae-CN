@@ -175,6 +175,54 @@ void LED_Toggle(void)
 }
 ```
 
+**文件：`System\delay.h`**（s2b 已建过，这里列全，保证本课代码能直接编译）
+
+```c
+#ifndef __DELAY_H
+#define __DELAY_H
+
+#include "stm32f10x.h"
+
+void Delay_ms(uint32_t ms);
+void Delay_us(uint32_t us);
+
+#endif
+```
+
+**文件：`System\delay.c`**
+
+```c
+#include "delay.h"
+
+/*
+ * 粗略延时：靠空循环消耗时间，不精确。
+ * 72MHz 主频下约 7200 次循环 ≈ 1ms，换主频要重新标定。
+ */
+void Delay_ms(uint32_t ms)
+{
+    uint32_t i;
+    while (ms--)
+    {
+        for (i = 0; i < 7200; i++)
+        {
+            __NOP();          /* 空操作，防止编译器把空循环优化掉 */
+        }
+    }
+}
+
+void Delay_us(uint32_t us)
+{
+    uint32_t i;
+    while (us--)
+    {
+        for (i = 0; i < 7; i++)
+        {
+            __NOP();
+        }
+    }
+}
+```
+
 **文件：`App\blink.h`**
 
 ```c
@@ -231,6 +279,13 @@ int main(void)
 :::
 
 ---
+
+::: note 为什么这样写（四个你可能想问的地方）
+- **为什么用 `LED_PORT`/`LED_PIN` 宏，不直接写 `GPIOB, GPIO_Pin_0`？** 换引脚只改头文件一行，`led.c` 一个字都不用动。
+- **为什么自己写 `LED_Toggle`？** 标准库没有这个函数（HAL 才有 `HAL_GPIO_TogglePin`），只能读输出寄存器再取反写回。
+- **为什么 `LED_Init()` 最后先 `ResetBits`？** 上电时寄存器是复位值（低），显式写一次是为了让"初始状态"写在代码里，不靠运气。
+- **为什么不用 `GPIO_Mode_Out_OD`？** 开漏只能拉低，输出高要靠外部上拉；点灯用推挽最直接。
+:::
 
 ## 7. 配错会看到什么
 

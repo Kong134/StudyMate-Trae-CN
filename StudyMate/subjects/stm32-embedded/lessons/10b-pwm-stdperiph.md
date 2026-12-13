@@ -203,6 +203,50 @@ void PWM_SetDuty(uint8_t duty)
 }
 ```
 
+**文件：`System\delay.h`**（s2b 已建过，这里列全，保证本课代码能直接编译）
+
+```c
+#ifndef __DELAY_H
+#define __DELAY_H
+
+#include "stm32f10x.h"
+
+void Delay_ms(uint32_t ms);
+void Delay_us(uint32_t us);
+
+#endif
+```
+
+**文件：`System\delay.c`**
+
+```c
+#include "delay.h"
+
+void Delay_ms(uint32_t ms)
+{
+    uint32_t i;
+    while (ms--)
+    {
+        for (i = 0; i < 7200; i++)
+        {
+            __NOP();          /* 空操作，防止空的 for 被优化掉 */
+        }
+    }
+}
+
+void Delay_us(uint32_t us)
+{
+    uint32_t i;
+    while (us--)
+    {
+        for (i = 0; i < 7; i++)
+        {
+            __NOP();
+        }
+    }
+}
+```
+
 **文件：`App\breath.h`**
 
 ```c
@@ -254,6 +298,13 @@ int main(void)
 ```
 
 ---
+
+::: note 为什么这样写（四个你可能想问的地方）
+- **为什么 `ARR` 取 99 而不是 100？** 填的是"计数次数 − 1"，一个周期是 0~99 共 100 个数，占空比才能直接等于 `CCR`。
+- **为什么先 `TIM_OCStructInit()`？** 结构体不初始化时里面是随机值，`TIM_OutputState` 可能是乱的，通道不开就直接没波形。
+- **为什么 `TIM_Pulse` 先给 0？** 上电不该有光，先暗着，由 `Breath_Task()` 从 0 开始往上走。
+- **为什么占空比用 `uint8_t` 并在驱动里限幅？** 上层只管传 0~100，越界在驱动里挡掉，不会因为一次手误就写成恒亮。
+:::
 
 ## 7. 配错会看到什么（照着表查）
 

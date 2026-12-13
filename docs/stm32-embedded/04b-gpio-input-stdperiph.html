@@ -91,7 +91,7 @@
   <line stroke="#2c3e50" x1="316" y1="166" x2="324" y2="166"/>
   <text class="sub" x="320" y="184" font-size="11" text-anchor="middle">GND</text>
 
-<p>  <text class="sub" x="20" y="204" font-size="11">按键只有两个脚：一个接 PB1，一个接 GND，不分正负</text>
+<p>  <text class="sub" x="20" y="204" font-size="11">按键看着四个脚，电气上只有两个连接点（同侧两脚内部相通）</text>
   <text class="sub" x="20" y="224" font-size="11">不用接外部电阻，芯片内部上拉（约 40kΩ）已经把 PB1 拉到 3.3V</text>
 </svg></p>
 
@@ -232,6 +232,95 @@ uint8_t KEY_Scan(void)
     return 0;                           /* 没按下、或按住不放，都不重复触发 */
 }
 </code></pre>
+<h3>5.1 复用的两个文件（列全，不用翻上一课）</h3>
+<p><strong>文件：<code>Hardware\led.h</code></strong></p>
+<pre><code class="language-c">#ifndef __LED_H
+#define __LED_H
+
+#include &quot;stm32f10x.h&quot;
+
+#define LED_PORT   GPIOB
+#define LED_PIN    GPIO_Pin_0
+#define LED_RCC    RCC_APB2Periph_GPIOB
+
+void LED_Init(void);
+void LED_On(void);
+void LED_Off(void);
+void LED_Toggle(void);
+
+#endif
+</code></pre>
+<p><strong>文件：<code>Hardware\led.c</code></strong></p>
+<pre><code class="language-c">#include &quot;led.h&quot;
+
+void LED_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+
+    RCC_APB2PeriphClockCmd(LED_RCC, ENABLE);
+
+    GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_Out_PP;
+    GPIO_InitStructure.GPIO_Pin   = LED_PIN;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init(LED_PORT, &amp;GPIO_InitStructure);
+
+    GPIO_ResetBits(LED_PORT, LED_PIN);   /* 上电先灭 */
+}
+
+void LED_On(void)
+{
+    GPIO_SetBits(LED_PORT, LED_PIN);
+}
+
+void LED_Off(void)
+{
+    GPIO_ResetBits(LED_PORT, LED_PIN);
+}
+
+void LED_Toggle(void)
+{
+    uint8_t level = GPIO_ReadOutputDataBit(LED_PORT, LED_PIN);
+    GPIO_WriteBit(LED_PORT, LED_PIN, (BitAction)(1 - level));
+}
+</code></pre>
+<p><strong>文件：<code>System\delay.h</code></strong></p>
+<pre><code class="language-c">#ifndef __DELAY_H
+#define __DELAY_H
+
+#include &quot;stm32f10x.h&quot;
+
+void Delay_ms(uint32_t ms);
+void Delay_us(uint32_t us);
+
+#endif
+</code></pre>
+<p><strong>文件：<code>System\delay.c</code></strong></p>
+<pre><code class="language-c">#include &quot;delay.h&quot;
+
+void Delay_ms(uint32_t ms)
+{
+    uint32_t i;
+    while (ms--)
+    {
+        for (i = 0; i &lt; 7200; i++)
+        {
+            __NOP();
+        }
+    }
+}
+
+void Delay_us(uint32_t us)
+{
+    uint32_t i;
+    while (us--)
+    {
+        for (i = 0; i &lt; 7; i++)
+        {
+            __NOP();
+        }
+    }
+}
+</code></pre>
 <p><strong>文件：<code>App\key_app.h</code></strong></p>
 <pre><code class="language-c">#ifndef __KEY_APP_H
 #define __KEY_APP_H
@@ -271,6 +360,14 @@ int main(void)
 }
 </code></pre>
 <hr>
+
+<section class="callout note"><h3 class="callout-title">为什么这样写（四个你可能想问的地方）</h3><ul>
+<li><strong>为什么用内部上拉，不接外部电阻？</strong> 内部上拉 30~50kΩ 已经够按键用，少一个元件、少一处焊点；只有需要更强上拉或长线时才外接。</li>
+<li><strong>为什么用延时消抖，不用状态机？</strong> 你现在只有一个按键、主循环没有别的事，阻塞 10ms 无所谓；等有了定时器节拍（s9）再换成 10ms 采样一次的非阻塞写法。</li>
+<li><strong>为什么 <code>key_up</code> 要写 <code>static</code>？</strong> 函数返回后局部变量就没了，<code>static</code> 让它在两次调用之间记住&quot;上次是松开还是已经处理过&quot;，这样才能做到按住不连发。</li>
+<li><strong>为什么 <code>KEY_Read</code> 单独封一层？</strong> 以后换引脚、换成读寄存器位，只改这一处，调用它的地方不动。</li>
+</ul>
+</section>
 <h2 id="sec-6">6. 配错会看到什么</h2>
 <table>
 <thead>
