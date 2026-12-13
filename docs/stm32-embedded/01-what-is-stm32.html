@@ -27,6 +27,11 @@
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能做到四件事：拆读一个 STM32 型号的每一位；说清最小系统由哪几部分组成；在一张存储地图上指出&quot;代码、变量、外设&quot;分别在哪；知道程序是通过哪两根线写进芯片的。</p>
 </section>
+
+<section class="callout note"><h3 class="callout-title">这套课怎么用：先跟江协，再回来学 CubeIDE</h3><p><strong>阶段一（现在）</strong>：跟江协科技的视频，用 <strong>Keil + 标准库</strong> 把外设学一遍。本课程里只用得上 <strong>s2b（Keil 全流程）</strong>，其余课先当参考书，不用跟着做。</p>
+<p><strong>阶段二（阶段一学完之后）</strong>：回到本课程，从 <strong>s2（CubeIDE 建工程）</strong> 开始，用 <strong>CubeIDE + HAL</strong> 把同样的实验重做一遍，再往后做项目课（s16 看门狗/低功耗、s17 FreeRTOS、s18 综合项目、s20 IAP）。</p>
+<p><strong>为什么不混着学</strong>：两套库的函数名、头文件、工程结构都不一样，同一个工程里混用就是一堆 <code>undefined symbol</code>。先把手艺练熟，再换工具。</p>
+</section>
 <p>下面这些问题，都是新手第一周最容易卡住的地方：</p>
 <ul>
 <li>板子插上 USB，电脑为什么什么反应都没有？</li>
