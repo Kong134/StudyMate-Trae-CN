@@ -167,6 +167,20 @@
       "ref": "13-6-1、14-6-2（定时中断 / 外部时钟 / 时基单元与影子寄存器）"
     },
     {
+      "id": "s9b",
+      "title": "定时器中断（标准库版）：PSC、ARR 与 1 秒心跳",
+      "type": "practice",
+      "layer": 3,
+      "status": "todo",
+      "estimated": 90,
+      "summary": "用 Keil + 标准库让 TIM3 每 1 秒进一次中断并翻转 LED：由时间反算 PSC/ARR、配 NVIC、在 stm32f10x_it.c 里清标志，并能定位不进中断、反复重进、周期差十倍三类故障",
+      "prereq": [
+        "s3b"
+      ],
+      "lesson": "09b-timer-interrupt-stdperiph.md",
+      "ref": "13-6-1（定时器中断）"
+    },
+    {
       "id": "s10",
       "title": "PWM 输出：占空比、频率与呼吸灯",
       "type": "practice",
