@@ -265,6 +265,19 @@
       "ref": "31-10-1 ~ 35-10-5（I2C 协议 / MPU6050 / 软件 I2C / 硬件 I2C）"
     },
     {
+      "id": "s13b",
+      "title": "I2C 与 OLED（标准库版）：两根线点亮一块屏",
+      "type": "practice",
+      "layer": 4,
+      "status": "todo",
+      "estimated": 100,
+      "summary": "用 Keil + 标准库手写软件 I2C（开漏 + 上拉）驱动 SSD1306：讲清 START/地址/ACK/控制字节/STOP 五步，能清屏、整页填充、画进度条，并按现象区分全黑、花屏、卡死三类故障",
+      "prereq": [
+        "s12b"
+      ],
+      "lesson": "13b-i2c-oled-stdperiph.md"
+    },
+    {
       "id": "s14",
       "title": "SPI 总线：四种模式与外设选型",
       "type": "practice",
