@@ -155,6 +155,21 @@
       "ref": "15-6-3、16-6-4（输出比较原理 / PWM 呼吸灯·舵机·直流电机）"
     },
     {
+      "id": "s10b",
+      "title": "PWM（标准库版）：占空比、频率与呼吸灯",
+      "type": "practice",
+      "layer": 4,
+      "status": "todo",
+      "estimated": 80,
+      "summary": "用 Keil + 标准库从零写出 1kHz PWM 呼吸灯：由频率反算 PSC/ARR，PA0 配复用推挽，代码分 Hardware/App/User 三层，并排查 CCR 改了没反应的原因",
+      "prereq": [
+        "s9",
+        "s2b"
+      ],
+      "lesson": "10b-pwm-stdperiph.md",
+      "ref": "15-6-3、16-6-4（输出比较原理 / PWM 呼吸灯）"
+    },
+    {
       "id": "s11",
       "title": "输入捕获与编码器模式",
       "type": "practice",
