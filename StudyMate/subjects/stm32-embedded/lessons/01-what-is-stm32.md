@@ -35,7 +35,7 @@ duration: 60
 | USART 串口 | s12、**s12b**（标准库版） |
 | I2C（OLED） | s13、**s13b**（标准库版） |
 | SPI（W25Q64） | s14、**s14b**（标准库版） |
-| ADC、DMA | s15 |
+| ADC、DMA | s15、**s15b**（标准库版） |
 | 看门狗、低功耗、Flash | s16 |
 | FreeRTOS | s17 |
 | 综合项目 | s18 |

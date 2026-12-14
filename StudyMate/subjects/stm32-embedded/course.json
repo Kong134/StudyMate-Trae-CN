@@ -320,6 +320,20 @@
       "ref": "21-7-1、22-7-2、23-8-1、24-8-2（ADC 原理与单/多通道 / DMA 数据转运）"
     },
     {
+      "id": "s15b",
+      "title": "ADC 采样（标准库版）：把电压变成数字",
+      "type": "practice",
+      "layer": 4,
+      "status": "todo",
+      "estimated": 100,
+      "summary": "用 Keil + 标准库配置 ADC1_IN0：12 位、12MHz ADC 时钟、55.5 周期采样、软件触发，8 次平均后经串口打印毫伏值，能按现象区分固定 0、固定 4095、乱跳、偏低四类故障",
+      "prereq": [
+        "s15",
+        "s12b"
+      ],
+      "lesson": "15b-adc-stdperiph.md"
+    },
+    {
       "id": "s16",
       "title": "看门狗、低功耗与 Flash 参数存储",
       "type": "concept",

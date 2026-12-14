@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ADC 采样（标准库版）：把电压变成数字 · STM32 嵌入式开发</title>
+<link rel="stylesheet" href="../assets/katex/katex.min.css" />
+<link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="../index.html">学习搭档</a>
+    <nav class="crumbs"><a href="../index.html">全部科目</a><span>/</span><a href="index.html">STM32 嵌入式开发</a></nav>
+  </div>
+</header>
+<main class="page">
+
+<article class="lesson">
+  <div class="lesson-meta">
+    <span class="badge">practice</span>
+    <span class="badge ghost">100 分钟</span>
+    
+  </div>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. ADC 在做什么</a></li><li><a href="#sec-2">2. 采样时间：为什么要&amp;quot;等一会&amp;quot;</a></li><li><a href="#sec-3">3. 接线：电位器三只脚</a></li><li><a href="#sec-4">4. 配置表：每个参数配错会怎样</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">7. 配错会看到什么</a></li><li><a href="#sec-8">8. 练习</a></li></ol></nav>
+  <h2 id="sec-0">这一课要解决的问题</h2>
+
+<section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：用 12 位 ADC 读出电位器的电压；算出&quot;1 个数字 = 0.806mV&quot;；用多次平均把跳动压下去；看到读数不动、跳得厉害、永远 4095、永远 0 时，知道各查哪里。</p>
+</section>
+<p>先看四个现象：</p>
+<ul>
+<li>读数一直是 0，转电位器没反应——引脚配错了，或者没接地。</li>
+<li>读数一直是 4095——接了 3.3V，或者引脚被上拉。</li>
+<li>读数跳动几十上百——没平均，或者采样时间太短。</li>
+<li>读数比万用表低一截——引脚配成了浮空输入而不是模拟输入。</li>
+</ul>
+<hr>
+<h2 id="sec-1">1. ADC 在做什么</h2>
+<p>ADC 把<strong>电压</strong>变成<strong>数字</strong>。F103 的 ADC 是 12 位：</p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>数字</mtext><mo>=</mo><mfrac><msub><mi>V</mi><mrow><mi>i</mi><mi>n</mi></mrow></msub><mrow><mn>3.3</mn><mi>V</mi></mrow></mfrac><mo>×</mo><mn>4096</mn></mrow><annotation encoding="application/x-tex">\text{数字} = \frac{V_{in}}{3.3V}\times4096</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord text"><span class="mord cjk_fallback">数字</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.0463em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3603em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">3.3</span><span class="mord mathnormal" style="margin-right:0.22222em;">V</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal" style="margin-right:0.22222em;">V</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:-0.2222em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">in</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">4096</span></span></span></span></span></p>
+<p>反过来，每一个数字代表：</p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mfrac><mrow><mn>3.3</mn><mi>V</mi></mrow><mn>4096</mn></mfrac><mo>=</mo><mn>0.806</mn><mtext> </mtext><mtext>mV</mtext></mrow><annotation encoding="application/x-tex">\frac{3.3V}{4096} = 0.806\,\text{mV}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:2.0463em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3603em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">4096</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">3.3</span><span class="mord mathnormal" style="margin-right:0.22222em;">V</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">0.806</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord text"><span class="mord">mV</span></span></span></span></span></span></p>
+<table>
+<thead>
+<tr>
+<th>输入电压</th>
+<th>数字值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0V</td>
+<td>0</td>
+</tr>
+<tr>
+<td>0.825V</td>
+<td>1024</td>
+</tr>
+<tr>
+<td>1.65V</td>
+<td>2048</td>
+</tr>
+<tr>
+<td>3.3V</td>
+<td>4095（4096 会饱和到 4095）</td>
+</tr>
+</tbody></table>
+
+<section class="callout note"><h3 class="callout-title">为什么是 4096 不是 4095</h3><p>12 位能表示 0~4095 <strong>共 4096 个</strong>电平。换算时除的是&quot;格数&quot; 4096，不是最大值 4095。除错差 0.02%，教学上要分清，工程上影响很小。</p>
+</section>
+<hr>
+<h2 id="sec-2">2. 采样时间：为什么要&quot;等一会&quot;</h2>
+<p>ADC 内部有一个采样电容，要充电到被测电压才能测准。<strong>采样时间越短，电容充不满，读数偏低</strong>。</p>
+<p>转换总时间 = （采样周期 + 12.5 个周期）/ ADCCLK</p>
+<table>
+<thead>
+<tr>
+<th>采样时间设置</th>
+<th>采样周期</th>
+<th>总周期</th>
+<th>12MHz 下耗时</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>1Cycles5</code></td>
+<td>1.5</td>
+<td>14</td>
+<td>1.17µs</td>
+</tr>
+<tr>
+<td><code>55Cycles5</code>（本课）</td>
+<td>55.5</td>
+<td>68</td>
+<td>5.67µs</td>
+</tr>
+<tr>
+<td><code>239Cycles5</code></td>
+<td>239.5</td>
+<td>252</td>
+<td>21µs</td>
+</tr>
+</tbody></table>
+<p><strong>ADCCLK 上限 14MHz</strong>：72MHz 必须分频，本课用 <code>/6 = 12MHz</code>。</p>
+<p>电位器这种高阻信号源，用 <code>55Cycles5</code> 最稳；采样时间太短会明显偏低。</p>
+<hr>
+<h2 id="sec-3">3. 接线：电位器三只脚</h2>
+<svg class="diagram" viewBox="0 0 460 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="电位器接线：两边接 3.3V 和 GND，中间抽头接 PA0">
+  <rect class="box" x="8" y="8" width="444" height="234" rx="12"/>
+  <text class="label" x="20" y="34" font-size="14">电位器：两端接 3.3V / GND，中间抽头接 PA0</text>
+
+  <rect class="box" x="20" y="58" width="120" height="130" rx="8"/>
+  <text class="label" x="80" y="80" font-size="12" text-anchor="middle">STM32</text>
+  <text class="sub" x="30" y="106" font-size="11">3.3V</text>
+  <text class="sub" x="30" y="134" font-size="11">PA0</text>
+  <text class="sub" x="30" y="162" font-size="11">GND</text>
+
+  <rect class="box" x="270" y="58" width="170" height="130" rx="8"/>
+  <text class="label" x="355" y="80" font-size="12" text-anchor="middle">电位器（10kΩ）</text>
+  <text class="sub" x="282" y="106" font-size="11">脚 1（一端）</text>
+  <text class="sub" x="282" y="134" font-size="11">脚 2（中间抽头）</text>
+  <text class="sub" x="282" y="162" font-size="11">脚 3（另一端）</text>
+
+  <line stroke="#2c3e50" x1="140" y1="102" x2="270" y2="102"/>
+  <line stroke="#2c3e50" x1="140" y1="130" x2="270" y2="130"/>
+  <line stroke="#2c3e50" x1="140" y1="158" x2="270" y2="158"/>
+
+<p>  <text class="sub" x="20" y="212" font-size="11">转动旋钮 → 抽头电压在 0~3.3V 之间变化 → 读数跟着变</text>
+</svg></p>
+
+<section class="callout note"><h3 class="callout-title">接线 3 步</h3><ol>
+<li>电位器<strong>两端</strong>：一脚接 <strong>3.3V</strong>，另一脚接 <strong>GND</strong>（接反只是方向反过来，不会坏）；</li>
+<li><strong>中间抽头</strong>接 <strong>PA0</strong>；</li>
+<li>没有电位器时，可以用两个 10kΩ 电阻串联分压，中间点接 PA0 代替。</li>
+</ol>
+</section>
+
+<section class="callout warn"><h3 class="callout-title">接错会看到什么</h3><ul>
+<li><strong>抽头接到 3.3V 或 GND</strong>：读数固定在 4095 或 0，转旋钮没反应。</li>
+<li><strong>两端都接 GND</strong>：读数永远是 0。</li>
+<li><strong>不接 GND</strong>：读数乱跳，手一碰就变。</li>
+<li><strong>用 5V 供电</strong>：PA0 超过 3.3V，可能损坏引脚（ADC 引脚不耐 5V）。</li>
+</ul>
+</section>
+<hr>
+<h2 id="sec-4">4. 配置表：每个参数配错会怎样</h2>
+<table>
+<thead>
+<tr>
+<th>配置项</th>
+<th>本课的值</th>
+<th>为什么</th>
+<th>配错的现象</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>PA0 模式</td>
+<td><code>GPIO_Mode_AIN</code></td>
+<td>模拟输入，断开数字电路</td>
+<td>配 <code>IPU</code>：读数偏高、转动不线性</td>
+</tr>
+<tr>
+<td><code>RCC_ADCCLKConfig</code></td>
+<td><code>Div6</code>（12MHz）</td>
+<td>ADC 时钟上限 14MHz</td>
+<td><code>Div2</code>=36MHz：读数不准、跳</td>
+</tr>
+<tr>
+<td><code>ADC_Mode</code></td>
+<td><code>Independent</code></td>
+<td>单 ADC 独立工作</td>
+<td>多 ADC 模式：杂乱无章</td>
+</tr>
+<tr>
+<td><code>ADC_ScanConvMode</code></td>
+<td><code>DISABLE</code></td>
+<td>只采一个通道</td>
+<td>使能：轮到别的通道，读数不对应 PA0</td>
+</tr>
+<tr>
+<td><code>ADC_ContinuousConvMode</code></td>
+<td><code>DISABLE</code></td>
+<td>单次转换，读一次转一次</td>
+<td>使能：一直转换，读数刷新快但功耗高</td>
+</tr>
+<tr>
+<td><code>ADC_ExternalTrigConv</code></td>
+<td><code>None</code></td>
+<td>软件触发</td>
+<td>选外部触发：不触发就永远不转换</td>
+</tr>
+<tr>
+<td><code>ADC_DataAlign</code></td>
+<td><code>Right</code></td>
+<td>右对齐，读出来就是 0~4095</td>
+<td><code>Left</code>：数值大 16 倍</td>
+</tr>
+<tr>
+<td><code>ADC_SampleTime</code></td>
+<td><code>55Cycles5</code></td>
+<td>高阻信号要充够</td>
+<td><code>1Cycles5</code>：读数偏低且不稳</td>
+</tr>
+<tr>
+<td>校准</td>
+<td>复位 + 启动校准</td>
+<td>减小内部误差</td>
+<td>不校准：误差可达几十个数字</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="sec-5">5. Keil 里文件放哪</h2>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>文件夹</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>adc.h</code>、<code>adc.c</code></td>
+<td><code>Hardware\</code></td>
+<td>ADC1 初始化、单次转换</td>
+</tr>
+<tr>
+<td><code>adc_app.h</code>、<code>adc_app.c</code></td>
+<td><code>App\</code></td>
+<td>多次平均、换算成毫伏</td>
+</tr>
+<tr>
+<td><code>usart.h</code>、<code>usart.c</code></td>
+<td><code>Hardware\</code></td>
+<td>打印结果（s12b 的那套，本课给全）</td>
+</tr>
+<tr>
+<td><code>main.c</code></td>
+<td><code>User\</code></td>
+<td>每 500ms 打印一次电压</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="sec-6">6. 完整代码</h2>
+<p><strong>文件：<code>Hardware\adc.h</code></strong></p>
+<pre><code class="language-c">#ifndef __ADC_H
+#define __ADC_H
+
+#include &quot;stm32f10x.h&quot;
+
+void     ADC1_Init(void);
+uint16_t ADC1_ReadChannel(uint8_t channel);   /* 返回 0~4095 */
+
+#endif
+</code></pre>
+<p><strong>文件：<code>Hardware\adc.c</code></strong></p>
+<pre><code class="language-c">#include &quot;adc.h&quot;
+
+void ADC1_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    ADC_InitTypeDef  ADC_InitStructure;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_ADC1, ENABLE);
+
+    /* ADC 时钟不能超过 14MHz：72MHz / 6 = 12MHz */
+    RCC_ADCCLKConfig(RCC_PCLK2_Div6);
+
+    /* PA0 必须配成模拟输入，不能配上拉/下拉 */
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AIN;
+    GPIO_InitStructure.GPIO_Pin  = GPIO_Pin_0;
+    GPIO_Init(GPIOA, &amp;GPIO_InitStructure);
+
+    ADC_InitStructure.ADC_Mode               = ADC_Mode_Independent;
+    ADC_InitStructure.ADC_ScanConvMode       = DISABLE;   /* 单通道 */
+    ADC_InitStructure.ADC_ContinuousConvMode = DISABLE;   /* 单次 */
+    ADC_InitStructure.ADC_ExternalTrigConv   = ADC_ExternalTrigConv_None; /* 软件触发 */
+    ADC_InitStructure.ADC_DataAlign          = ADC_DataAlign_Right;
+    ADC_InitStructure.ADC_NbrOfChannel       = 1;
+    ADC_Init(ADC1, &amp;ADC_InitStructure);
+
+    ADC_Cmd(ADC1, ENABLE);
+
+    /* 校准：必须等每一步完成，否则误差偏大 */
+    ADC_ResetCalibration(ADC1);
+    while (ADC_GetResetCalibrationStatus(ADC1) == SET)
+    {
+    }
+    ADC_StartCalibration(ADC1);
+    while (ADC_GetCalibrationStatus(ADC1) == SET)
+    {
+    }
+}
+
+uint16_t ADC1_ReadChannel(uint8_t channel)
+{
+    /* 规则通道 1 = 本通道，采样时间 55.5 个周期 */
+    ADC_RegularChannelConfig(ADC1, channel, 1, ADC_SampleTime_55Cycles5);
+
+    ADC_SoftwareStartConvCmd(ADC1, ENABLE);
+
+    /* 等转换结束（EOC=1） */
+    while (ADC_GetFlagStatus(ADC1, ADC_FLAG_EOC) == RESET)
+    {
+    }
+
+    /* 读 DR 会自动清 EOC，不要再手动清 */
+    return ADC_GetConversionValue(ADC1);
+}
+</code></pre>
+<p><strong>文件：<code>App\adc_app.h</code></strong></p>
+<pre><code class="language-c">#ifndef __ADC_APP_H
+#define __ADC_APP_H
+
+#include &quot;stm32f10x.h&quot;
+
+uint16_t ADC_App_ReadRaw(void);        /* 8 次平均后的 0~4095 */
+uint16_t ADC_App_ReadMillivolt(void);  /* 换算成毫伏 */
+
+#endif
+</code></pre>
+<p><strong>文件：<code>App\adc_app.c</code></strong></p>
+<pre><code class="language-c">#include &quot;adc_app.h&quot;
+#include &quot;adc.h&quot;
+
+#define ADC_AVG_COUNT   8
+
+uint16_t ADC_App_ReadRaw(void)
+{
+    uint32_t sum = 0;
+    uint8_t  i;
+
+    for (i = 0; i &lt; ADC_AVG_COUNT; i++)
+    {
+        sum += ADC1_ReadChannel(ADC_Channel_0);
+    }
+    return (uint16_t)(sum / ADC_AVG_COUNT);
+}
+
+uint16_t ADC_App_ReadMillivolt(void)
+{
+    uint32_t raw;
+
+    raw = ADC_App_ReadRaw();
+    return (uint16_t)(raw * 3300 / 4096);   /* 4096 是格数，不是 4095 */
+}
+</code></pre>
+<p><strong>文件：<code>Hardware\usart.h</code></strong></p>
+<pre><code class="language-c">#ifndef __USART_H
+#define __USART_H
+
+#include &quot;stm32f10x.h&quot;
+#include &lt;stdio.h&gt;
+
+void USART1_Init(uint32_t baud);
+void USART1_SendByte(uint8_t byte);
+void USART1_SendString(const char *str);
+
+#endif
+</code></pre>
+<p><strong>文件：<code>Hardware\usart.c</code></strong></p>
+<pre><code class="language-c">#include &quot;usart.h&quot;
+
+void USART1_Init(uint32_t baud)
+{
+    GPIO_InitTypeDef  GPIO_InitStructure;
+    USART_InitTypeDef USART_InitStructure;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1 | RCC_APB2Periph_GPIOA, ENABLE);
+
+    GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_AF_PP;
+    GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_9;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init(GPIOA, &amp;GPIO_InitStructure);
+
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_IPU;
+    GPIO_InitStructure.GPIO_Pin  = GPIO_Pin_10;
+    GPIO_Init(GPIOA, &amp;GPIO_InitStructure);
+
+    USART_InitStructure.USART_BaudRate            = baud;
+    USART_InitStructure.USART_WordLength          = USART_WordLength_8b;
+    USART_InitStructure.USART_StopBits            = USART_StopBits_1;
+    USART_InitStructure.USART_Parity              = USART_Parity_No;
+    USART_InitStructure.USART_HardwareFlowControl = USART_HardwareFlowControl_None;
+    USART_InitStructure.USART_Mode                = USART_Mode_Tx;
+    USART_Init(USART1, &amp;USART_InitStructure);
+
+    USART_Cmd(USART1, ENABLE);
+}
+
+void USART1_SendByte(uint8_t byte)
+{
+    USART_SendData(USART1, byte);
+    while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET)
+    {
+    }
+}
+
+void USART1_SendString(const char *str)
+{
+    while (*str != &#39;\0&#39;)
+    {
+        USART1_SendByte((uint8_t)*str);
+        str++;
+    }
+}
+
+int fputc(int ch, FILE *f)
+{
+    (void)f;
+    USART1_SendByte((uint8_t)ch);
+    return ch;
+}
+</code></pre>
+<p><strong>文件：<code>System\delay.h</code></strong></p>
+<pre><code class="language-c">#ifndef __DELAY_H
+#define __DELAY_H
+
+#include &quot;stm32f10x.h&quot;
+
+void Delay_us(uint32_t us);
+void Delay_ms(uint32_t ms);
+
+#endif
+</code></pre>
+<p><strong>文件：<code>System\delay.c</code></strong></p>
+<pre><code class="language-c">#include &quot;delay.h&quot;
+
+void Delay_us(uint32_t us)
+{
+    uint32_t i;
+    while (us-- &gt; 0)
+    {
+        for (i = 0; i &lt; 72; i++)
+        {
+            __NOP();
+        }
+    }
+}
+
+void Delay_ms(uint32_t ms)
+{
+    while (ms-- &gt; 0)
+    {
+        Delay_us(1000);
+    }
+}
+</code></pre>
+<p><strong>文件：<code>User\main.c</code></strong></p>
+<pre><code class="language-c">#include &quot;stm32f10x.h&quot;
+#include &quot;adc.h&quot;
+#include &quot;adc_app.h&quot;
+#include &quot;usart.h&quot;
+#include &quot;delay.h&quot;
+
+int main(void)
+{
+    uint16_t raw;
+    uint16_t mv;
+
+    USART1_Init(115200);
+    ADC1_Init();
+
+    printf(&quot;ADC 采样开始，转到电位器看看\r\n&quot;);
+
+    while (1)
+    {
+        raw = ADC_App_ReadRaw();
+        mv  = ADC_App_ReadMillivolt();
+        printf(&quot;raw=%4d  %4dmV\r\n&quot;, raw, mv);
+        Delay_ms(500);
+    }
+}
+</code></pre>
+
+<section class="callout note"><h3 class="callout-title">为什么这样写（四个你可能想问的地方）</h3><ul>
+<li><strong>为什么要 8 次平均？</strong> 单次转换本身有 ±2~3 个数字的噪声。8 次平均后抖动降到约 1/3，屏上/串口看到的数字就不会乱跳。想更稳可以加&quot;去掉最大最小再平均&quot;。</li>
+<li><strong>为什么用轮询不用中断？</strong> 500ms 采一次，轮询最简单。要连续高速采样（比如音频、振动）才用 DMA，那时 CPU 完全不参与。</li>
+<li><strong>为什么引脚必须是 <code>AIN</code>？</strong> 模拟输入会断开引脚的数字输入缓冲。配成浮空/上拉，数字电路会给引脚加泄漏电流，读出来偏低、非线性。</li>
+<li><strong>为什么除 4096 不除 4095？</strong> 4096 是电平格数。用 4095 是&quot;把最大值当分母&quot;，会引入 0.02% 误差，工程上无所谓，但概念上要清楚。</li>
+</ul>
+</section>
+<hr>
+<h2 id="sec-7">7. 配错会看到什么</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>最可能的原因</th>
+<th>怎么确认</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>读数固定在 0</td>
+<td>抽头接 GND / 引脚配错 / 没转换</td>
+<td>用万用表量 PA0 电压</td>
+</tr>
+<tr>
+<td>读数固定在 4095</td>
+<td>抽头接 3.3V / 引脚被上拉</td>
+<td>同上，量实际电压</td>
+</tr>
+<tr>
+<td>读数乱跳 ±50 以上</td>
+<td>没做平均；或采样时间太短</td>
+<td>改 <code>55Cycles5</code>，加 8 次平均</td>
+</tr>
+<tr>
+<td>读数比万用表低 50~100</td>
+<td>引脚配成 <code>IPU</code>/<code>IN_Floating</code></td>
+<td>改成 <code>GPIO_Mode_AIN</code></td>
+</tr>
+<tr>
+<td>转了电位器，读数只在高/低端变化</td>
+<td>电位器两端接反 / 阻值不对</td>
+<td>交换两端试</td>
+</tr>
+<tr>
+<td>读数偶尔跳 0</td>
+<td><code>ADC_ContinuousConvMode</code> 与软件触发混用</td>
+<td>只保留一种启动方式</td>
+</tr>
+<tr>
+<td>值只有 0~255 在变</td>
+<td><code>ADC_DataAlign_Left</code> 且只读了低 8 位</td>
+<td>改 <code>Right</code> 对齐</td>
+</tr>
+<tr>
+<td>串口打不出字</td>
+<td>没勾 Use MicroLIB</td>
+<td>魔术棒 → Target → 勾 MicroLIB</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="sec-8">8. 练习</h2>
+
+<section class="callout exercise"><h3 class="callout-title">练习 1：算电压</h3><p>raw = 2048 时，实际电压是多少？</p>
+</section>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>2048 / 4096 × 3.3V = <strong>1.65V</strong>，正好是一半。</p>
+<p>串口打印的 <code>mv</code> 也应该是 1650 左右（<code>2048 × 3300 / 4096 = 1650</code>）。</p>
+</div></details>
+
+<section class="callout exercise"><h3 class="callout-title">练习 2：提高稳定性</h3><p>读数还在 ±5 跳，怎么再压下去？</p>
+</section>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>两个办法：</p>
+<ol>
+<li>平均次数加大到 32（成本是采样变慢：32 × 5.67µs ≈ 180µs，仍然很快）；</li>
+<li>用&quot;中位值平均滤波&quot;：采 10 次，去掉最大和最小，剩下 8 个平均——对偶发尖峰特别有效。</li>
+</ol>
+<p>代码上只改 <code>adc_app.c</code>，<code>adc.c</code> 不用动。</p>
+</div></details>
+
+<section class="callout exercise"><h3 class="callout-title">练习 3：换通道</h3><p>想用 PA1（通道 1）采样，要改哪几处？</p>
+</section>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>三处：</p>
+<ol>
+<li><code>RCC_APB2PeriphClockCmd</code> 不用改（还是 GPIOA）；</li>
+<li><code>GPIO_InitStructure.GPIO_Pin = GPIO_Pin_1;</code></li>
+<li>调用处 <code>ADC1_ReadChannel(ADC_Channel_1);</code></li>
+</ol>
+<p>硬件上抽头也要挪到 PA1。别只改一处，否则读的还是 PA0。</p>
+</div></details>
+
+<section class="callout selfcheck"><h3 class="callout-title">自检</h3><ul>
+<li><input disabled="" type="checkbox"> 我知道 12 位 ADC、3.3V 参考下 1 个数字 = 0.806mV</li>
+<li><input disabled="" type="checkbox"> 我知道换算除 4096，不是 4095</li>
+<li><input disabled="" type="checkbox"> 我知道 ADC 时钟必须 ≤14MHz，72MHz 要 /6</li>
+<li><input disabled="" type="checkbox"> 我知道 PA0 必须配 <code>GPIO_Mode_AIN</code></li>
+<li><input disabled="" type="checkbox"> 我知道采样时间越长越稳，为什么</li>
+<li><input disabled="" type="checkbox"> 我看到&quot;固定 0 / 固定 4095 / 乱跳 / 偏低&quot;能分别定位原因</li>
+</ul>
+</section>
+
+  
+<nav class="pager">
+  <a class="prev" href="15-adc-dma.html">← ADC 采样与 DMA 搬运</a>
+  <a class="next" href="16-watchdog-lowpower-flash.html">看门狗、低功耗与 Flash 参数存储 →</a>
+</nav>
+</article>
+</main>
+<footer class="footer">
+  <span>只读静态版 · 进度与笔记请用本地阅读端</span>
+  <a href="https://github.com/Kong134/StudyMate-Trae-CN" target="_blank" rel="noopener">GitHub 仓库</a>
+</footer>
+</body>
+</html>
