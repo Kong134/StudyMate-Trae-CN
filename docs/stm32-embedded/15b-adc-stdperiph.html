@@ -518,9 +518,9 @@ int main(void)
 <td>只保留一种启动方式</td>
 </tr>
 <tr>
-<td>值只有 0~255 在变</td>
-<td><code>ADC_DataAlign_Left</code> 且只读了低 8 位</td>
-<td>改 <code>Right</code> 对齐</td>
+<td>读数约是真实值的 16 倍（4095 变 65520）</td>
+<td><code>ADC_DataAlign_Left</code></td>
+<td>改成 <code>ADC_DataAlign_Right</code></td>
 </tr>
 <tr>
 <td>串口打不出字</td>

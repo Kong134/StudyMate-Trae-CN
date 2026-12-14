@@ -406,7 +406,7 @@ int main(void)
 | 读数比万用表低 50~100 | 引脚配成 `IPU`/`IN_Floating` | 改成 `GPIO_Mode_AIN` |
 | 转了电位器，读数只在高/低端变化 | 电位器两端接反 / 阻值不对 | 交换两端试 |
 | 读数偶尔跳 0 | `ADC_ContinuousConvMode` 与软件触发混用 | 只保留一种启动方式 |
-| 值只有 0~255 在变 | `ADC_DataAlign_Left` 且只读了低 8 位 | 改 `Right` 对齐 |
+| 读数约是真实值的 16 倍（4095 变 65520） | `ADC_DataAlign_Left` | 改成 `ADC_DataAlign_Right` |
 | 串口打不出字 | 没勾 Use MicroLIB | 魔术棒 → Target → 勾 MicroLIB |
 
 ---

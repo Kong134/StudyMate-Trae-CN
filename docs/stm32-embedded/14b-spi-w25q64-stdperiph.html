@@ -612,7 +612,7 @@ int main(void)
 </code></pre>
 
 <section class="callout note"><h3 class="callout-title">为什么这样写（四个你可能想问的地方）</h3><ul>
-<li><strong>为什么读数据要发 <code>0xFF</code> 而不是 <code>0x00</code>？</strong> SPI 是全双工，&quot;发&quot;和&quot;收&quot;同时发生。发什么主机自己不看，但发 <code>0xFF</code> 能让 MOSI 保持高电平，避免某些芯片误判命令。习惯上读的时候都发 <code>0xFF</code>。</li>
+<li><strong>为什么读数据要发 <code>0xFF</code> 而不是 <code>0x00</code>？</strong> SPI 是全双工，&quot;发&quot;和&quot;收&quot;同时发生。读的时候 MOSI 发什么芯片都不看，惯例发 <code>0xFF</code>：让 MOSI 保持高电平，最简单，示波器上也干净。</li>
 <li><strong>为什么写之前一定要擦除？</strong> Flash 只能把 1 写成 0，不能把 0 写回 1。擦除是&quot;整片变 1&quot;，所以<strong>写前必须擦</strong>。已经写过的地址不擦直接写，读回来就是乱码。</li>
 <li><strong>为什么每次写/擦都要&quot;写使能&quot;？</strong> 这是 W25Q64 的安全机制，每条写/擦命令前都要单独发一次 <code>0x06</code>，否则命令被忽略——现象是&quot;程序不报错，但数据没变&quot;。</li>
 <li><strong>为什么 <code>CS</code> 要一直在低电平？</strong> CS 拉高代表&quot;这一轮结束&quot;，芯片会复位内部地址计数器。一次读 8 字节中间拉高，后 7 字节就废了。</li>

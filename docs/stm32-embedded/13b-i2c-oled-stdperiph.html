@@ -169,8 +169,8 @@ START → 0x78(地址+写) → ACK → 0x40(后面是数据) → ACK → 数据�
 <tr>
 <td><code>Delay_us</code></td>
 <td><code>Delay_us(2)</code></td>
-<td>半周期约 2µs，总线约 250kHz</td>
-<td>太短：时序不满足；太长：刷新慢、闪屏</td>
+<td>每位要 3 次延时，合计约 6µs，总线约 160kHz</td>
+<td>太短：时序不满足；太长：刷新慢、看着像卡住</td>
 </tr>
 <tr>
 <td>地址字节</td>
@@ -437,7 +437,7 @@ void OLED_ProgressBar(uint8_t page, uint8_t percent)
     I2C_WriteByte(OLED_DATA);
     for (i = 0; i &lt; 128; i++)
     {
-        /* 已走到的列留上下两条边走线，其余全亮，看起来像一条粗条 */
+        /* 已走到的列全亮（0xFF），后面的列留黑（0x00） */
         I2C_WriteByte((i &lt; cols) ? 0xFF : 0x00);
     }
     I2C_Stop();
@@ -562,7 +562,7 @@ for (p = 0; p &lt; 8; p++)
 <section class="callout exercise"><h3 class="callout-title">练习 2：改刷新速度</h3><p>进度条走得太慢，改哪里？会不会出错？</p>
 </section>
 <details class="answer"><summary>参考答案</summary><div class="answer-body"><p>两个地方：<code>OLED_App_Task</code> 里的 <code>Delay_ms(100)</code>（步进间隔），和 <code>i2c_soft.c</code> 里的 <code>Delay_us(2)</code>（总线速度）。</p>
-<p><code>Delay_us</code> 不能无限降：SSD1306 支持 400kHz，半周期最小约 1.25µs，<code>Delay_us(1)</code> 已接近上限，再快就可能丢数据。</p>
+<p><code>Delay_us</code> 不能无限降：SSD1306 支持 400kHz，即每位最短 2.5µs。当前每位约 6µs（3 次 <code>Delay_us(2)</code>）已经很保守，降到 <code>Delay_us(1)</code> 仍安全；再快就要用示波器确认波形了。</p>
 </div></details>
 
 <section class="callout exercise"><h3 class="callout-title">练习 3：为什么必须开漏</h3><p>把 <code>GPIO_Mode_Out_OD</code> 改成 <code>GPIO_Mode_Out_PP</code>，会出现什么？</p>

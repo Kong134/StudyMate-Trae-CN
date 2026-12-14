@@ -110,7 +110,7 @@ START → 0x78(地址+写) → ACK → 0x40(后面是数据) → ACK → 数据�
 | --- | --- | --- | --- |
 | `GPIO_Mode` | `GPIO_Mode_Out_OD` | 必须开漏，才能"只拉低、靠上拉拉高" | 配 `Out_PP`：两根线互相硬顶，波形异常、通信失败 |
 | `GPIO_Speed` | `GPIO_Speed_50MHz` | 决定边沿速度，10MHz 档在 400kHz 下就够，取 50MHz 更稳 | 速度太低：高速时波形变圆 |
-| `Delay_us` | `Delay_us(2)` | 半周期约 2µs，总线约 250kHz | 太短：时序不满足；太长：刷新慢、闪屏 |
+| `Delay_us` | `Delay_us(2)` | 每位要 3 次延时，合计约 6µs，总线约 160kHz | 太短：时序不满足；太长：刷新慢、看着像卡住 |
 | 地址字节 | `0x78` | `0x3C << 1` | 写错：无应答，卡死 |
 | 控制字节 | `0x00` 命令 / `0x40` 数据 | SSD1306 靠它区分命令和数据 | 混用：花屏或无反应 |
 | 初始化命令序列 | 见代码 `OLED_Init` | 不开电荷泵，屏幕不亮 | 少了 `0x8D/0x14`：全黑 |
@@ -352,7 +352,7 @@ void OLED_ProgressBar(uint8_t page, uint8_t percent)
     I2C_WriteByte(OLED_DATA);
     for (i = 0; i < 128; i++)
     {
-        /* 已走到的列留上下两条边走线，其余全亮，看起来像一条粗条 */
+        /* 已走到的列全亮（0xFF），后面的列留黑（0x00） */
         I2C_WriteByte((i < cols) ? 0xFF : 0x00);
     }
     I2C_Stop();
@@ -463,7 +463,7 @@ for (p = 0; p < 8; p++)
 ::: answer
 两个地方：`OLED_App_Task` 里的 `Delay_ms(100)`（步进间隔），和 `i2c_soft.c` 里的 `Delay_us(2)`（总线速度）。
 
-`Delay_us` 不能无限降：SSD1306 支持 400kHz，半周期最小约 1.25µs，`Delay_us(1)` 已接近上限，再快就可能丢数据。
+`Delay_us` 不能无限降：SSD1306 支持 400kHz，即每位最短 2.5µs。当前每位约 6µs（3 次 `Delay_us(2)`）已经很保守，降到 `Delay_us(1)` 仍安全；再快就要用示波器确认波形了。
 :::
 
 ::: exercise 练习 3：为什么必须开漏
