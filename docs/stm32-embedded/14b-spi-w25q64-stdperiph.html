@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SPI 与 W25Q64（标准库版）：把数据存进 Flash · STM32 嵌入式开发</title>
+<link rel="stylesheet" href="../assets/katex/katex.min.css" />
+<link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="../index.html">学习搭档</a>
+    <nav class="crumbs"><a href="../index.html">全部科目</a><span>/</span><a href="index.html">STM32 嵌入式开发</a></nav>
+  </div>
+</header>
+<main class="page">
+
+<article class="lesson">
+  <div class="lesson-meta">
+    <span class="badge">practice</span>
+    <span class="badge ghost">110 分钟</span>
+    
+  </div>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. SPI 凭什么比 I2C 快</a></li><li><a href="#sec-2">2. 四种模式：CPOL 和 CPHA</a></li><li><a href="#sec-3">3. 接线：六根线</a></li><li><a href="#sec-4">4. 配置表：每个参数配错会怎样</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">7. 配错会看到什么</a></li><li><a href="#sec-8">8. 练习</a></li></ol></nav>
+  <h2 id="sec-0">这一课要解决的问题</h2>
+
+<section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：用六根线接好 W25Q64；读出芯片 ID 确认通信成功；擦除、写入、读回一段数据并比对；看到全 FF、ID 不对、写进去读不出来时，知道分别查哪一步。</p>
+</section>
+<p>先看四个现象：</p>
+<ul>
+<li>读出来的 ID 全是 <code>FF</code>——MISO 没接、CS 没拉低，或者芯片没供电。</li>
+<li>ID 读到了，但读数据全是 <code>FF</code>——地址发错，或者这块区域还没擦除。</li>
+<li>写进去读不出来——忘了&quot;写使能&quot;，或者没等擦除完成。</li>
+<li>只能读到第一个字节，后面全是 <code>FF</code>——CS 中途被拉高了。</li>
+</ul>
+<hr>
+<h2 id="sec-1">1. SPI 凭什么比 I2C 快</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>I2C</th>
+<th>SPI</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>线数</td>
+<td>2 根（SCL/SDA）+ 上拉</td>
+<td>4 根（SCK/MOSI/MISO/CS）</td>
+</tr>
+<tr>
+<td>电气</td>
+<td>开漏，靠上拉拉高，慢</td>
+<td>推挽，能主动驱动高低，快</td>
+</tr>
+<tr>
+<td>应答</td>
+<td>每个字节要 ACK</td>
+<td><strong>没有应答</strong>，发出去就发</td>
+</tr>
+<tr>
+<td>双工</td>
+<td>半双工</td>
+<td><strong>全双工</strong>（发的同时能收）</td>
+</tr>
+<tr>
+<td>多设备</td>
+<td>靠地址区分</td>
+<td>靠 <strong>CS 片选</strong>：拉低谁，谁听话</td>
+</tr>
+</tbody></table>
+<p>四根线的分工：</p>
+<table>
+<thead>
+<tr>
+<th>线</th>
+<th>方向</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>SCK</code></td>
+<td>主机 → 从机</td>
+<td>时钟，节奏由主机定</td>
+</tr>
+<tr>
+<td><code>MOSI</code></td>
+<td>主机 → 从机</td>
+<td>主机发数据（Master Out）</td>
+</tr>
+<tr>
+<td><code>MISO</code></td>
+<td>从机 → 主机</td>
+<td>主机收数据（Master In）</td>
+</tr>
+<tr>
+<td><code>CS</code></td>
+<td>主机 → 从机</td>
+<td>片选，<strong>低电平有效</strong></td>
+</tr>
+</tbody></table>
+
+<section class="callout warn"><h3 class="callout-title">SPI 没有&quot;应答&quot;，所以错不错你不知道</h3><p>I2C 从机不回 ACK，程序能立刻发现。SPI 没有这个机制：线接反、芯片没响应，你收到的就是 <code>0xFF</code>（MISO 被上拉），<strong>看起来像&quot;数据&quot;</strong>。</p>
+<p>所以 SPI 调试第一件事永远是：<strong>读 ID</strong>。ID 对了，说明线、模式、时钟全对；ID 不对，别急着读写数据。</p>
+</section>
+<hr>
+<h2 id="sec-2">2. 四种模式：CPOL 和 CPHA</h2>
+<ul>
+<li><strong>CPOL</strong>：时钟空闲时是高还是低（0 = 空闲低，1 = 空闲高）</li>
+<li><strong>CPHA</strong>：在第一个边沿采样还是第二个边沿采样（0 = 第一个，1 = 第二个）</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>CPOL</th>
+<th>CPHA</th>
+<th>空闲电平</th>
+<th>采样边沿</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>低</td>
+<td>上升沿</td>
+</tr>
+<tr>
+<td>1</td>
+<td>0</td>
+<td>1</td>
+<td>低</td>
+<td>下降沿</td>
+</tr>
+<tr>
+<td>2</td>
+<td>1</td>
+<td>0</td>
+<td>高</td>
+<td>下降沿</td>
+</tr>
+<tr>
+<td>3</td>
+<td>1</td>
+<td>1</td>
+<td>高</td>
+<td>上升沿</td>
+</tr>
+</tbody></table>
+<p><strong>W25Q64 支持模式 0 和模式 3</strong>，本课用模式 0。</p>
+
+<section class="callout note"><h3 class="callout-title">模式配错会怎样</h3><p>数据整体<strong>错一位</strong>。现象很有特点：读 ID 得到 <code>7F 80 2E</code> 这类&quot;看起来像但不对&quot;的值，或者读出 <code>FF</code>。改模式（CPOL/CPHA 四个组合）试一遍就知道对不对——这也是为什么先读 ID。</p>
+</section>
+<hr>
+<h2 id="sec-3">3. 接线：六根线</h2>
+<svg class="diagram" viewBox="0 0 460 260" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="W25Q64 接线：CS 接 PA4，CLK 接 PA5，DO 接 PA6，DI 接 PA7">
+  <rect class="box" x="8" y="8" width="444" height="244" rx="12"/>
+  <text class="label" x="20" y="34" font-size="14">W25Q64：3.3V / GND / PA4 / PA5 / PA6 / PA7</text>
+
+  <rect class="box" x="16" y="52" width="132" height="160" rx="8"/>
+  <text class="label" x="82" y="74" font-size="12" text-anchor="middle">STM32</text>
+  <text class="sub" x="26" y="100" font-size="11">PA4（CS）</text>
+  <text class="sub" x="26" y="126" font-size="11">PA5（SCK）</text>
+  <text class="sub" x="26" y="152" font-size="11">PA6（MISO）</text>
+  <text class="sub" x="26" y="178" font-size="11">PA7（MOSI）</text>
+  <text class="sub" x="26" y="204" font-size="11">3.3V / GND</text>
+
+  <rect class="box" x="300" y="52" width="140" height="160" rx="8"/>
+  <text class="label" x="370" y="74" font-size="12" text-anchor="middle">W25Q64</text>
+  <text class="sub" x="312" y="100" font-size="11">CS</text>
+  <text class="sub" x="312" y="126" font-size="11">CLK</text>
+  <text class="sub" x="312" y="152" font-size="11">DO</text>
+  <text class="sub" x="312" y="178" font-size="11">DI</text>
+  <text class="sub" x="312" y="204" font-size="11">VCC / GND</text>
+
+  <line stroke="#2c3e50" x1="148" y1="96" x2="300" y2="96"/>
+  <line stroke="#2c3e50" x1="148" y1="122" x2="300" y2="122"/>
+  <line stroke="#2c3e50" x1="148" y1="148" x2="300" y2="148"/>
+  <line stroke="#2c3e50" x1="148" y1="174" x2="300" y2="174"/>
+
+<p>  <text class="sub" x="16" y="232" font-size="11">DO 是芯片的数据输出，接主机 MISO（PA6）；DI 是芯片输入，接 MOSI（PA7）</text>
+</svg></p>
+
+<section class="callout note"><h3 class="callout-title">接线 6 步</h3><ol>
+<li>模块 <strong>VCC</strong> → <strong>3.3V</strong>（W25Q64 是 3.3V 器件，接 5V 会烧）；</li>
+<li>模块 <strong>GND</strong> → <strong>GND</strong>；</li>
+<li>模块 <strong>CS</strong> → <strong>PA4</strong>（软件控制，拉低选中）；</li>
+<li>模块 <strong>CLK</strong> → <strong>PA5</strong>；</li>
+<li>模块 <strong>DO</strong> → <strong>PA6</strong>（DO 是芯片的数据输出，接主机 MISO）；</li>
+<li>模块 <strong>DI</strong> → <strong>PA7</strong>（DI 是芯片的数据输入，接主机 MOSI）。</li>
+</ol>
+<p>如果模块上还有 <strong>WP（写保护）</strong> 和 <strong>HOLD</strong> 两个脚，都接 3.3V（不接的话写不进、或读一半停）。</p>
+</section>
+
+<section class="callout warn"><h3 class="callout-title">接错会看到什么</h3><ul>
+<li><strong>DO/DI 接反</strong>：读 ID 得 <code>FF FF FF</code>，或读回全 0。</li>
+<li><strong>VCC 接 5V</strong>：芯片发热、ID 读不出，严重会永久损坏。</li>
+<li><strong>CS 不接 / 悬空</strong>：读出随机值，因为芯片分不清什么时候该听话。</li>
+<li><strong>WP/HOLD 悬空</strong>：能读不能写，或读到一半中断。</li>
+</ul>
+</section>
+<hr>
+<h2 id="sec-4">4. 配置表：每个参数配错会怎样</h2>
+<table>
+<thead>
+<tr>
+<th>配置项</th>
+<th>本课的值</th>
+<th>为什么</th>
+<th>配错的现象</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>SPI_Mode</code></td>
+<td><code>Master</code></td>
+<td>板子当主机，芯片当从机</td>
+<td>选 <code>Slave</code>：SCK 不动，通信完全没反应</td>
+</tr>
+<tr>
+<td><code>SPI_DataSize</code></td>
+<td><code>8b</code></td>
+<td>一个字节一交换</td>
+<td>改 16b：数据错位</td>
+</tr>
+<tr>
+<td><code>SPI_CPOL</code> / <code>SPI_CPHA</code></td>
+<td><code>Low</code> / <code>1Edge</code>（模式 0）</td>
+<td>W25Q64 支持模式 0/3</td>
+<td>错一位，ID 读成乱码</td>
+</tr>
+<tr>
+<td><code>SPI_NSS</code></td>
+<td><code>Soft</code></td>
+<td>CS 用普通 GPIO 手动控制</td>
+<td>选 <code>Hard</code>：CS 被外设占用，你拉不动</td>
+</tr>
+<tr>
+<td><code>SPI_BaudRatePrescaler</code></td>
+<td><code>8</code>（72/8=9MHz）</td>
+<td>W25Q64 读操作支持到 80MHz，9MHz 很安全</td>
+<td>太快：偶发读错；太慢：只是慢，不出错</td>
+</tr>
+<tr>
+<td><code>SPI_FirstBit</code></td>
+<td><code>MSB</code></td>
+<td>SPI 标准高位先出</td>
+<td><code>LSB</code>：ID 字节顺序反了</td>
+</tr>
+<tr>
+<td>PA5/PA7 模式</td>
+<td><code>AF_PP</code></td>
+<td>时钟和数据由 SPI 外设驱动</td>
+<td>写成普通输出：时钟不动</td>
+</tr>
+<tr>
+<td>PA6 模式</td>
+<td><code>IPU</code></td>
+<td>接收脚空闲要高</td>
+<td>配成输出：和芯片对顶</td>
+</tr>
+<tr>
+<td>PA4 模式</td>
+<td><code>Out_PP</code></td>
+<td>CS 由软件拉</td>
+<td>配成 <code>AF_PP</code>：被 SPI 抢走</td>
+</tr>
+<tr>
+<td><code>SPI_Cmd</code></td>
+<td><code>ENABLE</code></td>
+<td>不使能，外设不工作</td>
+<td>完全没反应</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="sec-5">5. Keil 里文件放哪</h2>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>文件夹</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>spi.h</code>、<code>spi.c</code></td>
+<td><code>Hardware\</code></td>
+<td>SPI1 初始化 + 一个字节交换</td>
+</tr>
+<tr>
+<td><code>w25q64.h</code>、<code>w25q64.c</code></td>
+<td><code>Hardware\</code></td>
+<td>读 ID、读数据、擦除、页编程、自检</td>
+</tr>
+<tr>
+<td><code>led.c/.h</code>、<code>delay.c/.h</code></td>
+<td><code>Hardware\</code> / <code>System\</code></td>
+<td>用于显示自检结果，s3b/s2b 已建（本课下方给全）</td>
+</tr>
+<tr>
+<td><code>main.c</code></td>
+<td><code>User\</code></td>
+<td>自检：成功常亮，失败闪灯</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="sec-6">6. 完整代码</h2>
+<p><strong>文件：<code>Hardware\spi.h</code></strong></p>
+<pre><code class="language-c">#ifndef __SPI_H
+#define __SPI_H
+
+#include &quot;stm32f10x.h&quot;
+
+void    SPI1_Init(void);
+uint8_t SPI1_SwapByte(uint8_t byte);   /* 发一个字节，同时收一个字节 */
+
+#endif
+</code></pre>
+<p><strong>文件：<code>Hardware\spi.c</code></strong></p>
+<pre><code class="language-c">#include &quot;spi.h&quot;
+
+void SPI1_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+    SPI_InitTypeDef  SPI_InitStructure;
+
+    /* SPI1 和 GPIOA 都在 APB2 */
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_SPI1, ENABLE);
+
+    /* PA5 = SCK、PA7 = MOSI：复用推挽，交给 SPI1 */
+    GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_AF_PP;
+    GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_5 | GPIO_Pin_7;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init(GPIOA, &amp;GPIO_InitStructure);
+
+    /* PA6 = MISO：上拉输入，空闲为高 */
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_IPU;
+    GPIO_InitStructure.GPIO_Pin  = GPIO_Pin_6;
+    GPIO_Init(GPIOA, &amp;GPIO_InitStructure);
+
+    /* PA4 = CS：普通推挽，软件控制，默认拉高（不选中） */
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_Out_PP;
+    GPIO_InitStructure.GPIO_Pin  = GPIO_Pin_4;
+    GPIO_Init(GPIOA, &amp;GPIO_InitStructure);
+    GPIO_SetBits(GPIOA, GPIO_Pin_4);
+
+    /* 模式 0：空闲低、第一个边沿采样；9MHz；8 位；软件片选 */
+    SPI_InitStructure.SPI_Direction         = SPI_Direction_2Lines_FullDuplex;
+    SPI_InitStructure.SPI_Mode              = SPI_Mode_Master;
+    SPI_InitStructure.SPI_DataSize          = SPI_DataSize_8b;
+    SPI_InitStructure.SPI_CPOL              = SPI_CPOL_Low;
+    SPI_InitStructure.SPI_CPHA              = SPI_CPHA_1Edge;
+    SPI_InitStructure.SPI_NSS               = SPI_NSS_Soft;
+    SPI_InitStructure.SPI_BaudRatePrescaler = SPI_BaudRatePrescaler_8;  /* 72MHz/8 = 9MHz */
+    SPI_InitStructure.SPI_FirstBit          = SPI_FirstBit_MSB;
+    SPI_InitStructure.SPI_CRCPolynomial     = 7;
+    SPI_Init(SPI1, &amp;SPI_InitStructure);
+
+    SPI_Cmd(SPI1, ENABLE);
+}
+
+uint8_t SPI1_SwapByte(uint8_t byte)
+{
+    /* 等发送区空 → 写数据 → 等接收区有数据 → 读走 */
+    while (SPI_I2S_GetFlagStatus(SPI1, SPI_I2S_FLAG_TXE) == RESET)
+    {
+    }
+    SPI_I2S_SendData(SPI1, byte);
+
+    while (SPI_I2S_GetFlagStatus(SPI1, SPI_I2S_FLAG_RXNE) == RESET)
+    {
+    }
+    return (uint8_t)SPI_I2S_ReceiveData(SPI1);
+}
+</code></pre>
+<p><strong>文件：<code>Hardware\w25q64.h</code></strong></p>
+<pre><code class="language-c">#ifndef __W25Q64_H
+#define __W25Q64_H
+
+#include &quot;stm32f10x.h&quot;
+
+void    W25Q64_Init(void);
+void    W25Q64_ReadID(uint8_t *mid, uint16_t *did);
+void    W25Q64_ReadData(uint32_t addr, uint8_t *buf, uint16_t len);
+void    W25Q64_SectorErase(uint32_t addr);                        /* 擦 4KB */
+void    W25Q64_PageProgram(uint32_t addr, const uint8_t *buf, uint16_t len); /* 最多 256 字节 */
+uint8_t W25Q64_SelfTest(void);                                    /* 返回 0 = 通过 */
+
+#endif
+</code></pre>
+<p><strong>文件：<code>Hardware\w25q64.c</code></strong></p>
+<pre><code class="language-c">#include &quot;w25q64.h&quot;
+#include &quot;spi.h&quot;
+
+#define CS_LOW()   GPIO_ResetBits(GPIOA, GPIO_Pin_4)
+#define CS_HIGH()  GPIO_SetBits(GPIOA, GPIO_Pin_4)
+
+static void W25Q64_WriteEnable(void)
+{
+    CS_LOW();
+    SPI1_SwapByte(0x06);      /* 写使能：不发这个，后面写/擦全无效 */
+    CS_HIGH();
+}
+
+static void W25Q64_WaitBusy(void)
+{
+    CS_LOW();
+    SPI1_SwapByte(0x05);      /* 读状态寄存器 1 */
+    while (SPI1_SwapByte(0xFF) &amp; 0x01)   /* bit0 = BUSY */
+    {
+    }
+    CS_HIGH();
+}
+
+void W25Q64_Init(void)
+{
+    SPI1_Init();
+}
+
+void W25Q64_ReadID(uint8_t *mid, uint16_t *did)
+{
+    CS_LOW();
+    SPI1_SwapByte(0x9F);                              /* 读 ID 命令 */
+    *mid  = SPI1_SwapByte(0xFF);                      /* 厂商 ID：Winbond = 0xEF */
+    *did  = (uint16_t)(SPI1_SwapByte(0xFF) &lt;&lt; 8);     /* 高字节 0x40 */
+    *did |= SPI1_SwapByte(0xFF);                      /* 低字节 0x17 */
+    CS_HIGH();
+}
+
+void W25Q64_ReadData(uint32_t addr, uint8_t *buf, uint16_t len)
+{
+    CS_LOW();
+    SPI1_SwapByte(0x03);                              /* 读数据命令 */
+    SPI1_SwapByte((uint8_t)(addr &gt;&gt; 16));             /* 24 位地址，高位先发 */
+    SPI1_SwapByte((uint8_t)(addr &gt;&gt; 8));
+    SPI1_SwapByte((uint8_t)addr);
+    while (len-- &gt; 0)
+    {
+        *buf = SPI1_SwapByte(0xFF);                   /* 发什么都行，收才是目的 */
+        buf++;
+    }
+    CS_HIGH();                                        /* 必须最后才拉高 */
+}
+
+void W25Q64_SectorErase(uint32_t addr)
+{
+    W25Q64_WriteEnable();
+    CS_LOW();
+    SPI1_SwapByte(0x20);                              /* 扇区擦除（4KB） */
+    SPI1_SwapByte((uint8_t)(addr &gt;&gt; 16));
+    SPI1_SwapByte((uint8_t)(addr &gt;&gt; 8));
+    SPI1_SwapByte((uint8_t)addr);
+    CS_HIGH();
+    W25Q64_WaitBusy();                                /* 擦除约 45ms，必须等 */
+}
+
+void W25Q64_PageProgram(uint32_t addr, const uint8_t *buf, uint16_t len)
+{
+    uint16_t i;
+
+    if (len &gt; 256) len = 256;                         /* 一次最多一页 */
+
+    W25Q64_WriteEnable();
+    CS_LOW();
+    SPI1_SwapByte(0x02);                              /* 页编程 */
+    SPI1_SwapByte((uint8_t)(addr &gt;&gt; 16));
+    SPI1_SwapByte((uint8_t)(addr &gt;&gt; 8));
+    SPI1_SwapByte((uint8_t)addr);
+    for (i = 0; i &lt; len; i++)
+    {
+        SPI1_SwapByte(buf[i]);
+    }
+    CS_HIGH();
+    W25Q64_WaitBusy();                                /* 编程约 0.7ms，必须等 */
+}
+
+uint8_t W25Q64_SelfTest(void)
+{
+    uint8_t  mid;
+    uint16_t did;
+    uint8_t  write_buf[8] = { &#39;S&#39;, &#39;T&#39;, &#39;M&#39;, &#39;3&#39;, &#39;2&#39;, &#39;O&#39;, &#39;K&#39;, &#39;!&#39; };
+    uint8_t  read_buf[8];
+    uint8_t  i;
+
+    W25Q64_ReadID(&amp;mid, &amp;did);
+    if (mid != 0xEF)              /* 厂商 ID 不对，说明通信就没有成功 */
+    {
+        return 1;
+    }
+
+    W25Q64_SectorErase(0x000000);                     /* Flash 写前必须先擦 */
+    W25Q64_PageProgram(0x000000, write_buf, 8);
+    W25Q64_ReadData(0x000000, read_buf, 8);
+
+    for (i = 0; i &lt; 8; i++)
+    {
+        if (read_buf[i] != write_buf[i])
+        {
+            return 2;
+        }
+    }
+    return 0;
+}
+</code></pre>
+<p><strong>文件：<code>Hardware\led.h</code></strong></p>
+<pre><code class="language-c">#ifndef __LED_H
+#define __LED_H
+
+#include &quot;stm32f10x.h&quot;
+
+void LED_Init(void);
+void LED_On(void);
+void LED_Off(void);
+void LED_Toggle(void);
+
+#endif
+</code></pre>
+<p><strong>文件：<code>Hardware\led.c</code></strong>（PB0 外接 LED，高电平点亮）</p>
+<pre><code class="language-c">#include &quot;led.h&quot;
+
+void LED_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOB, ENABLE);
+
+    GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_Out_PP;
+    GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_0;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init(GPIOB, &amp;GPIO_InitStructure);
+
+    GPIO_ResetBits(GPIOB, GPIO_Pin_0);     /* 上电先灭 */
+}
+
+void LED_On(void)     { GPIO_SetBits(GPIOB, GPIO_Pin_0); }
+void LED_Off(void)    { GPIO_ResetBits(GPIOB, GPIO_Pin_0); }
+
+void LED_Toggle(void)
+{
+    uint8_t level;
+    level = GPIO_ReadOutputDataBit(GPIOB, GPIO_Pin_0);
+    GPIO_WriteBit(GPIOB, GPIO_Pin_0, (BitAction)(1 - level));
+}
+</code></pre>
+<p><strong>文件：<code>System\delay.h</code></strong></p>
+<pre><code class="language-c">#ifndef __DELAY_H
+#define __DELAY_H
+
+#include &quot;stm32f10x.h&quot;
+
+void Delay_us(uint32_t us);
+void Delay_ms(uint32_t ms);
+
+#endif
+</code></pre>
+<p><strong>文件：<code>System\delay.c</code></strong>（粗略延时，主频 72MHz）</p>
+<pre><code class="language-c">#include &quot;delay.h&quot;
+
+void Delay_us(uint32_t us)
+{
+    uint32_t i;
+    while (us-- &gt; 0)
+    {
+        for (i = 0; i &lt; 72; i++)    /* 72 次空循环 ≈ 1µs */
+        {
+            __NOP();
+        }
+    }
+}
+
+void Delay_ms(uint32_t ms)
+{
+    while (ms-- &gt; 0)
+    {
+        Delay_us(1000);
+    }
+}
+</code></pre>
+<p><strong>文件：<code>User\main.c</code></strong></p>
+<pre><code class="language-c">#include &quot;stm32f10x.h&quot;
+#include &quot;w25q64.h&quot;
+#include &quot;led.h&quot;
+#include &quot;delay.h&quot;
+
+int main(void)
+{
+    uint8_t result;
+
+    LED_Init();
+    W25Q64_Init();
+
+    result = W25Q64_SelfTest();
+
+    if (result == 0)
+    {
+        LED_On();              /* 常亮 = 擦除、写入、读回全部通过 */
+    }
+    else
+    {
+        while (1)              /* 闪灯 = 失败，闪得越快说明错得越早 */
+        {
+            LED_Toggle();
+            Delay_ms(result == 1 ? 100 : 300);
+        }
+    }
+
+    while (1)
+    {
+    }
+}
+</code></pre>
+
+<section class="callout note"><h3 class="callout-title">为什么这样写（四个你可能想问的地方）</h3><ul>
+<li><strong>为什么读数据要发 <code>0xFF</code> 而不是 <code>0x00</code>？</strong> SPI 是全双工，&quot;发&quot;和&quot;收&quot;同时发生。发什么主机自己不看，但发 <code>0xFF</code> 能让 MOSI 保持高电平，避免某些芯片误判命令。习惯上读的时候都发 <code>0xFF</code>。</li>
+<li><strong>为什么写之前一定要擦除？</strong> Flash 只能把 1 写成 0，不能把 0 写回 1。擦除是&quot;整片变 1&quot;，所以<strong>写前必须擦</strong>。已经写过的地址不擦直接写，读回来就是乱码。</li>
+<li><strong>为什么每次写/擦都要&quot;写使能&quot;？</strong> 这是 W25Q64 的安全机制，每条写/擦命令前都要单独发一次 <code>0x06</code>，否则命令被忽略——现象是&quot;程序不报错，但数据没变&quot;。</li>
+<li><strong>为什么 <code>CS</code> 要一直在低电平？</strong> CS 拉高代表&quot;这一轮结束&quot;，芯片会复位内部地址计数器。一次读 8 字节中间拉高，后 7 字节就废了。</li>
+</ul>
+</section>
+<hr>
+<h2 id="sec-7">7. 配错会看到什么</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>最可能的原因</th>
+<th>怎么确认</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ID 读到 <code>FF FF FF</code></td>
+<td>MISO 没接 / CS 没拉低 / 芯片没供电</td>
+<td>量 VCC 3.3V，检查 PA6 是否接到 DO</td>
+</tr>
+<tr>
+<td>ID 读到 <code>00 00 00</code></td>
+<td>MISO 被固定拉低（短路或接错地）</td>
+<td>断开 PA6 再读，应变成 FF</td>
+</tr>
+<tr>
+<td>ID 是 <code>EF</code> 但型号不对</td>
+<td>模式错一位（CPOL/CPHA）</td>
+<td>依次试模式 0/3</td>
+</tr>
+<tr>
+<td>写入返回正常，读回全 <code>FF</code></td>
+<td>写前没擦除</td>
+<td>先 <code>SectorErase</code> 再写</td>
+</tr>
+<tr>
+<td>读回旧数据没变</td>
+<td>没发写使能 <code>0x06</code>，或没等 BUSY</td>
+<td>加 <code>W25Q64_WriteEnable()</code> 和 <code>WaitBusy()</code></td>
+</tr>
+<tr>
+<td>只有第一字节对，后面全 <code>FF</code></td>
+<td>读数据中途 CS 被拉高</td>
+<td>检查 <code>CS_HIGH()</code> 是否在循环外</td>
+</tr>
+<tr>
+<td>擦除后整片变 0</td>
+<td>地址越界或芯片是别的型号</td>
+<td>读 ID 确认是 <code>EF 40 17</code></td>
+</tr>
+<tr>
+<td>编译报 <code>SPI_I2S_SendData</code> 未定义</td>
+<td>工程没加 <code>stm32f10x_spi.c</code></td>
+<td>从 Library 里加进组</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="sec-8">8. 练习</h2>
+
+<section class="callout exercise"><h3 class="callout-title">练习 1：从 ID 判断型号与容量</h3><p>读回 ID 是 <code>EF 40 17</code>。<code>0x17</code> 是什么？W25Q64 一共多少字节？</p>
+</section>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p><code>EF</code> 是厂商（Winbond），<code>0x4017</code> 是器件型号。</p>
+<p><code>0x17</code> 是&quot;容量代码&quot;，查手册可知它对应 <strong>64Mbit</strong>：
+64Mbit ÷ 8 = <strong>8MB</strong> = 8,388,608 字节。</p>
+<p>注意：<strong>不要试图用 <code>0x17</code> 直接算容量</strong>（它不是指数）。正确做法是查表或查手册，不同型号的编码规则不一样。代码里只需要判断&quot;型号对不对&quot;，容量留给上层业务按型号定义。</p>
+</div></details>
+
+<section class="callout exercise"><h3 class="callout-title">练习 2：写 300 字节</h3><p><code>W25Q64_PageProgram</code> 一次最多 256 字节，要写 300 字节怎么办？</p>
+</section>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>分两次，第二次地址要跟着加：</p>
+<pre><code class="language-c">W25Q64_PageProgram(0x000000, buf, 256);
+W25Q64_PageProgram(0x000100, buf + 256, 44);
+</code></pre>
+<p>注意 300 字节会跨页（256 字节一页），<strong>跨页必须手动拆</strong>，否则芯片会绕回页首覆盖前面的数据。</p>
+</div></details>
+
+<section class="callout exercise"><h3 class="callout-title">练习 3：为什么先读 ID</h3><p>如果跳过读 ID，直接擦除 0x000000，会发生什么？</p>
+</section>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>擦除命令发出去后<strong>没有任何返回值</strong>。SPI 没有应答，你无法知道芯片有没有收到。</p>
+<p>如果线接错，程序照样&quot;执行成功&quot;，<code>WaitBusy</code> 读到的 BUSY 位永远是 0（因为读回的是 <code>FF</code>），于是你以为擦完了，写进去的数据实际上没写进去——最后现象是&quot;读回乱码&quot;，但排查方向完全被带偏。</p>
+<p><strong>先读 ID 是唯一能确认&quot;物理层通了&quot;的手段。</strong></p>
+</div></details>
+
+<section class="callout selfcheck"><h3 class="callout-title">自检</h3><ul>
+<li><input disabled="" type="checkbox"> 我能说出 SPI 四根线各自的方向</li>
+<li><input disabled="" type="checkbox"> 我知道 CS 低电平有效、为什么读数据期间不能拉高</li>
+<li><input disabled="" type="checkbox"> 我知道 W25Q64 用模式 0 或 3</li>
+<li><input disabled="" type="checkbox"> 我知道 Flash 写前必须先擦除，为什么</li>
+<li><input disabled="" type="checkbox"> 我知道每次写/擦前要发 <code>0x06</code> 写使能</li>
+<li><input disabled="" type="checkbox"> 我能解释为什么调试第一步是读 ID</li>
+</ul>
+</section>
+
+  
+<nav class="pager">
+  <a class="prev" href="14-spi.html">← SPI 总线：四种模式与外设选型</a>
+  <a class="next" href="15-adc-dma.html">ADC 采样与 DMA 搬运 →</a>
+</nav>
+</article>
+</main>
+<footer class="footer">
+  <span>只读静态版 · 进度与笔记请用本地阅读端</span>
+  <a href="https://github.com/Kong134/StudyMate-Trae-CN" target="_blank" rel="noopener">GitHub 仓库</a>
+</footer>
+</body>
+</html>

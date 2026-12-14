@@ -34,7 +34,7 @@ duration: 60
 | 输入捕获、编码器 | s11 |
 | USART 串口 | s12、**s12b**（标准库版） |
 | I2C（OLED） | s13、**s13b**（标准库版） |
-| SPI（W25Q64） | s14 |
+| SPI（W25Q64） | s14、**s14b**（标准库版） |
 | ADC、DMA | s15 |
 | 看门狗、低功耗、Flash | s16 |
 | FreeRTOS | s17 |
