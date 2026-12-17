@@ -239,6 +239,12 @@ if (fs.existsSync(pptDir)) {
 const wsJson = readJson(path.join(workspace, 'workspace.json'));
 const subjects = [];
 
+// 课库类型：s2b / 带 b 后缀 / s15c 都是 Keil+标准库，其余是 CubeIDE+HAL
+function libOf(id) {
+  if (id === 's2b' || /^s\d+b$/.test(id || '') || id === 's15c') return '标准库';
+  return 'HAL';
+}
+
 for (const id of wsJson.subjects || []) {
   const dir = path.join(workspace, 'subjects', id);
   const courseFile = path.join(dir, 'course.json');
@@ -270,6 +276,7 @@ for (const id of wsJson.subjects || []) {
 <article class="lesson">
   <div class="lesson-meta">
     <span class="badge">${esc(data.type || node.type || 'lesson')}</span>
+    <span class="badge lib">${libOf(node.id)}</span>
     ${data.duration ? `<span class="badge ghost">${esc(data.duration)} 分钟</span>` : ''}
     ${node.status === 'done' ? '<span class="badge done">已完成</span>' : ''}
   </div>
@@ -297,6 +304,7 @@ for (const id of wsJson.subjects || []) {
     <div class="node-summary">${esc(n.summary || '')}</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">${libOf(n.id)}</span>
     <span class="badge ${status}">${label}</span>
     ${n.estimated ? `<span class="node-time">${esc(n.estimated)} 分钟</span>` : ''}
   </div>`;

@@ -161,6 +161,7 @@ a:hover { text-decoration: underline; }
 .badge.done { background: var(--key-soft); color: var(--key); }
 .badge.doing { background: var(--warn-soft); color: var(--warn); }
 .badge.todo { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+.badge.lib { background: rgba(59, 74, 158, .10); color: #3b4a9e; border: 1px solid rgba(59, 74, 158, .25); font-weight: 600; }
 
 /* ---------- 课件正文 ---------- */
 

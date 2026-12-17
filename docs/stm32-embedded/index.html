@@ -42,6 +42,7 @@
     <div class="node-summary">能拆读型号每一位的含义，说清最小系统的四要素与存储地图，知道 SWD 下载走的哪两根线</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge done">已完成</span>
     <span class="node-time">60 分钟</span>
   </div></a>
@@ -51,6 +52,7 @@
     <div class="node-summary">能独立完成新建工程、配置引脚、编译烧写，并用 SWD 打断点看变量，知道程序跑不起来时按什么顺序排查</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge done">已完成</span>
     <span class="node-time">90 分钟</span>
   </div></a>
@@ -60,6 +62,7 @@
     <div class="node-summary">能在 Keil 里从零建出 F103 标准库工程，配对魔术棒关键选项，编译下载并打断点看变量；会用代码补全、书签、条件断点、软件仿真、SWO 打印、多 Target 和 Git 忽略规则</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">标准库</span>
     <span class="badge doing">进行中</span>
     <span class="node-time">120 分钟</span>
   </div></a>
@@ -69,6 +72,7 @@
     <div class="node-summary">能解释推挽与开漏的区别，用 PC13 与排针 GPIO 做出跑马灯，知道为什么 LED 常接成低电平点亮</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge doing">进行中</span>
     <span class="node-time">80 分钟</span>
   </div></a>
@@ -78,6 +82,7 @@
     <div class="node-summary">用 Keil + 标准库点亮板载 PC13 与外接 PB0 LED：算限流电阻、分清推挽开漏、代码分 Hardware/App/User 三层，并能排查时钟没开、文件没挂、头文件路径没配这三类问题</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">标准库</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">80 分钟</span>
   </div></a>
@@ -87,6 +92,7 @@
     <div class="node-summary">能根据外部电路选择上拉或下拉输入，实现带消抖的按键翻转 LED，说明浮空输入为什么会乱跳</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">70 分钟</span>
   </div></a>
@@ -96,6 +102,7 @@
     <div class="node-summary">用 Keil + 标准库做出带消抖的按键控制：PB1 配内部上拉、按键接 GND，扫描函数只在按下的那一下返回真，并能排查接 3.3V / 浮空 / 无消抖三类典型故障</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">标准库</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">80 分钟</span>
   </div></a>
@@ -105,6 +112,7 @@
     <div class="node-summary">能画出 HSE→PLL→SYSCLK 的路径，算出 AHB/APB1/APB2 各总线频率，并解释 APB1 为什么被限制在 36MHz</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">80 分钟</span>
   </div></a>
@@ -114,6 +122,7 @@
     <div class="node-summary">用 Keil + 标准库手写 RCC 配置：HSE 8MHz 经 PLL ×9 到 72MHz，AHB/APB2 72MHz、APB1 36MHz，Flash 2 等待周期；能解释 HSE 起振失败回落 HSI 导致的慢 9 倍现象</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">标准库</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">90 分钟</span>
   </div></a>
@@ -123,6 +132,7 @@
     <div class="node-summary">能用 SysTick 产生 1ms 时基，写出非阻塞的周期任务调度，说清 HAL_Delay 为什么不能在中断里调用</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">60 分钟</span>
   </div></a>
@@ -132,6 +142,7 @@
     <div class="node-summary">用 Keil + 标准库操作 SysTick：LOAD/VAL/CTRL 三个寄存器做出 1µs 延时与 1ms 节拍，用非阻塞方式让两个灯各自闪烁，讲清空循环为何不准、节拍与微秒延时为何互斥</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">标准库</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">90 分钟</span>
   </div></a>
@@ -141,6 +152,7 @@
     <div class="node-summary">能说清中断响应流程、优先级分组与抢占/响应优先级，列出中断服务函数里不能做的三件事</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">80 分钟</span>
   </div></a>
@@ -150,6 +162,7 @@
     <div class="node-summary">用 Keil + 标准库把 PB1 按键接到 EXTI1 下降沿中断：讲清 GPIO→AFIO→EXTI→NVIC→中断函数四道关，中断只置标志、主循环做 20ms 消抖，能区分不触发、连跳、卡死、只进一次四类故障</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">标准库</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">90 分钟</span>
   </div></a>
@@ -159,6 +172,7 @@
     <div class="node-summary">能把 PA0 配成下降沿触发中断，在回调函数里消抖并翻转 LED，解释按键抖动为什么会触发多次中断</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">70 分钟</span>
   </div></a>
@@ -168,6 +182,7 @@
     <div class="node-summary">能由 PSC 与 ARR 算出任意定时周期，说清向上/向下/中央对齐计数，用 TIM3 做 1 秒定时中断</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">80 分钟</span>
   </div></a>
@@ -177,6 +192,7 @@
     <div class="node-summary">用 Keil + 标准库让 TIM3 每 1 秒进一次中断并翻转 LED：由时间反算 PSC/ARR、配 NVIC、在 stm32f10x_it.c 里清标志，并能定位不进中断、反复重进、周期差十倍三类故障</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">标准库</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">90 分钟</span>
   </div></a>
@@ -186,6 +202,7 @@
     <div class="node-summary">能由 ARR 与 CCR 算出频率和占空比，做出可调亮度的呼吸灯，并说明 PWM 驱动舵机与电机时的注意点</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">70 分钟</span>
   </div></a>
@@ -195,6 +212,7 @@
     <div class="node-summary">用 Keil + 标准库从零写出 1kHz PWM 呼吸灯：由频率反算 PSC/ARR，PA0 配复用推挽，代码分 Hardware/App/User 三层，并排查 CCR 改了没反应的原因</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">标准库</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">80 分钟</span>
   </div></a>
@@ -204,6 +222,7 @@
     <div class="node-summary">能用输入捕获测出信号频率与高电平脉宽，用编码器模式读旋钮方向，说明测频法与测周法的适用场景</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">80 分钟</span>
   </div></a>
@@ -213,6 +232,7 @@
     <div class="node-summary">用 Keil + 标准库把 TIM3_CH1 配成上升沿捕获（1MHz 计数、滤波 0x0F），用自身输出的 1kHz PWM 飞线自测，两次捕获差值换算频率，讲清第一次丢弃、无符号差处理溢出</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">标准库</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">100 分钟</span>
   </div></a>
@@ -222,6 +242,7 @@
     <div class="node-summary">能算清波特率误差，实现中断收发与环形缓冲区，把 printf 重定向到串口，理解为什么接收要用 DMA 或中断</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">90 分钟</span>
   </div></a>
@@ -231,6 +252,7 @@
     <div class="node-summary">用 Keil + 标准库打通 115200 串口：三线交叉接 USB-TTL、PA9 复用推挽、printf 重定向、RXNE 中断攒行回显，并能按现象区分乱码、空白、只收一个字符三类故障</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">标准库</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">100 分钟</span>
   </div></a>
@@ -240,6 +262,7 @@
     <div class="node-summary">能解释 I2C 为什么要开漏加电阻，读懂起始/应答时序，驱动 OLED 显示文字与数字</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">90 分钟</span>
   </div></a>
@@ -249,6 +272,7 @@
     <div class="node-summary">用 Keil + 标准库手写软件 I2C（开漏 + 上拉）驱动 SSD1306：讲清 START/地址/ACK/控制字节/STOP 五步，能清屏、整页填充、画进度条，并按现象区分全黑、花屏、卡死三类故障</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">标准库</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">100 分钟</span>
   </div></a>
@@ -258,6 +282,7 @@
     <div class="node-summary">能根据 CPOL/CPHA 选出正确模式，用 SPI 读写 Flash 或驱动屏幕，说清 I2C 与 SPI 的取舍</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">70 分钟</span>
   </div></a>
@@ -267,6 +292,7 @@
     <div class="node-summary">用 Keil + 标准库配置 SPI1（模式 0、9MHz、软件片选）驱动 W25Q64：先读 ID 确认链路，再擦除、页编程、读回比对；讲清写使能、BUSY 等待、跨页写入三个必踩的坑</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">标准库</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">110 分钟</span>
   </div></a>
@@ -276,6 +302,7 @@
     <div class="node-summary">能配出 12 位 ADC 采样并换算成电压，用 DMA 做多通道连续采样，说明采样时间与信号源阻抗的关系</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">80 分钟</span>
   </div></a>
@@ -285,6 +312,7 @@
     <div class="node-summary">用 Keil + 标准库配置 ADC1_IN0：12 位、12MHz ADC 时钟、55.5 周期采样、软件触发，8 次平均后经串口打印毫伏值，能按现象区分固定 0、固定 4095、乱跳、偏低四类故障</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">标准库</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">100 分钟</span>
   </div></a>
@@ -294,6 +322,7 @@
     <div class="node-summary">用 Keil + 标准库配置 ADC1 连续转换 + DMA1 通道 1 循环搬运到 100 点缓冲区：讲清外设地址固定、内存递增、半字宽度、循环模式与启动顺序，主循环只算平均并打印</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">标准库</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">100 分钟</span>
   </div></a>
@@ -303,6 +332,7 @@
     <div class="node-summary">能配置独立看门狗防死机，把配置参数存进 Flash 掉电不丢，说明待机/停机/睡眠三种低功耗模式的区别</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">60 分钟</span>
   </div></a>
@@ -312,6 +342,7 @@
     <div class="node-summary">能创建多个任务并用队列传数据，说清任务栈大小怎么定、优先级怎么排，以及裸机轮询与 RTOS 的取舍</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">90 分钟</span>
   </div></a>
@@ -321,6 +352,7 @@
     <div class="node-summary">用 OLED + 传感器 + 按键 + 串口上报搭出一个可演示的小系统，能分模块调试并写出一份项目说明</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">180 分钟</span>
   </div></a>
@@ -330,6 +362,7 @@
     <div class="node-summary">能用 2 分钟讲清自己的项目，答对中断、时钟、通信协议、内存这几类高频面试题</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">90 分钟</span>
   </div></a>
@@ -339,6 +372,7 @@
     <div class="node-summary">能划分 Bootloader 与 App 的 Flash 区域，完成关中断、设向量表、设栈顶、跳转四步，用串口分包写入新固件并校验，知道跳转失败与变砖的排查方法</div>
   </div>
   <div class="node-side">
+    <span class="badge lib">HAL</span>
     <span class="badge todo">未开始</span>
     <span class="node-time">90 分钟</span>
   </div></a></section>
