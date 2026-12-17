@@ -113,6 +113,19 @@
       "ref": "13-6-1 末尾的 RCC 时钟树部分"
     },
     {
+      "id": "s5b",
+      "title": "时钟系统（标准库版）：8MHz 怎么变成 72MHz",
+      "type": "practice",
+      "layer": 2,
+      "status": "todo",
+      "estimated": 90,
+      "summary": "用 Keil + 标准库手写 RCC 配置：HSE 8MHz 经 PLL ×9 到 72MHz，AHB/APB2 72MHz、APB1 36MHz，Flash 2 等待周期；能解释 HSE 起振失败回落 HSI 导致的慢 9 倍现象",
+      "prereq": [
+        "s2b"
+      ],
+      "lesson": "05b-clock-stdperiph.md"
+    },
+    {
       "id": "s6",
       "title": "SysTick 与延时：做一个不阻塞的定时框架",
       "type": "practice",

@@ -28,7 +28,7 @@
   <div class="path-col">
     <h3>阶段一 · Keil + 标准库（跟视频手写）</h3>
     <p class="path-note">配合江协视频使用：原理听视频，工程怎么建、文件放哪、报错怎么查看这些课。</p>
-    <ol><li><a href="01-what-is-stm32.html">认识这块蓝板：STM32F103C8T6 与最小系统</a></li><li><a href="02b-keil5.html">Keil MDK5 上手：建工程、配置、下载调试与工作常用功能</a></li><li><a href="03b-gpio-output-stdperiph.html">GPIO 输出（标准库版）：从板载 LED 到外接 LED</a></li><li><a href="04b-gpio-input-stdperiph.html">GPIO 输入（标准库版）：按键、上拉下拉与消抖</a></li><li><a href="06b-systick-stdperiph.html">SysTick 精准延时（标准库版）：别再靠空循环</a></li><li><a href="07b-exti-stdperiph.html">外部中断 EXTI（标准库版）：按键不用轮询</a></li><li><a href="09b-timer-interrupt-stdperiph.html">定时器中断（标准库版）：PSC、ARR 与 1 秒心跳</a></li><li><a href="10b-pwm-stdperiph.html">PWM（标准库版）：占空比、频率与呼吸灯</a></li><li><a href="11b-input-capture-stdperiph.html">输入捕获（标准库版）：测出信号的频率</a></li><li><a href="12b-uart-stdperiph.html">USART 串口（标准库版）：从乱码到 printf 与中断接收</a></li><li><a href="13b-i2c-oled-stdperiph.html">I2C 与 OLED（标准库版）：两根线点亮一块屏</a></li><li><a href="14b-spi-w25q64-stdperiph.html">SPI 与 W25Q64（标准库版）：把数据存进 Flash</a></li><li><a href="15b-adc-stdperiph.html">ADC 采样（标准库版）：把电压变成数字</a></li><li><a href="15c-dma-stdperiph.html">DMA 搬运（标准库版）：ADC 采 100 次，CPU 一次都不用管</a></li></ol>
+    <ol><li><a href="01-what-is-stm32.html">认识这块蓝板：STM32F103C8T6 与最小系统</a></li><li><a href="02b-keil5.html">Keil MDK5 上手：建工程、配置、下载调试与工作常用功能</a></li><li><a href="03b-gpio-output-stdperiph.html">GPIO 输出（标准库版）：从板载 LED 到外接 LED</a></li><li><a href="04b-gpio-input-stdperiph.html">GPIO 输入（标准库版）：按键、上拉下拉与消抖</a></li><li><a href="05b-clock-stdperiph.html">时钟系统（标准库版）：8MHz 怎么变成 72MHz</a></li><li><a href="06b-systick-stdperiph.html">SysTick 精准延时（标准库版）：别再靠空循环</a></li><li><a href="07b-exti-stdperiph.html">外部中断 EXTI（标准库版）：按键不用轮询</a></li><li><a href="09b-timer-interrupt-stdperiph.html">定时器中断（标准库版）：PSC、ARR 与 1 秒心跳</a></li><li><a href="10b-pwm-stdperiph.html">PWM（标准库版）：占空比、频率与呼吸灯</a></li><li><a href="11b-input-capture-stdperiph.html">输入捕获（标准库版）：测出信号的频率</a></li><li><a href="12b-uart-stdperiph.html">USART 串口（标准库版）：从乱码到 printf 与中断接收</a></li><li><a href="13b-i2c-oled-stdperiph.html">I2C 与 OLED（标准库版）：两根线点亮一块屏</a></li><li><a href="14b-spi-w25q64-stdperiph.html">SPI 与 W25Q64（标准库版）：把数据存进 Flash</a></li><li><a href="15b-adc-stdperiph.html">ADC 采样（标准库版）：把电压变成数字</a></li><li><a href="15c-dma-stdperiph.html">DMA 搬运（标准库版）：ADC 采 100 次，CPU 一次都不用管</a></li></ol>
   </div>
   <div class="path-col">
     <h3>阶段二 · CubeIDE + HAL（工作主流程）</h3>
@@ -107,6 +107,15 @@
   <div class="node-side">
     <span class="badge todo">未开始</span>
     <span class="node-time">80 分钟</span>
+  </div></a>
+<a class="node" href="05b-clock-stdperiph.html">
+  <div class="node-main">
+    <div class="node-title">时钟系统（标准库版）：8MHz 怎么变成 72MHz</div>
+    <div class="node-summary">用 Keil + 标准库手写 RCC 配置：HSE 8MHz 经 PLL ×9 到 72MHz，AHB/APB2 72MHz、APB1 36MHz，Flash 2 等待周期；能解释 HSE 起振失败回落 HSI 导致的慢 9 倍现象</div>
+  </div>
+  <div class="node-side">
+    <span class="badge todo">未开始</span>
+    <span class="node-time">90 分钟</span>
   </div></a>
 <a class="node" href="06-systick.html">
   <div class="node-main">
