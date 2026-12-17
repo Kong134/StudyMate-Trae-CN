@@ -36,6 +36,13 @@
 <li>点&quot;下载&quot;报 <code>No ST-LINK detected</code> 或 <code>Target not found</code>。</li>
 </ul>
 <p>这一课不用新接线：用 s3 已经点亮的板子和 ST-Link 就行。</p>
+
+<section class="callout note"><h3 class="callout-title">先分清两个名字</h3><ul>
+<li><strong>CubeIDE</strong>：写代码、编译、下载、调试的软件。</li>
+<li><strong>CubeMX</strong>：配引脚和时钟的图形界面。它已经被装进 CubeIDE——双击工程里的 <code>.ioc</code> 文件打开的就是它。</li>
+</ul>
+<p>下文说“在 CubeMX 里改配置”，实际操作就是在 CubeIDE 里双击 <code>.ioc</code>。</p>
+</section>
 <hr>
 <h2 id="sec-1">1. 界面就五块</h2>
 <table>
@@ -110,7 +117,7 @@
 <tr>
 <td>HCLK</td>
 <td><code>72</code> MHz</td>
-<td>填 72 但 HSE 没配：红色报错或自动降频</td>
+<td>填 72 但 HSE 没配：CubeMX 红字报错、无法生成代码（HSI 最高只能到 64MHz）</td>
 </tr>
 <tr>
 <td>引脚模式</td>
@@ -160,7 +167,7 @@
 </tr>
 <tr>
 <td>4</td>
-<td>加头文件路径：右键工程 → <code>Properties → C/C++ Build → Settings → MCU GCC Compiler → Include paths</code>，添加 <code>../Hardware</code>、<code>../App</code></td>
+<td>加头文件路径：右键工程 → <code>Properties → C/C++ Build → Settings → MCU GCC Compiler</code>（新版叫 <code>MCU/MPU GCC Compiler</code>）→ <code>Include paths</code>，添加 <code>../Hardware</code>、<code>../App</code>。<br>这些路径是<strong>相对 <code>Debug/</code> 构建目录</strong>解析的，所以从 <code>..</code> 开始；别改成 <code>D:\...</code> 这类绝对路径</td>
 </tr>
 <tr>
 <td>5</td>
@@ -172,7 +179,7 @@
 <li><strong>Keil</strong>：新建的 <code>.c</code> 必须右键 Group → <code>Add Existing Files</code>，否则不编译。</li>
 <li><strong>CubeIDE</strong>：工程目录里的 <code>.c</code> <strong>自动</strong>参与编译；但<strong>头文件路径必须手动加</strong>，否则 <code>No such file or directory</code>。</li>
 </ul>
-<p>所以从 Keil 转过来的人常常&quot;文件加了能编译&quot;，却卡在头文件路径上。</p>
+<p>所以从 Keil 转过来的人常常&quot;文件放进工程目录就能编译&quot;，却卡在头文件路径上。</p>
 </section>
 <hr>
 <h2 id="sec-5">5. 工程属性对照表（Keil 魔术棒 ↔ CubeIDE）</h2>
@@ -202,7 +209,7 @@
 <tr>
 <td>输出 hex</td>
 <td>魔术棒 → Output → Create HEX</td>
-<td>Properties → C/C++ Build → Settings → MCU Post build outputs</td>
+<td>Properties → C/C++ Build → Settings → <code>MCU Post build outputs</code>（新版 <code>MCU/MPU Post build outputs</code>）</td>
 </tr>
 <tr>
 <td>调试器</td>
@@ -267,18 +274,19 @@
 </tr>
 </tbody></table>
 
-<section class="callout note"><h3 class="callout-title">断点不生效的两个常见原因</h3><ol>
-<li><strong>优化等级是 <code>-Os</code> 且变量没加 <code>volatile</code></strong>：编译器把变量优化掉了，看不到值。调试时先把优化改成 <code>-O0</code>。</li>
-<li><strong>下载的是旧程序</strong>：改完代码只按了绿三角（运行），没有重新编译。先 <code>Ctrl+B</code> 再下载。</li>
+<section class="callout note"><h3 class="callout-title">断点相关的两个常见问题（不是一回事）</h3><ol>
+<li><strong>断点打不上、或者显示成灰色</strong>：这一行被优化掉了，或者根本没进调试模式（还在运行模式）。改优化等级为 <code>-O0</code>，再用虫子图标启动调试。</li>
+<li><strong>断点停了，但变量显示 <code>&lt;optimized out&gt;</code></strong>：变量被优化掉了。给这个变量加 <code>volatile</code>，或临时把优化改成 <code>-O0</code>。</li>
 </ol>
 </section>
 <hr>
 <h2 id="sec-7">7. 改了 <code>.ioc</code> 会怎样</h2>
-<p>CubeMX 重新生成时，只保留 <code>main.c</code> 里这几块之间的代码：</p>
-<pre><code class="language-c">/* USER CODE BEGIN 2 */
-你写在这里的代码会被保留
-/* USER CODE END 2 */
+<p>CubeMX 重新生成时，会保留每个 <code>USER CODE</code> 区<strong>之间</strong>的代码，<code>main.c</code> 里至少有五处：</p>
+<pre><code class="language-c">/* USER CODE BEGIN 0 */    /* USER CODE BEGIN 2 */    /* USER CODE BEGIN WHILE */
+/* 全局变量、函数原型 */    /* 初始化之后、主循环之前 */   /* while(1) 里的内容 */
+/* USER CODE END 0 */      /* USER CODE END 2 */      /* USER CODE END WHILE */
 </code></pre>
+<p>还有 <code>USER CODE BEGIN 1</code>（<code>main</code> 开头）和 <code>USER CODE BEGIN 3</code>（IPCC，F1 用不到）。</p>
 <p><strong>写在 <code>USER CODE</code> 区外面的代码会被覆盖</strong>。所以规矩是：</p>
 <ul>
 <li>所有自己写的东西，要么放进 <code>USER CODE</code> 区，要么<strong>放到 <code>Hardware\</code>、<code>App\</code> 的独立文件里</strong>；</li>
@@ -317,8 +325,8 @@
 </tr>
 <tr>
 <td>不提交什么</td>
-<td><code>build\</code>、<code>Debug\</code>、<code>.metadata\</code></td>
-<td>编译产物，几百 MB</td>
+<td><code>build\</code>、<code>Debug\</code></td>
+<td>编译产物，一般几十 MB，带调试符号可上百 MB</td>
 </tr>
 <tr>
 <td>每次提交</td>
@@ -327,10 +335,11 @@
 </tr>
 <tr>
 <td>交付前</td>
-<td>改 <code>.ioc</code> 重新生成一次，确认还能编译</td>
+<td>打开 <code>.ioc</code> 触发一次代码生成（不必真改配置），确认还能编译</td>
 <td>防止&quot;只有你电脑能编译&quot;</td>
 </tr>
 </tbody></table>
+<p><code>.metadata\</code> 不用管：它是 CubeIDE 的工作空间配置，本来就在工程目录外面。</p>
 
 <section class="callout note"><h3 class="callout-title">代码评审最常被问的三件事</h3><ol>
 <li>这个函数在中断里被调用吗？在中断里就不能有 <code>HAL_Delay</code>。</li>
@@ -371,7 +380,7 @@
 <tr>
 <td>下载一次后连不上</td>
 <td>SYS Debug 没选 <code>Serial Wire</code></td>
-<td>按住复位再下载，然后改配置</td>
+<td>按住复位 → 点下载 → 出现连接成功提示后松开复位，再改配置</td>
 </tr>
 <tr>
 <td>断点灰的、打不上</td>
@@ -379,7 +388,7 @@
 <td>改 <code>-O0</code>，用虫子图标启动</td>
 </tr>
 <tr>
-<td>编译报 <code>region FLASH overflowed</code></td>
+<td>链接时报 <code>region FLASH overflowed</code></td>
 <td>Flash 超 64KB</td>
 <td>看 <code>.map</code> 文件，砍掉没用的大数组/字库</td>
 </tr>

@@ -20,6 +20,13 @@ duration: 110
 
 这一课不用新接线：用 s3 已经点亮的板子和 ST-Link 就行。
 
+::: note 先分清两个名字
+- **CubeIDE**：写代码、编译、下载、调试的软件。
+- **CubeMX**：配引脚和时钟的图形界面。它已经被装进 CubeIDE——双击工程里的 `.ioc` 文件打开的就是它。
+
+下文说“在 CubeMX 里改配置”，实际操作就是在 CubeIDE 里双击 `.ioc`。
+:::
+
 ---
 
 ## 1. 界面就五块
@@ -57,7 +64,7 @@ duration: 110
 | --- | --- | --- |
 | SYS Debug | `Serial Wire` | 不配：第二次下载报 "no target" |
 | RCC HSE | `Crystal` | 不配：跑内部 8MHz，串口乱码、定时器差 9 倍 |
-| HCLK | `72` MHz | 填 72 但 HSE 没配：红色报错或自动降频 |
+| HCLK | `72` MHz | 填 72 但 HSE 没配：CubeMX 红字报错、无法生成代码（HSI 最高只能到 64MHz） |
 | 引脚模式 | 按用途选 | PC13 选成 `GPIO_Input`：灯永远不亮 |
 
 ---
@@ -92,14 +99,14 @@ stm32_led\
 | 1 | 在 Project Explorer 里右键 `Hardware` 文件夹 → `New → Source File`（或 `Header File`） |
 | 2 | 文件名填 `led.c`，Finish |
 | 3 | **不需要**手动"加入工程"——CubeIDE 会自动编译工程目录下的 `.c` |
-| 4 | 加头文件路径：右键工程 → `Properties → C/C++ Build → Settings → MCU GCC Compiler → Include paths`，添加 `../Hardware`、`../App` |
+| 4 | 加头文件路径：右键工程 → `Properties → C/C++ Build → Settings → MCU GCC Compiler`（新版叫 `MCU/MPU GCC Compiler`）→ `Include paths`，添加 `../Hardware`、`../App`。<br>这些路径是**相对 `Debug/` 构建目录**解析的，所以从 `..` 开始；别改成 `D:\...` 这类绝对路径 |
 | 5 | 写代码，`Ctrl+B` 编译 |
 
 ::: warn 和 Keil 最容易混的一点
 - **Keil**：新建的 `.c` 必须右键 Group → `Add Existing Files`，否则不编译。
 - **CubeIDE**：工程目录里的 `.c` **自动**参与编译；但**头文件路径必须手动加**，否则 `No such file or directory`。
 
-所以从 Keil 转过来的人常常"文件加了能编译"，却卡在头文件路径上。
+所以从 Keil 转过来的人常常"文件放进工程目录就能编译"，却卡在头文件路径上。
 :::
 
 ---
@@ -111,7 +118,7 @@ stm32_led\
 | 头文件路径 | 魔术棒 → C/C++ → Include Paths | Properties → C/C++ Build → Settings → Include paths |
 | 宏定义 | 魔术棒 → C/C++ → Define | 同上 → Preprocessor → Defined symbols |
 | 优化等级 | 魔术棒 → C/C++ → Optimization | 同上 → Optimization |
-| 输出 hex | 魔术棒 → Output → Create HEX | Properties → C/C++ Build → Settings → MCU Post build outputs |
+| 输出 hex | 魔术棒 → Output → Create HEX | Properties → C/C++ Build → Settings → `MCU Post build outputs`（新版 `MCU/MPU Post build outputs`） |
 | 调试器 | 魔术棒 → Debug | `Run → Debug Configurations → Debugger` |
 | 下载后复位运行 | 魔术棒 → Utilities | Debug Configurations → Startup |
 
@@ -130,22 +137,23 @@ stm32_led\
 | 看变量 | `Window → Show View → Variables` | 断点时实时显示 |
 | 看寄存器 | `Window → Show View → Registers` | 直接看 `GPIOB->ODR` 等 |
 
-::: note 断点不生效的两个常见原因
-1. **优化等级是 `-Os` 且变量没加 `volatile`**：编译器把变量优化掉了，看不到值。调试时先把优化改成 `-O0`。
-2. **下载的是旧程序**：改完代码只按了绿三角（运行），没有重新编译。先 `Ctrl+B` 再下载。
+::: note 断点相关的两个常见问题（不是一回事）
+1. **断点打不上、或者显示成灰色**：这一行被优化掉了，或者根本没进调试模式（还在运行模式）。改优化等级为 `-O0`，再用虫子图标启动调试。
+2. **断点停了，但变量显示 `<optimized out>`**：变量被优化掉了。给这个变量加 `volatile`，或临时把优化改成 `-O0`。
 :::
 
 ---
 
 ## 7. 改了 `.ioc` 会怎样
 
-CubeMX 重新生成时，只保留 `main.c` 里这几块之间的代码：
+CubeMX 重新生成时，会保留每个 `USER CODE` 区**之间**的代码，`main.c` 里至少有五处：
 
 ```c
-/* USER CODE BEGIN 2 */
-你写在这里的代码会被保留
-/* USER CODE END 2 */
+/* USER CODE BEGIN 0 */    /* USER CODE BEGIN 2 */    /* USER CODE BEGIN WHILE */
+/* 全局变量、函数原型 */    /* 初始化之后、主循环之前 */   /* while(1) 里的内容 */
+/* USER CODE END 0 */      /* USER CODE END 2 */      /* USER CODE END WHILE */
 ```
+还有 `USER CODE BEGIN 1`（`main` 开头）和 `USER CODE BEGIN 3`（IPCC，F1 用不到）。
 
 **写在 `USER CODE` 区外面的代码会被覆盖**。所以规矩是：
 
@@ -164,9 +172,11 @@ CubeMX 重新生成时，只保留 `main.c` 里这几块之间的代码：
 | 一个外设一对文件 | `led.c/led.h`、`key.c/key.h` | 改一个外设不用翻两千行 |
 | 业务单独一层 | `App\app_xxx.c` | 需求变了只改 App，驱动不动 |
 | 提交什么 | `.ioc`、`Core\`、`Hardware\`、`App\`、`.ld` | 别人拿到能复现工程 |
-| 不提交什么 | `build\`、`Debug\`、`.metadata\` | 编译产物，几百 MB |
+| 不提交什么 | `build\`、`Debug\` | 编译产物，一般几十 MB，带调试符号可上百 MB |
 | 每次提交 | 一句话说清"改了什么、为什么" | 出问题能回溯 |
-| 交付前 | 改 `.ioc` 重新生成一次，确认还能编译 | 防止"只有你电脑能编译" |
+| 交付前 | 打开 `.ioc` 触发一次代码生成（不必真改配置），确认还能编译 | 防止"只有你电脑能编译" |
+
+`.metadata\` 不用管：它是 CubeIDE 的工作空间配置，本来就在工程目录外面。
 
 ::: note 代码评审最常被问的三件事
 1. 这个函数在中断里被调用吗？在中断里就不能有 `HAL_Delay`。
@@ -184,9 +194,9 @@ CubeMX 重新生成时，只保留 `main.c` 里这几块之间的代码：
 | `fatal error: led.h: No such file` | Include paths 没加 `../Hardware` | Properties 里补路径 |
 | 改了 `.ioc` 后代码消失 | 写在了 `USER CODE` 区外 | 从 Git 恢复，写到 `Hardware\` |
 | `No ST-LINK detected` | USB 没插好 / 驱动没装 / 被别的软件占用 | 换口、装驱动、关掉 Keil |
-| 下载一次后连不上 | SYS Debug 没选 `Serial Wire` | 按住复位再下载，然后改配置 |
+| 下载一次后连不上 | SYS Debug 没选 `Serial Wire` | 按住复位 → 点下载 → 出现连接成功提示后松开复位，再改配置 |
 | 断点灰的、打不上 | 优化等级高 / 没进调试模式 | 改 `-O0`，用虫子图标启动 |
-| 编译报 `region FLASH overflowed` | Flash 超 64KB | 看 `.map` 文件，砍掉没用的大数组/字库 |
+| 链接时报 `region FLASH overflowed` | Flash 超 64KB | 看 `.map` 文件，砍掉没用的大数组/字库 |
 | 程序跑飞、HardFault | 栈溢出 / 野指针 / 中断里延时 | 看 `Registers` 里的 PC/LR，定位出错函数 |
 
 ---
