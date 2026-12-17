@@ -317,7 +317,7 @@ for (const id of wsJson.subjects || []) {
   // 学习路径：阶段一（标准库/Keil）与阶段二（HAL/CubeIDE）
   const isStage1 = (n) => n.id === 's1' || n.id === 's2b' || /^s\d+b$/.test(n.id) || n.id === 's15c';
   const linkOf = (n) =>
-    `<li><a href="${esc(n.lesson.replace(/\.md$/, '.html'))}">${esc(n.title)}</a></li>`;
+    `<li><a href="${esc(n.lesson.replace(/\.md$/, '.html'))}">${esc(n.title)}</a> <span class="badge lib">${libOf(n.id)}</span></li>`;
   const stage1 = (course.nodes || []).filter((n) => isStage1(n) && n.lesson);
   const stage2 = (course.nodes || []).filter((n) => !isStage1(n) && n.lesson);
   const pathHtml = `
