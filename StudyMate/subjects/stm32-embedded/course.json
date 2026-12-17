@@ -47,6 +47,19 @@
       "lesson": "02b-keil5.md"
     },
     {
+      "id": "s2c",
+      "title": "CubeIDE 使用全流程：从建工程到工作中怎么放文件",
+      "type": "practice",
+      "layer": 1,
+      "status": "todo",
+      "estimated": 110,
+      "summary": "在 CubeIDE 里建 F103C8T6 工程、配 Debug/HSE/时钟/引脚，新建 Hardware 与 App 文件并配 Include paths，编译下载调试；讲清 .ioc 重生成规则、哪些文件要提交，以及与 Keil 的关键差别",
+      "prereq": [
+        "s2"
+      ],
+      "lesson": "02c-cubeide.md"
+    },
+    {
       "id": "s3",
       "title": "GPIO 输出：推挽、开漏与 LED 驱动",
       "type": "practice",

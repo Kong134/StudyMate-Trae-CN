@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CubeIDE 使用全流程：从建工程到工作中怎么放文件 · STM32 嵌入式开发</title>
+<link rel="stylesheet" href="../assets/katex/katex.min.css" />
+<link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="../index.html">学习搭档</a>
+    <nav class="crumbs"><a href="../index.html">全部科目</a><span>/</span><a href="index.html">STM32 嵌入式开发</a></nav>
+  </div>
+</header>
+<main class="page">
+
+<article class="lesson">
+  <div class="lesson-meta">
+    <span class="badge">practice</span>
+    <span class="badge lib">HAL</span>
+    <span class="badge ghost">110 分钟</span>
+    
+  </div>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 界面就五块</a></li><li><a href="#sec-2">2. 建工程三步</a></li><li><a href="#sec-3">3. 目录结构：哪些能改、哪些不能碰</a></li><li><a href="#sec-4">4. 新建文件：五步（和 Keil 的差别在这）</a></li><li><a href="#sec-5">5. 工程属性对照表（Keil 魔术棒 ↔ CubeIDE）</a></li><li><a href="#sec-6">6. 编译、下载、调试</a></li><li><a href="#sec-7">7. 改了 .ioc 会怎样</a></li><li><a href="#sec-8">8. 工作中怎么组织一个工程</a></li><li><a href="#sec-9">9. 踩坑会看到什么</a></li><li><a href="#sec-10">10. 练习</a></li></ol></nav>
+  <h2 id="sec-0">这一课要解决的问题</h2>
+
+<section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：在 CubeIDE 里建一个 F103C8T6 工程；配好引脚和时钟；新建 <code>Hardware\</code>、<code>App\</code> 下的文件并让它们参与编译；编译、下载、打断点看变量；按公司的规范组织一个工程；遇到&quot;文件加了却编译不到&quot;&quot;改了 .ioc 代码没了&quot;&quot;下载报错&quot;能自己解决。</p>
+</section>
+<p>先看四个现象：</p>
+<ul>
+<li>新建了 <code>led.c</code>，编译却说 <code>Undefined symbol LED_Init</code>。</li>
+<li>明明写了 <code>#include &quot;led.h&quot;</code>，报 <code>fatal error: led.h: No such file or directory</code>。</li>
+<li>在 CubeMX 里改了个引脚，重新生成后自己写的代码全没了。</li>
+<li>点&quot;下载&quot;报 <code>No ST-LINK detected</code> 或 <code>Target not found</code>。</li>
+</ul>
+<p>这一课不用新接线：用 s3 已经点亮的板子和 ST-Link 就行。</p>
+<hr>
+<h2 id="sec-1">1. 界面就五块</h2>
+<table>
+<thead>
+<tr>
+<th>区域</th>
+<th>在哪</th>
+<th>干什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Project Explorer</td>
+<td>左侧</td>
+<td>看工程里所有文件和文件夹</td>
+</tr>
+<tr>
+<td>编辑区</td>
+<td>中间</td>
+<td>写代码，<code>.ioc</code> 也在这里打开</td>
+</tr>
+<tr>
+<td>Outline</td>
+<td>右侧（可关）</td>
+<td>当前文件的函数/变量列表</td>
+</tr>
+<tr>
+<td>Console</td>
+<td>下方</td>
+<td>编译输出、下载日志、报错都在这里</td>
+</tr>
+<tr>
+<td>工具栏</td>
+<td>顶部</td>
+<td>锤子=编译，绿三角=运行，虫子=调试</td>
+</tr>
+</tbody></table>
+<p>窗口乱了：<code>Window → Perspective → Reset Perspective</code> 一键复原。</p>
+<hr>
+<h2 id="sec-2">2. 建工程三步</h2>
+<ol>
+<li><code>File → New → STM32 Project</code></li>
+<li><code>Target Selection</code> 里搜 <strong>STM32F103C8</strong>，选中 <code>STM32F103C8Tx</code> → Next</li>
+<li>填工程名（全小写、不带空格，例如 <code>stm32_led</code>）→ Finish</li>
+</ol>
+<p>第一次会问 &quot;Initialize all peripherals with their default Mode?&quot;，选 <strong>Yes</strong>。</p>
+<p>生成后自动进入 <code>.ioc</code> 配置界面，先做四件事：</p>
+<ol>
+<li><strong>SYS → Debug</strong> 选 <code>Serial Wire</code>（不开这个，下载一次后可能连不上）</li>
+<li><strong>RCC → HSE</strong> 选 <code>Crystal/Ceramic Resonator</code></li>
+<li><strong>Clock Configuration</strong> 把 HCLK 填 <code>72</code>，回车让它自动算 PLL</li>
+<li><strong>Pinout</strong> 点引脚选功能（例如 PC13 → <code>GPIO_Output</code>）</li>
+</ol>
+<p>然后 <code>Ctrl+S</code>，问是否生成代码 → Yes。</p>
+<table>
+<thead>
+<tr>
+<th>配置项</th>
+<th>本课的值</th>
+<th>配错的现象</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SYS Debug</td>
+<td><code>Serial Wire</code></td>
+<td>不配：第二次下载报 &quot;no target&quot;</td>
+</tr>
+<tr>
+<td>RCC HSE</td>
+<td><code>Crystal</code></td>
+<td>不配：跑内部 8MHz，串口乱码、定时器差 9 倍</td>
+</tr>
+<tr>
+<td>HCLK</td>
+<td><code>72</code> MHz</td>
+<td>填 72 但 HSE 没配：红色报错或自动降频</td>
+</tr>
+<tr>
+<td>引脚模式</td>
+<td>按用途选</td>
+<td>PC13 选成 <code>GPIO_Input</code>：灯永远不亮</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="sec-3">3. 目录结构：哪些能改、哪些不能碰</h2>
+<pre><code>stm32_led\
+├─ Core\
+│  ├─ Inc\         main.h、gpio.h、stm32f1xx_hal_conf.h
+│  ├─ Src\         main.c、gpio.c、stm32f1xx_it.c
+│  └─ Startup\     启动文件（汇编）
+├─ Drivers\        HAL 库 + CMSIS（ST 生成，别手改）
+├─ Hardware\       ← 你写的驱动：led.c/h、key.c/h
+├─ App\            ← 你写的业务：blink.c/h
+├─ stm32_led.ioc   配置存档
+└─ STM32F103C8TX_FLASH.ld   链接脚本
+</code></pre>
+<p>三条硬规矩：</p>
+<ol>
+<li><strong><code>Core\</code>、<code>Drivers\</code> 不改名</strong>——CubeMX 重新生成会按这两个名字找。</li>
+<li><strong>自己的代码不放 <code>Core\Src</code></strong>——虽然不一定会被删，但重新生成时容易和你同名冲突。</li>
+<li><strong><code>build\</code>、<code>Debug\</code> 不进 Git</strong>——那是编译产物。</li>
+</ol>
+<hr>
+<h2 id="sec-4">4. 新建文件：五步（和 Keil 的差别在这）</h2>
+<table>
+<thead>
+<tr>
+<th>步骤</th>
+<th>操作</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>在 Project Explorer 里右键 <code>Hardware</code> 文件夹 → <code>New → Source File</code>（或 <code>Header File</code>）</td>
+</tr>
+<tr>
+<td>2</td>
+<td>文件名填 <code>led.c</code>，Finish</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>不需要</strong>手动&quot;加入工程&quot;——CubeIDE 会自动编译工程目录下的 <code>.c</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>加头文件路径：右键工程 → <code>Properties → C/C++ Build → Settings → MCU GCC Compiler → Include paths</code>，添加 <code>../Hardware</code>、<code>../App</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td>写代码，<code>Ctrl+B</code> 编译</td>
+</tr>
+</tbody></table>
+
+<section class="callout warn"><h3 class="callout-title">和 Keil 最容易混的一点</h3><ul>
+<li><strong>Keil</strong>：新建的 <code>.c</code> 必须右键 Group → <code>Add Existing Files</code>，否则不编译。</li>
+<li><strong>CubeIDE</strong>：工程目录里的 <code>.c</code> <strong>自动</strong>参与编译；但<strong>头文件路径必须手动加</strong>，否则 <code>No such file or directory</code>。</li>
+</ul>
+<p>所以从 Keil 转过来的人常常&quot;文件加了能编译&quot;，却卡在头文件路径上。</p>
+</section>
+<hr>
+<h2 id="sec-5">5. 工程属性对照表（Keil 魔术棒 ↔ CubeIDE）</h2>
+<table>
+<thead>
+<tr>
+<th>要改什么</th>
+<th>Keil 在哪</th>
+<th>CubeIDE 在哪</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>头文件路径</td>
+<td>魔术棒 → C/C++ → Include Paths</td>
+<td>Properties → C/C++ Build → Settings → Include paths</td>
+</tr>
+<tr>
+<td>宏定义</td>
+<td>魔术棒 → C/C++ → Define</td>
+<td>同上 → Preprocessor → Defined symbols</td>
+</tr>
+<tr>
+<td>优化等级</td>
+<td>魔术棒 → C/C++ → Optimization</td>
+<td>同上 → Optimization</td>
+</tr>
+<tr>
+<td>输出 hex</td>
+<td>魔术棒 → Output → Create HEX</td>
+<td>Properties → C/C++ Build → Settings → MCU Post build outputs</td>
+</tr>
+<tr>
+<td>调试器</td>
+<td>魔术棒 → Debug</td>
+<td><code>Run → Debug Configurations → Debugger</code></td>
+</tr>
+<tr>
+<td>下载后复位运行</td>
+<td>魔术棒 → Utilities</td>
+<td>Debug Configurations → Startup</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="sec-6">6. 编译、下载、调试</h2>
+<table>
+<thead>
+<tr>
+<th>动作</th>
+<th>快捷键</th>
+<th>看哪里</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>编译</td>
+<td><code>Ctrl+B</code></td>
+<td>Console 最后一行 <code>Build Finished</code></td>
+</tr>
+<tr>
+<td>下载</td>
+<td>工具栏绿三角 / <code>Run</code></td>
+<td>Console 出现 <code>Download verified successfully</code></td>
+</tr>
+<tr>
+<td>调试</td>
+<td>虫子图标 / <code>F11</code></td>
+<td>停在 <code>main()</code> 第一行</td>
+</tr>
+<tr>
+<td>单步跳过</td>
+<td><code>F6</code></td>
+<td>逐行执行，不进函数</td>
+</tr>
+<tr>
+<td>单步进入</td>
+<td><code>F5</code></td>
+<td>进入函数内部</td>
+</tr>
+<tr>
+<td>继续</td>
+<td><code>F8</code></td>
+<td>跑到下一个断点</td>
+</tr>
+<tr>
+<td>看变量</td>
+<td><code>Window → Show View → Variables</code></td>
+<td>断点时实时显示</td>
+</tr>
+<tr>
+<td>看寄存器</td>
+<td><code>Window → Show View → Registers</code></td>
+<td>直接看 <code>GPIOB-&gt;ODR</code> 等</td>
+</tr>
+</tbody></table>
+
+<section class="callout note"><h3 class="callout-title">断点不生效的两个常见原因</h3><ol>
+<li><strong>优化等级是 <code>-Os</code> 且变量没加 <code>volatile</code></strong>：编译器把变量优化掉了，看不到值。调试时先把优化改成 <code>-O0</code>。</li>
+<li><strong>下载的是旧程序</strong>：改完代码只按了绿三角（运行），没有重新编译。先 <code>Ctrl+B</code> 再下载。</li>
+</ol>
+</section>
+<hr>
+<h2 id="sec-7">7. 改了 <code>.ioc</code> 会怎样</h2>
+<p>CubeMX 重新生成时，只保留 <code>main.c</code> 里这几块之间的代码：</p>
+<pre><code class="language-c">/* USER CODE BEGIN 2 */
+你写在这里的代码会被保留
+/* USER CODE END 2 */
+</code></pre>
+<p><strong>写在 <code>USER CODE</code> 区外面的代码会被覆盖</strong>。所以规矩是：</p>
+<ul>
+<li>所有自己写的东西，要么放进 <code>USER CODE</code> 区，要么<strong>放到 <code>Hardware\</code>、<code>App\</code> 的独立文件里</strong>；</li>
+<li>后者更稳：<code>.ioc</code> 怎么改都动不到你的文件。</li>
+</ul>
+<p>这也是本课程一直让你把驱动和业务拆出去的真正原因。</p>
+<hr>
+<h2 id="sec-8">8. 工作中怎么组织一个工程</h2>
+<table>
+<thead>
+<tr>
+<th>规矩</th>
+<th>做法</th>
+<th>为什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>命名</td>
+<td>全小写 + 下划线：<code>stm32_env_monitor</code></td>
+<td>跨平台（Linux 区分大小写）、命令行友好</td>
+</tr>
+<tr>
+<td>一个外设一对文件</td>
+<td><code>led.c/led.h</code>、<code>key.c/key.h</code></td>
+<td>改一个外设不用翻两千行</td>
+</tr>
+<tr>
+<td>业务单独一层</td>
+<td><code>App\app_xxx.c</code></td>
+<td>需求变了只改 App，驱动不动</td>
+</tr>
+<tr>
+<td>提交什么</td>
+<td><code>.ioc</code>、<code>Core\</code>、<code>Hardware\</code>、<code>App\</code>、<code>.ld</code></td>
+<td>别人拿到能复现工程</td>
+</tr>
+<tr>
+<td>不提交什么</td>
+<td><code>build\</code>、<code>Debug\</code>、<code>.metadata\</code></td>
+<td>编译产物，几百 MB</td>
+</tr>
+<tr>
+<td>每次提交</td>
+<td>一句话说清&quot;改了什么、为什么&quot;</td>
+<td>出问题能回溯</td>
+</tr>
+<tr>
+<td>交付前</td>
+<td>改 <code>.ioc</code> 重新生成一次，确认还能编译</td>
+<td>防止&quot;只有你电脑能编译&quot;</td>
+</tr>
+</tbody></table>
+
+<section class="callout note"><h3 class="callout-title">代码评审最常被问的三件事</h3><ol>
+<li>这个函数在中断里被调用吗？在中断里就不能有 <code>HAL_Delay</code>。</li>
+<li>这个全局变量中断和主循环都用吗？用了就必须 <code>volatile</code>。</li>
+<li>这个 <code>while</code> 等标志的循环，有没有超时退出？没有就是死等的隐患。</li>
+</ol>
+</section>
+<hr>
+<h2 id="sec-9">9. 踩坑会看到什么</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>最可能的原因</th>
+<th>怎么解决</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Undefined symbol LED_Init</code></td>
+<td>函数名拼错 / <code>led.c</code> 没保存 / 没编译</td>
+<td>先确认文件在工程目录里，再 <code>Ctrl+B</code> 全量编译</td>
+</tr>
+<tr>
+<td><code>fatal error: led.h: No such file</code></td>
+<td>Include paths 没加 <code>../Hardware</code></td>
+<td>Properties 里补路径</td>
+</tr>
+<tr>
+<td>改了 <code>.ioc</code> 后代码消失</td>
+<td>写在了 <code>USER CODE</code> 区外</td>
+<td>从 Git 恢复，写到 <code>Hardware\</code></td>
+</tr>
+<tr>
+<td><code>No ST-LINK detected</code></td>
+<td>USB 没插好 / 驱动没装 / 被别的软件占用</td>
+<td>换口、装驱动、关掉 Keil</td>
+</tr>
+<tr>
+<td>下载一次后连不上</td>
+<td>SYS Debug 没选 <code>Serial Wire</code></td>
+<td>按住复位再下载，然后改配置</td>
+</tr>
+<tr>
+<td>断点灰的、打不上</td>
+<td>优化等级高 / 没进调试模式</td>
+<td>改 <code>-O0</code>，用虫子图标启动</td>
+</tr>
+<tr>
+<td>编译报 <code>region FLASH overflowed</code></td>
+<td>Flash 超 64KB</td>
+<td>看 <code>.map</code> 文件，砍掉没用的大数组/字库</td>
+</tr>
+<tr>
+<td>程序跑飞、HardFault</td>
+<td>栈溢出 / 野指针 / 中断里延时</td>
+<td>看 <code>Registers</code> 里的 PC/LR，定位出错函数</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="sec-10">10. 练习</h2>
+
+<section class="callout exercise"><h3 class="callout-title">练习 1：加一个 LED 驱动</h3><p>在 CubeIDE 里新建 <code>Hardware\led.c</code> 和 <code>led.h</code>，需要几步？哪一步最容易漏？</p>
+</section>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>四步：</p>
+<ol>
+<li>右键 <code>Hardware</code> 文件夹 → New → Source File，写 <code>led.c</code>；</li>
+<li>同样方式建 <code>led.h</code>；</li>
+<li>Properties → Include paths 加 <code>../Hardware</code>（<strong>最容易漏</strong>）；</li>
+<li><code>Ctrl+B</code> 编译。</li>
+</ol>
+<p>CubeIDE 不需要&quot;把文件加进组&quot;，这是和 Keil 最大的不同。</p>
+</div></details>
+
+<section class="callout exercise"><h3 class="callout-title">练习 2：为什么不用 CubeMX 生成 LED 初始化</h3><p>CubeMX 里点 PC13 为 <code>GPIO_Output</code> 就已经生成了初始化，为什么还要自己写 <code>LED_Init</code>？</p>
+</section>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>两种都行，但本课程选自己写，原因有三：</p>
+<ol>
+<li><strong>业务语义</strong>：<code>LED_Init()</code> 比 <code>MX_GPIO_Init()</code> 更清楚&quot;这是点灯用的&quot;；</li>
+<li><strong>可移植</strong>：换引脚只改 <code>led.c</code> 一处，不碰 <code>.ioc</code>；</li>
+<li><strong>可测试</strong>：驱动层能单独复用、单独看。</li>
+</ol>
+<p>CubeMX 生成的 <code>MX_GPIO_Init</code> 适合&quot;一次性引脚配置&quot;，驱动层适合&quot;这个外设以后还要改&quot;。</p>
+</div></details>
+
+<section class="callout exercise"><h3 class="callout-title">练习 3：提交前检查清单</h3><p>把工程发给同事前，要确认哪三件事？</p>
+</section>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><ol>
+<li><code>.ioc</code> 是最新的，且<strong>别人重新生成后能编译</strong>；</li>
+<li><code>build\</code>、<code>Debug\</code> 没有被提交（<code>.gitignore</code> 里排除）；</li>
+<li>代码里没有写死本机路径（比如 <code>D:\我的工程\...</code>）。</li>
+</ol>
+</div></details>
+
+<section class="callout selfcheck"><h3 class="callout-title">自检</h3><ul>
+<li><input disabled="" type="checkbox"> 我能不看笔记，从零建出一个 F103C8T6 的 CubeIDE 工程</li>
+<li><input disabled="" type="checkbox"> 我知道 SYS Debug 必须选 Serial Wire，否则第二次下载会连不上</li>
+<li><input disabled="" type="checkbox"> 我知道 CubeIDE 不用手动加 <code>.c</code>，但必须加 Include paths</li>
+<li><input disabled="" type="checkbox"> 我知道 <code>USER CODE</code> 区外的代码会被 CubeMX 覆盖</li>
+<li><input disabled="" type="checkbox"> 我能说清工作中哪些文件要提交、哪些不要</li>
+<li><input disabled="" type="checkbox"> 我看到 <code>Undefined symbol</code> / <code>No such file</code> 能分别定位</li>
+</ul>
+</section>
+
+  
+<nav class="pager">
+  <a class="prev" href="02b-keil5.html">← Keil MDK5 上手：建工程、配置、下载调试与工作常用功能</a>
+  <a class="next" href="03-gpio-output.html">GPIO 输出：推挽、开漏与 LED 驱动 →</a>
+</nav>
+</article>
+</main>
+<footer class="footer">
+  <span>只读静态版 · 进度与笔记请用本地阅读端</span>
+  <a href="https://github.com/Kong134/StudyMate-Trae-CN" target="_blank" rel="noopener">GitHub 仓库</a>
+</footer>
+</body>
+</html>

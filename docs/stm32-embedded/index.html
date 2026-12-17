@@ -33,7 +33,7 @@
   <div class="path-col">
     <h3>阶段二 · CubeIDE + HAL（工作主流程）</h3>
     <p class="path-note">阶段一学完再开始。同一主题在这里用 HAL 重做一遍，重点是配置工具和工程结构。</p>
-    <ol><li><a href="02-first-project.html">第一个工程：CubeIDE + ST-Link 点灯与在线调试</a> <span class="badge lib">HAL</span></li><li><a href="03-gpio-output.html">GPIO 输出：推挽、开漏与 LED 驱动</a> <span class="badge lib">HAL</span></li><li><a href="04-gpio-input.html">GPIO 输入：上下拉、浮空与按键消抖</a> <span class="badge lib">HAL</span></li><li><a href="05-clock-system.html">时钟系统：8MHz 怎么变成 72MHz</a> <span class="badge lib">HAL</span></li><li><a href="06-systick.html">SysTick 与延时：做一个不阻塞的定时框架</a> <span class="badge lib">HAL</span></li><li><a href="07-interrupt-nvic.html">中断与 NVIC：CPU 被打断时发生了什么</a> <span class="badge lib">HAL</span></li><li><a href="08-exti.html">外部中断 EXTI：按键用中断方式处理</a> <span class="badge lib">HAL</span></li><li><a href="09-timer-basics.html">定时器基础：PSC、ARR 与定时中断</a> <span class="badge lib">HAL</span></li><li><a href="10-pwm.html">PWM 输出：占空比、频率与呼吸灯</a> <span class="badge lib">HAL</span></li><li><a href="11-input-capture.html">输入捕获与编码器模式</a> <span class="badge lib">HAL</span></li><li><a href="12-uart.html">串口 UART：帧格式、波特率与 printf 重定向</a> <span class="badge lib">HAL</span></li><li><a href="13-i2c.html">I2C 总线：开漏、时序与 OLED 显示</a> <span class="badge lib">HAL</span></li><li><a href="14-spi.html">SPI 总线：四种模式与外设选型</a> <span class="badge lib">HAL</span></li><li><a href="15-adc-dma.html">ADC 采样与 DMA 搬运</a> <span class="badge lib">HAL</span></li><li><a href="16-watchdog-lowpower-flash.html">看门狗、低功耗与 Flash 参数存储</a> <span class="badge lib">HAL</span></li><li><a href="17-freertos.html">FreeRTOS 入门：任务、队列与信号量</a> <span class="badge lib">HAL</span></li><li><a href="18-capstone-project.html">综合项目：环境监测小站</a> <span class="badge lib">HAL</span></li><li><a href="19-interview.html">面试专题：高频问题与项目讲述</a> <span class="badge lib">HAL</span></li><li><a href="20-bootloader-iap.html">进阶：Bootloader 与 IAP 固件升级</a> <span class="badge lib">HAL</span></li></ol>
+    <ol><li><a href="02-first-project.html">第一个工程：CubeIDE + ST-Link 点灯与在线调试</a> <span class="badge lib">HAL</span></li><li><a href="02c-cubeide.html">CubeIDE 使用全流程：从建工程到工作中怎么放文件</a> <span class="badge lib">HAL</span></li><li><a href="03-gpio-output.html">GPIO 输出：推挽、开漏与 LED 驱动</a> <span class="badge lib">HAL</span></li><li><a href="04-gpio-input.html">GPIO 输入：上下拉、浮空与按键消抖</a> <span class="badge lib">HAL</span></li><li><a href="05-clock-system.html">时钟系统：8MHz 怎么变成 72MHz</a> <span class="badge lib">HAL</span></li><li><a href="06-systick.html">SysTick 与延时：做一个不阻塞的定时框架</a> <span class="badge lib">HAL</span></li><li><a href="07-interrupt-nvic.html">中断与 NVIC：CPU 被打断时发生了什么</a> <span class="badge lib">HAL</span></li><li><a href="08-exti.html">外部中断 EXTI：按键用中断方式处理</a> <span class="badge lib">HAL</span></li><li><a href="09-timer-basics.html">定时器基础：PSC、ARR 与定时中断</a> <span class="badge lib">HAL</span></li><li><a href="10-pwm.html">PWM 输出：占空比、频率与呼吸灯</a> <span class="badge lib">HAL</span></li><li><a href="11-input-capture.html">输入捕获与编码器模式</a> <span class="badge lib">HAL</span></li><li><a href="12-uart.html">串口 UART：帧格式、波特率与 printf 重定向</a> <span class="badge lib">HAL</span></li><li><a href="13-i2c.html">I2C 总线：开漏、时序与 OLED 显示</a> <span class="badge lib">HAL</span></li><li><a href="14-spi.html">SPI 总线：四种模式与外设选型</a> <span class="badge lib">HAL</span></li><li><a href="15-adc-dma.html">ADC 采样与 DMA 搬运</a> <span class="badge lib">HAL</span></li><li><a href="16-watchdog-lowpower-flash.html">看门狗、低功耗与 Flash 参数存储</a> <span class="badge lib">HAL</span></li><li><a href="17-freertos.html">FreeRTOS 入门：任务、队列与信号量</a> <span class="badge lib">HAL</span></li><li><a href="18-capstone-project.html">综合项目：环境监测小站</a> <span class="badge lib">HAL</span></li><li><a href="19-interview.html">面试专题：高频问题与项目讲述</a> <span class="badge lib">HAL</span></li><li><a href="20-bootloader-iap.html">进阶：Bootloader 与 IAP 固件升级</a> <span class="badge lib">HAL</span></li></ol>
   </div>
 </section>
 <section class="node-list"><a class="node" href="01-what-is-stm32.html">
@@ -65,6 +65,16 @@
     <span class="badge lib">标准库</span>
     <span class="badge doing">进行中</span>
     <span class="node-time">120 分钟</span>
+  </div></a>
+<a class="node" href="02c-cubeide.html">
+  <div class="node-main">
+    <div class="node-title">CubeIDE 使用全流程：从建工程到工作中怎么放文件</div>
+    <div class="node-summary">在 CubeIDE 里建 F103C8T6 工程、配 Debug/HSE/时钟/引脚，新建 Hardware 与 App 文件并配 Include paths，编译下载调试；讲清 .ioc 重生成规则、哪些文件要提交，以及与 Keil 的关键差别</div>
+  </div>
+  <div class="node-side">
+    <span class="badge lib">HAL</span>
+    <span class="badge todo">未开始</span>
+    <span class="node-time">110 分钟</span>
   </div></a>
 <a class="node" href="03-gpio-output.html">
   <div class="node-main">
