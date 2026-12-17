@@ -116,7 +116,7 @@ $$\text{频率} = \frac{72\,000\,000}{(PSC+1)\times(ARR+1)} \qquad \text{占空�
   <line stroke="#2c3e50" x1="326" y1="166" x2="334" y2="166"/>
   <text class="sub" x="330" y="184" font-size="11" text-anchor="middle">GND</text>
 
-  <text class="sub" x="20" y="204" font-size="11">PA0 = TIM2_CH1，只有这个脚能出 TIM2 的 PWM</text>
+  <text class="sub" x="20" y="204" font-size="11">PA0 是 TIM2_CH1 的默认脚（PA1/PA2/PA3 分别是 CH2/CH3/CH4）</text>
   <text class="sub" x="20" y="224" font-size="11">板载 LED 在 PC13，没有定时器通道，必须外接 LED 到 PA0</text>
 </svg>
 
@@ -148,10 +148,10 @@ $$\text{频率} = \frac{72\,000\,000}{(PSC+1)\times(ARR+1)} \qquad \text{占空�
 | `main.c` | `User\` | 只做初始化和调度 |
 | `delay.c/.h` | `System\` | s2b 已经建好，直接用 |
 
-::: note `App\` 是第 8 个文件夹
-s2b 的七目录里没有它。从这一课起加上：**驱动放 `Hardware\`，业务放 `App\`**。以后业务变多（按键切模式、串口命令），都往 `App\` 里加，`main.c` 始终只有十几行。
+::: note `App\` 在哪里
+`App\` 在 s2b 的目录规范里就有，s3b/s4b 也已经在用。如果您是从 s2b 一路建下来的，直接在里面新建 `breath.c/.h`；如果工程里还没有这个文件夹，先建 `App\`，再在魔术棒 `Include Paths` 里加上 `.\App`。
 
-建完文件记得右键对应 Group → `Add Existing Files`，并在魔术棒 `Include Paths` 里加上 `.\App`。
+规矩不变：**驱动放 `Hardware\`，业务放 `App\`**，`main.c` 始终只有十几行。
 :::
 
 ---

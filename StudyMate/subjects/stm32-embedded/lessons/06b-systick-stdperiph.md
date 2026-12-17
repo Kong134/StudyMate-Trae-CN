@@ -22,15 +22,15 @@ duration: 90
 
 ## 1. 空循环为什么不准
 
-s2b 里的 `Delay_us` 是"执行 72 次空循环"：
+s2b 里的 `Delay_us` 是"执行 7 次空循环"（`Delay_ms` 同理，7200 次）：
 
 ```c
-for (i = 0; i < 72; i++) { __NOP(); }
+for (i = 0; i < 7; i++) { __NOP(); }
 ```
 
 不准的原因有三个：
 
-1. **一次循环不等于一个时钟**：循环本身有判断、跳转，实际指令数不是 1。
+1. **一次循环不等于一个时钟**：`for` 的判断、自增、跳转加起来是好几条指令，"7 次"是估出来的，不是数出来的。
 2. **编译器会优化**：开 `-O2` 后，空循环可能被直接删掉。
 3. **中断会插队**：延时期间来个中断，时间就变长了。
 
@@ -63,7 +63,7 @@ void Delay_us(uint32_t us)
 
     SysTick->LOAD = 72 - 1;        /* 72MHz 下 72 次 = 1µs */
     SysTick->VAL  = 0;
-    SysTick->CTRL = 1;             /* 使能，时钟源 HCLK，不开中断 */
+    SysTick->CTRL = 5;             /* bit0 使能 + bit2 选 HCLK，不开中断 */
 
     for (i = 0; i < us; i++)
     {
@@ -121,6 +121,20 @@ void Delay_us(uint32_t us)
 
 ---
 
+### 5.1 接线：两个灯，一个外接一个板载
+
+| 灯 | 引脚 | 怎么接 | 点亮电平 |
+| --- | --- | --- | --- |
+| 外接 LED | **PB0** | PB0 → 470Ω → LED 长脚；LED 短脚 → GND | **高电平**点亮 |
+| 板载 LED | **PC13** | 板子上自带，不用接线 | **低电平**点亮 |
+
+::: warn 接错会看到什么
+- **PB0 的 LED 接反（长短脚倒过来）**：怎么翻转都不亮。
+- **LED 不接电阻直接接 PB0**：电流过大，可能烧 LED 或引脚（单个 IO 上限 25mA）。
+- **把板载灯和外接灯当成同一种极性**：代码里一个亮一个灭，看起来"只有一个在工作"——本课 `LED_Toggle` 和 `LED_Board_Toggle` 各自处理极性，不要混用。
+- **PC13 接大电流负载**：PC13 只允许 3mA / 2MHz，只能带板载那颗小灯。
+:::
+
 ## 6. Keil 里文件放哪
 
 | 文件 | 文件夹 | 作用 |
@@ -131,6 +145,12 @@ void Delay_us(uint32_t us)
 | `main.c` | `User\` | 两个灯、两个节奏、互不阻塞 |
 
 ---
+
+::: warn 本课会替换掉 s2b 的 delay.c
+本课的 `tick.c` 里定义了 `Delay_ms`/`Delay_us`，而 `System\delay.c` 里也有同名函数——**两个都留在工程里会报 `multiply defined`**。
+
+做法：右键 `System` 组 → 把 `delay.c` 从工程里移除（磁盘文件可以留着），只保留 `tick.c`。后面 07b/09b 等课都统一用 `tick.c` 的版本。
+:::
 
 ## 7. 完整代码
 
@@ -197,7 +217,7 @@ void Delay_ms(uint32_t ms)
     }
 }
 
-/* 微秒级：临时借用 SysTick，用完立刻关掉，不影响 1ms 节拍 */
+/* 微秒级：临时借用 SysTick，用完立刻恢复；这期间会丢 0~1ms 节拍 */
 void Delay_us(uint32_t us)
 {
     uint32_t i;
@@ -205,7 +225,7 @@ void Delay_us(uint32_t us)
     SysTick->CTRL = 0;             /* 先停，避免打断节拍 */
     SysTick->LOAD = 72 - 1;        /* 1µs */
     SysTick->VAL  = 0;
-    SysTick->CTRL = 1;             /* 只计数，不开中断 */
+    SysTick->CTRL = 5;             /* bit0 使能 + bit2 选 HCLK；不中断 */
 
     for (i = 0; i < us; i++)
     {
@@ -353,7 +373,8 @@ int main(void)
 | 串口偶发丢字节 | 节拍优先级设太高 | `NVIC_SetPriority(SysTick_IRQn, 15)` |
 | `Delay_us` 后节拍变乱 | 没有恢复 `LOAD`/`CTRL` | 检查恢复的四行 |
 | 延时比预期长很多 | 循环里还有别的工作 | 看主循环是不是有阻塞调用 |
-| 上电约 0.5 秒后才开始闪 | 初始化里 `Delay_ms` 早于 `Tick_Init` | 先 `Tick_Init()` 再延时 |
+| `Delay_ms` 直接卡死不返回 | 在 `Tick_Init()` 之前调用了 `Delay_ms` | 先 `Tick_Init()`，再延时 |
+| 上电后约 0.5 秒才开始闪 | `LOAD` 写错（例如写成 36000，节拍变成 2ms） | 核对 `LOAD = 72000 - 1` |
 
 ---
 

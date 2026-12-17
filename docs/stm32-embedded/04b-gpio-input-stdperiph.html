@@ -471,7 +471,7 @@ int main(void)
 <li><strong>1ms</strong>：抖动还没结束，仍可能一次按键触发多次。</li>
 <li><strong>100ms</strong>：抖动没了，但按键反应明显变迟钝，快速连按会丢键。</li>
 </ul>
-<p>10<del>20ms 是常用区间，正好覆盖 5</del>20ms 的抖动。</p>
+<p>10<del>20ms 是常用区间，能覆盖绝大多数轻触键 5</del>10ms 的抖动；手感特别差的按键可以加长到 30ms。</p>
 </div></details>
 
 <section class="callout exercise"><h3 class="callout-title">练习 3：为什么浮空会乱跳</h3><p>把模式改成 <code>GPIO_Mode_IN_FLOATING</code>，按键仍接 GND，会出现什么？为什么？</p>

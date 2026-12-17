@@ -36,12 +36,12 @@
 </ul>
 <hr>
 <h2 id="sec-1">1. 空循环为什么不准</h2>
-<p>s2b 里的 <code>Delay_us</code> 是&quot;执行 72 次空循环&quot;：</p>
-<pre><code class="language-c">for (i = 0; i &lt; 72; i++) { __NOP(); }
+<p>s2b 里的 <code>Delay_us</code> 是&quot;执行 7 次空循环&quot;（<code>Delay_ms</code> 同理，7200 次）：</p>
+<pre><code class="language-c">for (i = 0; i &lt; 7; i++) { __NOP(); }
 </code></pre>
 <p>不准的原因有三个：</p>
 <ol>
-<li><strong>一次循环不等于一个时钟</strong>：循环本身有判断、跳转，实际指令数不是 1。</li>
+<li><strong>一次循环不等于一个时钟</strong>：<code>for</code> 的判断、自增、跳转加起来是好几条指令，&quot;7 次&quot;是估出来的，不是数出来的。</li>
 <li><strong>编译器会优化</strong>：开 <code>-O2</code> 后，空循环可能被直接删掉。</li>
 <li><strong>中断会插队</strong>：延时期间来个中断，时间就变长了。</li>
 </ol>
@@ -79,7 +79,7 @@
 
     SysTick-&gt;LOAD = 72 - 1;        /* 72MHz 下 72 次 = 1µs */
     SysTick-&gt;VAL  = 0;
-    SysTick-&gt;CTRL = 1;             /* 使能，时钟源 HCLK，不开中断 */
+    SysTick-&gt;CTRL = 5;             /* bit0 使能 + bit2 选 HCLK，不开中断 */
 
     for (i = 0; i &lt; us; i++)
     {
@@ -193,6 +193,37 @@
 </tr>
 </tbody></table>
 <hr>
+<h3>5.1 接线：两个灯，一个外接一个板载</h3>
+<table>
+<thead>
+<tr>
+<th>灯</th>
+<th>引脚</th>
+<th>怎么接</th>
+<th>点亮电平</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>外接 LED</td>
+<td><strong>PB0</strong></td>
+<td>PB0 → 470Ω → LED 长脚；LED 短脚 → GND</td>
+<td><strong>高电平</strong>点亮</td>
+</tr>
+<tr>
+<td>板载 LED</td>
+<td><strong>PC13</strong></td>
+<td>板子上自带，不用接线</td>
+<td><strong>低电平</strong>点亮</td>
+</tr>
+</tbody></table>
+
+<section class="callout warn"><h3 class="callout-title">接错会看到什么</h3><ul>
+<li><strong>PB0 的 LED 接反（长短脚倒过来）</strong>：怎么翻转都不亮。</li>
+<li><strong>LED 不接电阻直接接 PB0</strong>：电流过大，可能烧 LED 或引脚（单个 IO 上限 25mA）。</li>
+<li><strong>把板载灯和外接灯当成同一种极性</strong>：代码里一个亮一个灭，看起来&quot;只有一个在工作&quot;——本课 <code>LED_Toggle</code> 和 <code>LED_Board_Toggle</code> 各自处理极性，不要混用。</li>
+<li><strong>PC13 接大电流负载</strong>：PC13 只允许 3mA / 2MHz，只能带板载那颗小灯。</li>
+</ul>
+</section>
 <h2 id="sec-6">6. Keil 里文件放哪</h2>
 <table>
 <thead>
@@ -224,6 +255,10 @@
 </tr>
 </tbody></table>
 <hr>
+
+<section class="callout warn"><h3 class="callout-title">本课会替换掉 s2b 的 delay.c</h3><p>本课的 <code>tick.c</code> 里定义了 <code>Delay_ms</code>/<code>Delay_us</code>，而 <code>System\delay.c</code> 里也有同名函数——<strong>两个都留在工程里会报 <code>multiply defined</code></strong>。</p>
+<p>做法：右键 <code>System</code> 组 → 把 <code>delay.c</code> 从工程里移除（磁盘文件可以留着），只保留 <code>tick.c</code>。后面 07b/09b 等课都统一用 <code>tick.c</code> 的版本。</p>
+</section>
 <h2 id="sec-7">7. 完整代码</h2>
 <p><strong>文件：<code>System\tick.h</code></strong></p>
 <pre><code class="language-c">#ifndef __TICK_H
@@ -283,7 +318,7 @@ void Delay_ms(uint32_t ms)
     }
 }
 
-/* 微秒级：临时借用 SysTick，用完立刻关掉，不影响 1ms 节拍 */
+/* 微秒级：临时借用 SysTick，用完立刻恢复；这期间会丢 0~1ms 节拍 */
 void Delay_us(uint32_t us)
 {
     uint32_t i;
@@ -291,7 +326,7 @@ void Delay_us(uint32_t us)
     SysTick-&gt;CTRL = 0;             /* 先停，避免打断节拍 */
     SysTick-&gt;LOAD = 72 - 1;        /* 1µs */
     SysTick-&gt;VAL  = 0;
-    SysTick-&gt;CTRL = 1;             /* 只计数，不开中断 */
+    SysTick-&gt;CTRL = 5;             /* bit0 使能 + bit2 选 HCLK；不中断 */
 
     for (i = 0; i &lt; us; i++)
     {
@@ -460,9 +495,14 @@ int main(void)
 <td>看主循环是不是有阻塞调用</td>
 </tr>
 <tr>
-<td>上电约 0.5 秒后才开始闪</td>
-<td>初始化里 <code>Delay_ms</code> 早于 <code>Tick_Init</code></td>
-<td>先 <code>Tick_Init()</code> 再延时</td>
+<td><code>Delay_ms</code> 直接卡死不返回</td>
+<td>在 <code>Tick_Init()</code> 之前调用了 <code>Delay_ms</code></td>
+<td>先 <code>Tick_Init()</code>，再延时</td>
+</tr>
+<tr>
+<td>上电后约 0.5 秒才开始闪</td>
+<td><code>LOAD</code> 写错（例如写成 36000，节拍变成 2ms）</td>
+<td>核对 <code>LOAD = 72000 - 1</code></td>
 </tr>
 </tbody></table>
 <hr>

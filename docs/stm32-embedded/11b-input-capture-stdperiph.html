@@ -105,7 +105,7 @@
 <section class="callout warn"><h3 class="callout-title">接错会看到什么</h3><ul>
 <li><strong>PA6 悬空</strong>：频率显示 0，或者偶尔一个巨大值（噪声触发的假边沿）。</li>
 <li><strong>接到 5V 信号</strong>：PA6 不是 5V 容忍脚，可能损坏。</li>
-<li><strong>接了但读到 500Hz 或 2kHz</strong>：测的是&quot;半个周期&quot;或&quot;两倍&quot;，查极性（上升/下降沿）或预分频。</li>
+<li><strong>接了但读到 500Hz 或 2kHz</strong>：500Hz 说明测到的是<strong>两倍周期</strong>（漏了一个边沿，如 <code>DIV2</code> 预分频）；2kHz 说明测的是<strong>半个周期</strong>（上升沿和下降沿都捕获到了）。</li>
 </ul>
 </section>
 <hr>
@@ -141,7 +141,7 @@
 <td><code>TIM_Channel</code></td>
 <td><code>Channel_1</code></td>
 <td>PA6 对应 CH1</td>
-<td>选 CH2：捕获的是 PB7 的边沿</td>
+<td>选 CH2：捕获的是 PA7 的边沿（重映射后才是 PB5）</td>
 </tr>
 <tr>
 <td><code>TIM_ICPolarity</code></td>
@@ -221,6 +221,16 @@
 <td>输出 PWM + 每 500ms 打印</td>
 </tr>
 </tbody></table>
+
+<section class="callout warn"><h3 class="callout-title">动手前先处理三个冲突</h3><ol>
+<li><strong>MicroLIB</strong>：本课用了 <code>printf</code>，魔术棒 → <code>Target</code> → 勾 <strong>Use MicroLIB</strong>，不勾程序会像卡住。</li>
+<li><strong><code>TIM3_IRQHandler</code> 只能有一份</strong>：如果你还留着 09b 的定时器心跳，两课都写 <code>TIM3_IRQHandler</code> 会 <code>multiply defined</code>。做本课时先把 09b 的那段注掉。</li>
+<li><strong><code>delay.c</code> 用哪一版</strong>：本课给的是空循环版 <code>Delay_ms</code>；若你已经做过 06b（SysTick 版 <code>tick.c</code>），工程里只能留一份 <code>Delay_ms</code>，右键 <code>System</code> 组移除 <code>delay.c</code>，改 <code>#include &quot;tick.h&quot;</code>。</li>
+</ol>
+</section>
+
+<section class="callout note"><h3 class="callout-title">串口驱动是本课自带的</h3><p>下面贴了完整的 <code>usart.c/.h</code>，不依赖 12b。但注意：<strong>PA6 在 14b 里是 SPI1 的 MISO</strong>，同一块板子做 SPI 实验时别同时接捕获，否则信号互相干扰。</p>
+</section>
 <hr>
 <h2 id="sec-6">6. 完整代码</h2>
 <p><strong>文件：<code>Hardware\capture.h</code></strong></p>
@@ -597,9 +607,10 @@ int main(void)
 <section class="callout exercise"><h3 class="callout-title">练习 1：改测 2kHz</h3><p>把自测信号改成 2kHz，要改哪两处？</p>
 </section>
 <details class="answer"><summary>参考答案</summary><div class="answer-body"><ol>
-<li><code>pwm.c</code> 里：<code>TIM_Prescaler = 720 - 1</code>、<code>TIM_Period = 100 - 1</code> 改成 <code>720 - 1</code> / <code>50 - 1</code>（1000 → 2000Hz）；</li>
-<li>其余不用改，捕获端自动读到约 2000Hz。</li>
+<li><code>pwm.c</code> 里把 <code>TIM_Period</code> 改成 <code>50 - 1</code>（72MHz/720/50 = 2kHz）；</li>
+<li><strong>同时把 <code>TIM_Pulse</code> 从 50 改成 25</strong>。</li>
 </ol>
+<p>第 2 步不能省：<code>CCR = 50 = ARR + 1</code> 时 PWM1 模式输出<strong>恒为高</strong>，没有下降沿也没有下一个上升沿，捕获端会一直读到 0。占空比 50% 对应 <code>CCR = 25</code>。</p>
 <p>打印值应该从 1000 变成 2000 左右。</p>
 </div></details>
 

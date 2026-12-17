@@ -156,7 +156,7 @@ void LED_Init(void)
     /* 1. 先开 GPIO 时钟：忘了这一句，后面全白配 */
     RCC_APB2PeriphClockCmd(LED_RCC, ENABLE);
 
-    /* 2. 配成推挽输出，速度 50MHz（点灯用 Low 也够，习惯写 50MHz） */
+    /* 2. 配成推挽输出，速度 50MHz（点灯用 2MHz 也够，习惯写 50MHz） */
     GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_Out_PP;
     GPIO_InitStructure.GPIO_Pin   = LED_PIN;
     GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;

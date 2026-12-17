@@ -30,9 +30,9 @@
 
 <section class="callout note"><h3 class="callout-title">和已有课件的关系</h3><p>第 2 课走的是 <strong>CubeIDE + HAL</strong>，本课讲 <strong>Keil MDK5 + 标准库</strong>。原因很实际：你对照的江协科技视频、大部分学校教材和面试现场用的都是 Keil，你得会开这台&quot;车&quot;。</p>
 <p>两者的<strong>底层机制完全相同</strong>（启动文件、时钟、GPIO 寄存器、SWD 下载），差别只在软件界面和函数名。所以本课不会重复第 2 课的原理，只讲&quot;在 Keil 里怎么点&quot;。</p>
-
-<section class="callout note"><h3 class="callout-title">本课和 s2 的前后关系（别被&quot;第 2 课&quot;绕住）</h3><p>本课里出现&quot;原理见第 2 课&quot;，指的是 <strong>s2（CubeIDE 建工程）</strong>——它属于<strong>阶段二</strong>，现在<strong>不用去学</strong>。阶段一你只需要 <strong>s2 的第 1 节：ST-Link 四根线怎么接</strong>（3V3 / SWDIO / SWCLK / GND），其余内容等阶段二再回来看。</p>
 </section>
+
+<section class="callout warn"><h3 class="callout-title">本课和 s2 的前后关系（别被&quot;第 2 课&quot;绕住）</h3><p>本课里出现&quot;原理见第 2 课&quot;，指的是 <strong>s2（CubeIDE 建工程）</strong>——它属于<strong>阶段二</strong>，现在<strong>不用去学</strong>。阶段一你只需要 <strong>s2 的第 1 节：ST-Link 四根线怎么接</strong>（3V3 / SWDIO / SWCLK / GND），其余内容等阶段二再回来看。</p>
 <p><strong>学习顺序</strong>：这一课是<strong>阶段一的入口</strong>——先按它把 Keil 工程建起来，跟着江协视频做实验；等外设过一遍，再回 <code>s2</code> 学 CubeIDE + HAL（阶段二）。两套库不要混在同一个工程里。</p>
 </section>
 <hr>
@@ -49,7 +49,7 @@
   <text class="sub" x="38" y="158" font-size="11">├ Library（标准库 .c）</text>
   <text class="sub" x="38" y="180" font-size="11">├ User（main.c）</text>
   <text class="sub" x="38" y="202" font-size="11">├ System（delay.c）</text>
-  <text class="sub" x="38" y="224" font-size="11">└ Hardware（LED.c…）</text>
+  <text class="sub" x="38" y="224" font-size="11">└ Hardware（led.c…）</text>
   <text class="sub" x="26" y="252" font-size="11">Objects 是输出目录，不在组里</text>
   <text class="sub" x="26" y="274" font-size="11">双击文件名 → 在右侧打开</text>
   <text class="sub" x="26" y="296" font-size="11">右键 Group → 添加/删除文件</text>
@@ -133,7 +133,8 @@
 ├─ Library\   标准库 src 和 inc
 ├─ User\      main.c、中断服务函数
 ├─ System\    delay.c/h（通用工具）
-├─ Hardware\  LED.c/h、Key.c/h
+├─ Hardware\  led.c/h、key.c/h
+├─ App\       blink.c/h（业务逻辑，从第 3 课起用）
 ├─ Objects\   编译产物（自动生成）
 └─ Project\   工程文件 .uvprojx
 </code></pre>
@@ -173,8 +174,14 @@
 <tr>
 <td><code>Hardware\</code></td>
 <td>自己写</td>
-<td><strong>一个外设一对 <code>.c/.h</code></strong>：<code>LED.c/.h</code>、<code>Key.c/.h</code></td>
+<td><strong>一个外设一对 <code>.c/.h</code></strong>：<code>led.c/.h</code>、<code>key.c/.h</code></td>
 <td>会，而且写得最多</td>
+</tr>
+<tr>
+<td><code>App\</code></td>
+<td>自己写</td>
+<td>业务逻辑：<code>blink.c/.h</code>、<code>oled_app.c/.h</code></td>
+<td>会（&quot;做什么&quot;，不碰寄存器）</td>
 </tr>
 <tr>
 <td><code>Objects\</code></td>
@@ -218,18 +225,23 @@
 <td><code>stm32f10x_gpio.c/.h</code>、<code>stm32f10x_rcc.c/.h</code>、<code>misc.c/.h</code></td>
 <td><code>Libraries\STM32F10x_StdPeriph_Driver\src\</code> 与 <code>inc\</code></td>
 </tr>
+<tr>
+<td><code>User\</code></td>
+<td><code>main.c</code>、<code>stm32f10x_it.c</code>、<code>stm32f10x_it.h</code>、<code>stm32f10x_conf.h</code></td>
+<td><code>Project\STM32F10x_StdPeriph_Template\</code>（<code>main.c</code> 可以直接用它改，也可以自己新建）</td>
+</tr>
 </tbody></table>
 
-<section class="callout note"><h3 class="callout-title">为什么分这么细</h3><p>现在只有&quot;点灯&quot;一个外设，全塞进 <code>User\</code> 也能跑。但做到第 10 个实验时，<code>main.c</code> 会长到两千行，找个函数只能 Ctrl+F。分完之后<strong>看文件名就知道去哪找</strong>：点灯的事在 <code>Hardware\LED.c</code>，延时的事在 <code>System\delay.c</code>，<code>main.c</code> 里只剩&quot;初始化 + while&quot;。</p>
+<section class="callout note"><h3 class="callout-title">为什么分这么细</h3><p>现在只有&quot;点灯&quot;一个外设，全塞进 <code>User\</code> 也能跑。但做到第 10 个实验时，<code>main.c</code> 会长到两千行，找个函数只能 Ctrl+F。分完之后<strong>看文件名就知道去哪找</strong>：点灯的事在 <code>Hardware\led.c</code>，延时的事在 <code>System\delay.c</code>，<code>main.c</code> 里只剩&quot;初始化 + while&quot;。</p>
 <p>这也是本课程后面所有项目的统一规矩：<strong><code>main.c</code> 只放 <code>main</code>，驱动放 <code>Hardware</code>，业务放 <code>App</code></strong>。</p>
 </section>
 
-<section class="callout warn"><h3 class="callout-title">文件放对文件夹，不等于会被编译</h3><p>新手第一个坑：<code>LED.c</code> 明明在 <code>Hardware\</code> 里，一编译却报 <code>Undefined symbol LED_Init</code>。</p>
+<section class="callout warn"><h3 class="callout-title">文件放对文件夹，不等于会被编译</h3><p>新手第一个坑：<code>led.c</code> 明明在 <code>Hardware\</code> 里，一编译却报 <code>Undefined symbol LED_Init</code>。</p>
 <p>原因：Keil 编译的是<strong>工程组里的文件清单</strong>，不是你磁盘上的目录。放文件 ≠ 编译它。新建或拷入 <code>.c</code> 之后，必须右键对应 Group → <code>Add Existing Files</code> 挂进去（3.3 会做）。</p>
 </section>
 
 <section class="callout note"><h3 class="callout-title">文件名里的 md 是什么意思</h3><p><code>startup_stm32f10x_**md**.s</code> 的 <code>md</code> = medium density（中容量），对应 Flash 64~128KB。F103C8T6 是 64KB，正属于中容量。</p>
-<p>选错成 <code>hd</code>（大容量 256KB 以上）或 <code>ld</code>（小容量 16~32KB）的后果：内存映射和中断向量数量不对，常见现象是<strong>能编译、能下载、程序跑飞或进 HardFault</strong>。这个坑很隐蔽，因为编译不报错。</p>
+<p>选错成 <code>hd</code>（大容量 256KB 以上）或 <code>ld</code>（小容量 16~32KB）的后果：<strong>中断向量表条数</strong>和可用外设对不上，常见现象是<strong>能编译、能下载、程序跑飞或进 HardFault</strong>。这个坑很隐蔽，因为编译不报错。</p>
 </section>
 <h3>3.2 新建工程（工程文件放 <code>Project\</code>）</h3>
 <ol>
@@ -244,35 +256,40 @@
 
 <section class="callout warn"><h3 class="callout-title">路径里不要有中文和空格</h3><p><code>D:\我的工程\stm32 led\</code> 这种路径会让 Keil 的编译器和链接器读不到文件，报 <code>cannot open source input file</code>，而文件明明在那里。全英文、无空格最稳。</p>
 </section>
-<h3>3.3 建五个分组、把文件挂进去</h3>
+<h3>3.3 建六个分组、把源文件挂进去</h3>
 <p>Keil 的 Group 只是<strong>工程窗口里的分类</strong>，跟磁盘目录没有绑定关系。习惯上让 Group 名和磁盘目录同名，以后一眼能对上。</p>
 <p>在 Project 窗口右键 <code>Target 1 → Manage Project Items...</code>（或点工具栏那个&quot;三个方块&quot;图标）：</p>
 <ul>
-<li>Groups 里新建五个：<code>Start</code>、<code>Library</code>、<code>User</code>、<code>System</code>、<code>Hardware</code>；</li>
-<li>选中 <code>Start</code> 组，点右侧 <code>Add Files</code>，把 <code>Start\</code> 下 6 个文件全加进去；</li>
-<li>同理把 <code>Library\</code> 下 6 个文件加进 <code>Library</code> 组；<code>User\</code> 下的 <code>main.c</code>、<code>stm32f10x_it.c</code> 加进 <code>User</code> 组；<code>System\delay.c</code> 加进 <code>System</code> 组；</li>
-<li><code>.h</code> 文件不用挂进组（Keil 通常也不显示），编译器靠 Include Paths 找，第 4 节配；</li>
+<li>Groups 里新建六个：<code>Start</code>、<code>Library</code>、<code>User</code>、<code>System</code>、<code>Hardware</code>、<code>App</code>；</li>
+<li>选中 <code>Start</code> 组 → <code>Add Files</code>，只加 3 个<strong>源文件</strong>：<code>startup_stm32f10x_md.s</code>、<code>system_stm32f10x.c</code>、<code>core_cm3.c</code>；</li>
+<li>选中 <code>Library</code> 组 → 加 3 个<strong>源文件</strong>：<code>stm32f10x_gpio.c</code>、<code>stm32f10x_rcc.c</code>、<code>misc.c</code>（第 2 课只用这三个就够）；</li>
+<li><code>User</code> 组加 <code>main.c</code>、<code>stm32f10x_it.c</code>；<code>System</code> 组加 <code>delay.c</code>；<code>Hardware</code> 组加 <code>led.c</code>；</li>
+<li><code>App</code> 组先空着，第 3 课建 <code>blink.c</code> 时再挂进去；</li>
+<li><strong><code>.h</code> 文件和 <code>.c</code> 一样都不挂进组</strong>——注意：<code>.h</code> 不挂，<code>.c</code> 必须挂。编译器靠 Include Paths 找 <code>.h</code>，第 4 节配；</li>
 <li>OK。</li>
 </ul>
+
+<section class="callout warn"><h3 class="callout-title">为什么只加 3 个而不是&quot;6 个全加&quot;</h3><p><code>Start\</code> 里除上面 3 个源文件外，其余是 <code>.h</code>（<code>stm32f10x.h</code>、<code>core_cm3.h</code> 等）。<strong><code>.h</code> 不需要、也不应该挂进组</strong>，挂进去反而可能因为主函数重复而报错。同理 <code>Library\</code> 只加本次用到的 <code>.c</code>。</p>
+</section>
 
 <section class="callout note"><h3 class="callout-title">也可以在组上右键 Add Existing Files</h3><p>效果一样。区别是 <code>Manage Project Items</code> 能一次性改分组结构，适合建工程时用；单个补文件时右键更快。</p>
 </section>
 <h3>3.4 以后加功能：新文件建在哪个文件夹、怎么建</h3>
 <p>先记住三条规矩：</p>
 <ol>
-<li><strong>新外设 → 在 <code>Hardware\</code> 建一对文件</strong>，文件名就是外设名：<code>LED.c</code> / <code>LED.h</code>、<code>Key.c</code> / <code>Key.h</code>。</li>
+<li><strong>新外设 → 在 <code>Hardware\</code> 建一对文件</strong>，文件名就是外设名：<code>led.c</code> / <code>led.h</code>、<code>key.c</code> / <code>key.h</code>。</li>
 <li><strong>通用函数</strong>（延时、软件模拟时序、字符串处理）→ 放 <code>System\</code>。</li>
 <li><strong><code>main.c</code> 只写&quot;调哪几个初始化、主循环干什么&quot;</strong>，细节全部下沉到 <code>Hardware\</code>。</li>
 </ol>
 <p>以做一个 LED 模块为例，五步：</p>
 <ol>
-<li><code>File → New</code>，<code>Ctrl+S</code> 保存，路径选 <code>Hardware\</code>，文件名填 <code>LED.c</code>，保存类型选 <code>C Source file (*.c)</code>；</li>
-<li>再来一次，存成 <code>Hardware\LED.h</code>，类型选 <code>C Header file (*.h)</code>；</li>
-<li>Project 窗口右键 <code>Hardware</code> 组 → <code>Add Existing Files...</code> → 选 <code>LED.c</code>（<code>.h</code> 不挂）；</li>
+<li><code>File → New</code>，<code>Ctrl+S</code> 保存，路径选 <code>Hardware\</code>，文件名填 <code>led.c</code>，保存类型选 <code>C Source file (*.c)</code>；</li>
+<li>再来一次，存成 <code>Hardware\led.h</code>，类型选 <code>C Header file (*.h)</code>；</li>
+<li>Project 窗口右键 <code>Hardware</code> 组 → <code>Add Existing Files...</code> → 选 <code>led.c</code>（<code>.h</code> 不挂）；</li>
 <li>魔术棒 → <code>C/C++</code> → <code>Include Paths</code> 里要有 <code>.\Hardware</code>（第 4.3 节）；</li>
 <li>写代码：<code>.h</code> 只放声明，<code>.c</code> 放实现。</li>
 </ol>
-<p><strong>文件：<code>Hardware\LED.h</code></strong></p>
+<p><strong>文件：<code>Hardware\led.h</code></strong></p>
 <pre><code class="language-c">#ifndef __LED_H
 #define __LED_H
 
@@ -285,8 +302,8 @@ void LED_Toggle(void);    /* 翻转 */
 
 #endif
 </code></pre>
-<p><strong>文件：<code>Hardware\LED.c</code></strong></p>
-<pre><code class="language-c">#include &quot;LED.h&quot;
+<p><strong>文件：<code>Hardware\led.c</code></strong></p>
+<pre><code class="language-c">#include &quot;led.h&quot;
 
 void LED_Init(void)
 {
@@ -315,19 +332,19 @@ void LED_Toggle(void)
 }
 </code></pre>
 
-<section class="callout note"><h3 class="callout-title">这段 GPIO 代码现在不用全懂</h3><p><code>RCC_APB2PeriphClockCmd</code>、<code>GPIO_Mode_Out_PP</code> 这些名字第 3 课会逐行讲。本课你只需要看清一件事：<strong>这些细节在 <code>Hardware\LED.c</code> 里，<code>main.c</code> 里看不到</strong>。</p>
+<section class="callout note"><h3 class="callout-title">这段 GPIO 代码现在不用全懂</h3><p><code>RCC_APB2PeriphClockCmd</code>、<code>GPIO_Mode_Out_PP</code> 这些名字第 3 课会逐行讲。本课你只需要看清一件事：<strong>这些细节在 <code>Hardware\led.c</code> 里，<code>main.c</code> 里看不到</strong>。</p>
 </section>
 
 <section class="callout warn"><h3 class="callout-title">建完文件最常见的两个报错</h3><ul>
-<li><code>Undefined symbol LED_Init</code>：<code>LED.c</code> 建好了但没 <code>Add Existing Files</code> 挂进 <code>Hardware</code> 组。</li>
-<li><code>cannot open source input file &quot;LED.h&quot;</code>：魔术棒 <code>Include Paths</code> 里漏了 <code>.\Hardware</code>。</li>
+<li><code>Undefined symbol LED_Init</code>：<code>led.c</code> 建好了但没 <code>Add Existing Files</code> 挂进 <code>Hardware</code> 组。</li>
+<li><code>cannot open source input file &quot;led.h&quot;</code>：魔术棒 <code>Include Paths</code> 里漏了 <code>.\Hardware</code>。</li>
 </ul>
 </section>
 <h3>3.5 把配好的工程存成模板，以后别再从零建</h3>
 <p>这是江协最省事的一招：配好一次的工程，复制一份当模板，以后每个实验都从模板起步。</p>
 <ol>
 <li>工程编译下载都跑通后，把整个 <code>stm32_keil_led\</code> 文件夹复制一份，改名 <code>stm32_keil_template\</code>；</li>
-<li>删掉里面 <code>Hardware\</code> 的业务文件（<code>LED.c/.h</code>）和 <code>Objects\</code> 里的旧产物；</li>
+<li>删掉里面 <code>Hardware\</code> 的业务文件（<code>led.c/.h</code>）和 <code>Objects\</code> 里的旧产物；</li>
 <li>以后做新实验：复制模板 → 重命名文件夹 → 双击 <code>Project\</code> 里的 <code>.uvprojx</code> → 直接在 <code>Hardware\</code> 里加新外设。</li>
 </ol>
 
@@ -381,7 +398,7 @@ void Delay_us(uint32_t us)
 <p><strong>文件：<code>User\main.c</code></strong></p>
 <pre><code class="language-c">#include &quot;stm32f10x.h&quot;
 #include &quot;delay.h&quot;
-#include &quot;LED.h&quot;
+#include &quot;led.h&quot;
 
 int main(void)
 {
@@ -397,7 +414,7 @@ int main(void)
 }
 </code></pre>
 
-<section class="callout note"><h3 class="callout-title">原来那几行 GPIO 配置去哪了</h3><p>搬进了 <code>Hardware\LED.c</code> 的 <code>LED_Init()</code>（3.4）。<code>main.c</code> 现在只剩&quot;初始化 + 调度&quot;，这就是&quot;驱动归 <code>Hardware\</code>、<code>main</code> 只做调度&quot;的样子。</p>
+<section class="callout note"><h3 class="callout-title">原来那几行 GPIO 配置去哪了</h3><p>搬进了 <code>Hardware\led.c</code> 的 <code>LED_Init()</code>（3.4）。<code>main.c</code> 现在只剩&quot;初始化 + 调度&quot;，这就是&quot;驱动归 <code>Hardware\</code>、<code>main</code> 只做调度&quot;的样子。</p>
 <p>想核对寄存器层面改了什么，去看 3.4 的 <code>LED_Init()</code>，再配合 6.4 的 Peripherals 窗口看 <code>CRH</code>、<code>ODR</code> 的变化。</p>
 </section>
 
@@ -625,7 +642,7 @@ Build Time Elapsed: 00:00:03
 </tr>
 </tbody></table>
 <p>判断公式：<strong>Flash 占用 ≈ Code + RO-data + RW-data</strong>；<strong>RAM 占用 ≈ RW-data + ZI-data</strong>。</p>
-<p>上例就是 Flash ≈ 3.5KB、RAM ≈ 1KB，离上限还很远。等以后加 FreeRTOS、大缓冲区时，这两个数字就是你的&quot;油量表&quot;。</p>
+<p>上例就是 Flash ≈ 3.4KB、RAM ≈ 1KB，离上限还很远。等以后加 FreeRTOS、大缓冲区时，这两个数字就是你的&quot;油量表&quot;。</p>
 
 <section class="callout warn"><h3 class="callout-title">警告也要看</h3><p><code>0 Error(s), 0 Warning(s)</code> 才算干净。常见警告：</p>
 <ul>
@@ -645,7 +662,7 @@ Programming Done.
 Verify OK.
 Application running ...
 </code></pre>
-<p>四行都对上，才算真下载成功。</p>
+<p>五行都对上，才算真下载成功。</p>
 <h3>6.2 进入调试：Ctrl+F5</h3>
 <p>按 <code>Ctrl+F5</code>（<code>Debug → Start/Stop Debug Session</code>），界面会变：多出一排调试工具栏，左侧出现寄存器窗口。这时程序<strong>暂停在 main 第一行</strong>，还没开始跑。</p>
 <table>
@@ -1123,7 +1140,7 @@ Listings/
 </code></pre>
 
 <section class="callout note"><h3 class="callout-title">换电脑打不开工程的两个原因</h3><ol>
-<li><strong>Include Paths 写成了绝对路径</strong>（<code>D:\mcu\...</code>）。在魔术棒 C/C++ 里改成 <code>.\\Start;.\\Library;.\\User;.\\System;.\\Hardware</code> 这种相对路径，工程才能跟着文件夹走。</li>
+<li><strong>Include Paths 写成了绝对路径</strong>（<code>D:\mcu\...</code>）。在魔术棒 C/C++ 里改成 <code>.\Start;.\Library;.\User;.\System;.\Hardware;.\App</code> 这种相对路径，工程才能跟着文件夹走。</li>
 <li><strong>只提交了 .uvprojx，没提交库文件</strong>。别人 clone 下来缺 <code>stm32f10x_gpio.c</code>，一编译全是 <code>Undefined symbol</code>。库文件要么一起提交，要么在 README 里写清从哪下载哪个版本。</li>
 </ol>
 </section>
@@ -1312,7 +1329,7 @@ Listings/
 <section class="callout selfcheck"><h3 class="callout-title">自检</h3><ul>
 <li><input disabled="" type="checkbox"> 我能说出 Keil 界面五个区域各自的作用</li>
 <li><input disabled="" type="checkbox"> 我知道自己写的 <code>.c/.h</code> 该放哪个文件夹，以及为什么&quot;放进去还得 Add 进 Group&quot;</li>
-<li><input disabled="" type="checkbox"> 我能新建一个 <code>Hardware\LED.c/.h</code> 并让它被 <code>main.c</code> 调用</li>
+<li><input disabled="" type="checkbox"> 我能新建一个 <code>Hardware\led.c/.h</code> 并让它被 <code>main.c</code> 调用</li>
 <li><input disabled="" type="checkbox"> 我能不看笔记说出魔术棒五个必配页和它们各管什么</li>
 <li><input disabled="" type="checkbox"> 我知道 <code>USE_STDPERIPH_DRIVER</code> 和 <code>STM32F10X_MD</code> 分别管什么</li>
 <li><input disabled="" type="checkbox"> 我能从 <code>Program Size</code> 四个数字算出 Flash 和 RAM 占用</li>

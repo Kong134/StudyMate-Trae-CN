@@ -84,7 +84,7 @@ $$\text{频率} = \frac{1\,000\,000}{\text{两次捕获之差}}$$
 ::: warn 接错会看到什么
 - **PA6 悬空**：频率显示 0，或者偶尔一个巨大值（噪声触发的假边沿）。
 - **接到 5V 信号**：PA6 不是 5V 容忍脚，可能损坏。
-- **接了但读到 500Hz 或 2kHz**：测的是"半个周期"或"两倍"，查极性（上升/下降沿）或预分频。
+- **接了但读到 500Hz 或 2kHz**：500Hz 说明测到的是**两倍周期**（漏了一个边沿，如 `DIV2` 预分频）；2kHz 说明测的是**半个周期**（上升沿和下降沿都捕获到了）。
 :::
 
 ---
@@ -96,7 +96,7 @@ $$\text{频率} = \frac{1\,000\,000}{\text{两次捕获之差}}$$
 | PA6 模式 | `GPIO_Mode_IPU` | 输入，空闲为高 | 配 `AF_PP`：引脚被输出占用，捕获不到 |
 | `TIM_Prescaler` | `72 - 1` | 72MHz → 1MHz，1 计数 = 1µs | 忘记减 1：差 1.4%；写成 7200：频率差 100 倍 |
 | `TIM_Period` | `65535` | 16 位满量程，尽量晚溢出 | 设太小：频繁溢出，周期算错 |
-| `TIM_Channel` | `Channel_1` | PA6 对应 CH1 | 选 CH2：捕获的是 PB7 的边沿 |
+| `TIM_Channel` | `Channel_1` | PA6 对应 CH1 | 选 CH2：捕获的是 PA7 的边沿（重映射后才是 PB5） |
 | `TIM_ICPolarity` | `Rising` | 测上升沿到上升沿的完整周期 | 选 `Falling`：也是完整周期，但相位不同；两只脚混用会错 |
 | `TIM_ICSelection` | `DirectTI` | CH1 直接映射到 TI1 | 选 `IndirectTI`：捕获的是另一路 |
 | `TIM_ICFilter` | `0x0F` | 数字滤波，滤掉毛刺 | 设 0：噪声导致频率乱跳 |
@@ -116,6 +116,16 @@ $$\text{频率} = \frac{1\,000\,000}{\text{两次捕获之差}}$$
 | `usart.h`、`usart.c` | `Hardware\` | 打印频率（s12b 那套） |
 | `stm32f10x_it.c` | `User\` | `TIM3_IRQHandler` |
 | `main.c` | `User\` | 输出 PWM + 每 500ms 打印 |
+
+::: warn 动手前先处理三个冲突
+1. **MicroLIB**：本课用了 `printf`，魔术棒 → `Target` → 勾 **Use MicroLIB**，不勾程序会像卡住。
+2. **`TIM3_IRQHandler` 只能有一份**：如果你还留着 09b 的定时器心跳，两课都写 `TIM3_IRQHandler` 会 `multiply defined`。做本课时先把 09b 的那段注掉。
+3. **`delay.c` 用哪一版**：本课给的是空循环版 `Delay_ms`；若你已经做过 06b（SysTick 版 `tick.c`），工程里只能留一份 `Delay_ms`，右键 `System` 组移除 `delay.c`，改 `#include "tick.h"`。
+:::
+
+::: note 串口驱动是本课自带的
+下面贴了完整的 `usart.c/.h`，不依赖 12b。但注意：**PA6 在 14b 里是 SPI1 的 MISO**，同一块板子做 SPI 实验时别同时接捕获，否则信号互相干扰。
+:::
 
 ---
 
@@ -494,8 +504,10 @@ int main(void)
 把自测信号改成 2kHz，要改哪两处？
 :::
 ::: answer
-1. `pwm.c` 里：`TIM_Prescaler = 720 - 1`、`TIM_Period = 100 - 1` 改成 `720 - 1` / `50 - 1`（1000 → 2000Hz）；
-2. 其余不用改，捕获端自动读到约 2000Hz。
+1. `pwm.c` 里把 `TIM_Period` 改成 `50 - 1`（72MHz/720/50 = 2kHz）；
+2. **同时把 `TIM_Pulse` 从 50 改成 25**。
+
+第 2 步不能省：`CCR = 50 = ARR + 1` 时 PWM1 模式输出**恒为高**，没有下降沿也没有下一个上升沿，捕获端会一直读到 0。占空比 50% 对应 `CCR = 25`。
 
 打印值应该从 1000 变成 2000 左右。
 :::

@@ -32,7 +32,7 @@
 <li>程序烧进去，LED 一动不动——中断根本没进去。</li>
 <li>一上电 LED 就闪了一下，然后正常——使能前没清标志，白进了一次。</li>
 <li>中断进了一次，主程序就再也不跑了——中断服务函数里没清标志，一直重复进。</li>
-<li>LED 闪得飞快，跟算的 1 秒差十倍——<code>PSC</code>、<code>ARR</code> 忘了减 1。</li>
+<li>LED 闪得飞快，跟算的 1 秒差十倍——<code>PSC</code>/<code>ARR</code> 少写或多写一位（比如 720 写成 72）；只是&quot;忘了减 1&quot;几乎看不出差别（约 0.014%）。</li>
 </ul>
 <hr>
 <h2 id="sec-1">1. 定时器凭什么能&quot;定时&quot;</h2>
@@ -339,7 +339,7 @@ int main(void)
 </tr>
 <tr>
 <td>周期差 10 倍</td>
-<td><code>PSC</code>/<code>ARR</code> 忘了减 1，或单位算错</td>
+<td><code>PSC</code>/<code>ARR</code> 少写或多写一位，或单位算错</td>
 <td>用公式重算一遍，注意 72MHz</td>
 </tr>
 <tr>
@@ -366,7 +366,7 @@ int main(void)
 <details class="answer"><summary>参考答案</summary><div class="answer-body"><p><code>PSC = 7200 - 1</code>（仍 10kHz），<code>ARR = 5000 - 1</code>。10kHz 数 5000 次 = 0.5 秒。</p>
 </div></details>
 
-<section class="callout exercise"><h3 class="callout-title">练习 2：改成 2 秒</h3><p>要求保持&quot;每 1ms 一个计数脉冲&quot;的习惯，怎么改？</p>
+<section class="callout exercise"><h3 class="callout-title">练习 2：改成 2 秒</h3><p>要求保持&quot;每 1µs 一个计数脉冲&quot;的习惯，怎么改？</p>
 </section>
 <details class="answer"><summary>参考答案</summary><div class="answer-body"><p><code>PSC = 72 - 1</code>（72MHz → 1MHz，即 1µs 一个脉冲），<code>ARR = 2000000 - 1</code>（数 200 万次 = 2 秒）。</p>
 <p>注意 <code>ARR</code> 是 16 位的，最大 65535，<strong>2000000 装不下</strong>——所以这条路走不通，必须把 PSC 调大。改用 <code>PSC = 7200 - 1</code>（10kHz），<code>ARR = 20000 - 1</code>。这也解释了为什么大延时必须靠 PSC 分频。</p>

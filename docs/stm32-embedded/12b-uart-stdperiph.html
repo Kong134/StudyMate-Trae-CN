@@ -111,7 +111,7 @@
 <section class="callout warn"><h3 class="callout-title">接错会看到什么</h3><ul>
 <li><strong>TX 接 TX、RX 接 RX</strong>：串口助手完全空白。</li>
 <li><strong>没接 GND</strong>：能收到，但全是乱码，改波特率也没用。</li>
-<li><strong>接了 5V</strong>：USB-TTL 模块是 3.3V 电平，5V 可能打坏 PA9/PA10。</li>
+<li><strong>把 5V 电源接到引脚</strong>：PA9/PA10 本身是 5V 容忍（FT）脚，5V 信号电平一般不会打坏，但<strong>不能把 5V 电源往引脚上加</strong>；另外不少 USB-TTL 模块的 TTL 侧是 5V 电平，接线前先看模块丝印上的电平跳线。</li>
 <li><strong>拿 RS232 转接头直接接</strong>：RS232 是 ±12V，一定烧引脚，必须用 USB-TTL（TTL 电平）。</li>
 </ul>
 </section>

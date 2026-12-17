@@ -27,7 +27,7 @@ s4b 的写法是"主循环不停读 PB1"。问题有两个：
 1. **浪费**：99.9% 的时间按键没被按，CPU 一直在做无用查询。
 2. **慢**：如果主循环里有个 `Delay_ms(500)`，你按一下要等最多半秒才响应。
 
-中断的思是"**平时不管，出事才叫我**"：
+中断的意思是"**平时不管，出事才叫我**"：
 
 ```
 按键按下 → 电平变化 → EXTI 检测到边沿 → 置挂起位 → NVIC 通知 CPU
@@ -54,11 +54,22 @@ s4b 的写法是"主循环不停读 PB1"。问题有两个：
 
 ## 3. 接线：沿用 s4b 的按键
 
-- 按键一端接 **PB1**，另一端接 **GND**；
-- PB1 配 **上拉输入**，空闲读到 1，按下变 0；
-- 触发方式选 **下降沿**（1 → 0，也就是"按下"那一刻）。
+| 序号 | 怎么接 | 说明 |
+| --- | --- | --- |
+| 1 | 按键一脚 → **PB1** | 用哪一脚都行，轻触键同侧两脚是通的，插**对角**两脚 |
+| 2 | 按键另一脚 → **GND** | 按下时把 PB1 拉到 0 |
+| 3 | 不用接电阻 | PB1 用芯片内部上拉（30~50kΩ） |
 
-LED 沿用 s3b 的 PB0 外接 LED，本课不新增接线。
+LED 沿用 s3b 的 PB0 外接 LED（PB0 → 470Ω → LED → GND），本课不新增接线。
+
+触发方式选 **下降沿**（1 → 0），也就是"按下"那一刻。
+
+::: warn 接错会看到什么
+- **按键另一脚接 3.3V**：按下反而是高电平，下降沿永远不来，按了没反应。
+- **接了按键但没调 `Key_Init()`**：PB1 停在浮空输入，中断会乱触发（读数乱跳）。
+- **按键插同侧两脚**：等于把两端短在一起，一直处于"按下"状态。
+- **把线接到 PA1 却仍用 `EXTI_Line1`**：PA1/PB1 共用 EXTI1，端口选错就永远不触发。
+:::
 
 ---
 
@@ -82,6 +93,7 @@ LED 沿用 s3b 的 PB0 外接 LED，本课不新增接线。
 | 文件 | 文件夹 | 作用 |
 | --- | --- | --- |
 | `exti.h`、`exti.c` | `Hardware\` | EXTI1 配置 + NVIC |
+| `key.h`、`key.c` | `Hardware\` | PB1 上拉输入 + `KEY_Read()`（与 s4b 同一份） |
 | `key_app.h`、`key_app.c` | `App\` | 置标志、主循环消抖、翻转 LED |
 | `stm32f10x_it.c` | `User\` | `EXTI1_IRQHandler` |
 | `led.c/.h`、`delay.c/.h` | `Hardware\` / `System\` | s3b/s2b 已有，本课下方给全 |
@@ -132,6 +144,8 @@ void EXTI_Key_Init(void)
     EXTI_InitStructure.EXTI_LineCmd = ENABLE;
     EXTI_Init(&EXTI_InitStructure);
 
+    EXTI_ClearITPendingBit(EXTI_Line1);   /* 清掉初始化过程中可能留下的挂起位 */
+
     /* 内核级：允许 EXTI1 打断 CPU */
     NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);
     NVIC_InitStructure.NVIC_IRQChannel                   = EXTI1_IRQn;
@@ -160,6 +174,7 @@ void Key_App_Task(void);  /* 主循环调用：消抖 + 处理 */
 
 ```c
 #include "key_app.h"
+#include "key.h"
 #include "led.h"
 #include "delay.h"
 
@@ -177,13 +192,56 @@ void Key_App_Task(void)
         return;
     }
 
-    s_key_pressed = 0;
+    Delay_ms(20);                    /* 等抖动过去 */
 
-    Delay_ms(20);                                  /* 等抖动过去 */
-    if (GPIO_ReadInputDataBit(GPIOB, GPIO_Pin_1) == 0)   /* 还是低，才算真的按下 */
+    if (KEY_Read() == 0)             /* 20ms 后还是低，才算真的按下 */
     {
         LED_Toggle();
     }
+
+    s_key_pressed = 0;               /* 处理完再清：20ms 内的抖动全部丢弃 */
+}
+```
+
+::: note 为什么把清标志放到最后
+如果进入函数就清标志，20ms 消抖窗口里按键又在抖，`EXTI1_IRQHandler` 会再次置 1；等你返回主循环，又处理一次——**按一下翻两次**，灯看起来"没反应"。
+
+把清零放在处理之后，窗口内的所有重复触发都在这 20ms 内被丢弃，一次按下只翻转一次。
+:::
+
+**文件：`Hardware\key.h`**（与 s4b 同一份）
+
+```c
+#ifndef __KEY_H
+#define __KEY_H
+
+#include "stm32f10x.h"
+
+void    Key_Init(void);     /* PB1 上拉输入 */
+uint8_t KEY_Read(void);     /* 0 = 按下，1 = 松开 */
+
+#endif
+```
+
+**文件：`Hardware\key.c`**
+
+```c
+#include "key.h"
+
+void Key_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOB, ENABLE);
+
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_IPU;
+    GPIO_InitStructure.GPIO_Pin  = GPIO_Pin_1;
+    GPIO_Init(GPIOB, &GPIO_InitStructure);
+}
+
+uint8_t KEY_Read(void)
+{
+    return GPIO_ReadInputDataBit(GPIOB, GPIO_Pin_1);
 }
 ```
 
@@ -273,7 +331,7 @@ void Delay_us(uint32_t us)
     uint32_t i;
     while (us-- > 0)
     {
-        for (i = 0; i < 72; i++)
+        for (i = 0; i < 7; i++)
         {
             __NOP();
         }
@@ -300,7 +358,8 @@ void Delay_ms(uint32_t ms)
 int main(void)
 {
     LED_Init();
-    EXTI_Key_Init();
+    Key_Init();          /* PB1 上拉输入 */
+    EXTI_Key_Init();     /* 复用同一个 PB1，挂上下降沿中断 */
 
     while (1)
     {

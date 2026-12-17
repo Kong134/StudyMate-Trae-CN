@@ -15,10 +15,10 @@ duration: 120
 第 2 课走的是 **CubeIDE + HAL**，本课讲 **Keil MDK5 + 标准库**。原因很实际：你对照的江协科技视频、大部分学校教材和面试现场用的都是 Keil，你得会开这台"车"。
 
 两者的**底层机制完全相同**（启动文件、时钟、GPIO 寄存器、SWD 下载），差别只在软件界面和函数名。所以本课不会重复第 2 课的原理，只讲"在 Keil 里怎么点"。
-
-::: note 本课和 s2 的前后关系（别被"第 2 课"绕住）
-本课里出现"原理见第 2 课"，指的是 **s2（CubeIDE 建工程）**——它属于**阶段二**，现在**不用去学**。阶段一你只需要 **s2 的第 1 节：ST-Link 四根线怎么接**（3V3 / SWDIO / SWCLK / GND），其余内容等阶段二再回来看。
 :::
+
+::: warn 本课和 s2 的前后关系（别被"第 2 课"绕住）
+本课里出现"原理见第 2 课"，指的是 **s2（CubeIDE 建工程）**——它属于**阶段二**，现在**不用去学**。阶段一你只需要 **s2 的第 1 节：ST-Link 四根线怎么接**（3V3 / SWDIO / SWCLK / GND），其余内容等阶段二再回来看。
 
 **学习顺序**：这一课是**阶段一的入口**——先按它把 Keil 工程建起来，跟着江协视频做实验；等外设过一遍，再回 `s2` 学 CubeIDE + HAL（阶段二）。两套库不要混在同一个工程里。
 :::
@@ -40,7 +40,7 @@ duration: 120
   <text class="sub" x="38" y="158" font-size="11">├ Library（标准库 .c）</text>
   <text class="sub" x="38" y="180" font-size="11">├ User（main.c）</text>
   <text class="sub" x="38" y="202" font-size="11">├ System（delay.c）</text>
-  <text class="sub" x="38" y="224" font-size="11">└ Hardware（LED.c…）</text>
+  <text class="sub" x="38" y="224" font-size="11">└ Hardware（led.c…）</text>
   <text class="sub" x="26" y="252" font-size="11">Objects 是输出目录，不在组里</text>
   <text class="sub" x="26" y="274" font-size="11">双击文件名 → 在右侧打开</text>
   <text class="sub" x="26" y="296" font-size="11">右键 Group → 添加/删除文件</text>
@@ -137,7 +137,8 @@ stm32_keil_led\
 ├─ Library\   标准库 src 和 inc
 ├─ User\      main.c、中断服务函数
 ├─ System\    delay.c/h（通用工具）
-├─ Hardware\  LED.c/h、Key.c/h
+├─ Hardware\  led.c/h、key.c/h
+├─ App\       blink.c/h（业务逻辑，从第 3 课起用）
 ├─ Objects\   编译产物（自动生成）
 └─ Project\   工程文件 .uvprojx
 ```
@@ -148,7 +149,8 @@ stm32_keil_led\
 | `Library\` | 拷贝 | `stm32f10x_gpio.c/.h`、`stm32f10x_rcc.c/.h`、`misc.c/.h`…… | 不加 |
 | `User\` | 拷贝 + 自己写 | `main.c`、`stm32f10x_it.c/.h`、`stm32f10x_conf.h` | 会（一个工程只有一份 `main.c`） |
 | `System\` | 自己写 | `delay.c/.h` 这类通用函数 | 会（延时、软件模拟时序） |
-| `Hardware\` | 自己写 | **一个外设一对 `.c/.h`**：`LED.c/.h`、`Key.c/.h` | 会，而且写得最多 |
+| `Hardware\` | 自己写 | **一个外设一对 `.c/.h`**：`led.c/.h`、`key.c/.h` | 会，而且写得最多 |
+| `App\` | 自己写 | 业务逻辑：`blink.c/.h`、`oled_app.c/.h` | 会（"做什么"，不碰寄存器） |
 | `Objects\` | Keil 自动 | `.o`、`.axf`、`.hex` | 不加（自动生成） |
 | `Project\` | Keil 自动 | `.uvprojx`、`.uvoptx` | 不加（保存工程时生成） |
 
@@ -160,15 +162,16 @@ stm32_keil_led\
 | `Start\` | `stm32f10x.h`、`system_stm32f10x.c`、`system_stm32f10x.h` | `Libraries\CMSIS\CM3\DeviceSupport\ST\STM32F10x\` |
 | `Start\` | `core_cm3.c`、`core_cm3.h` | `Libraries\CMSIS\CM3\CoreSupport\` |
 | `Library\` | `stm32f10x_gpio.c/.h`、`stm32f10x_rcc.c/.h`、`misc.c/.h` | `Libraries\STM32F10x_StdPeriph_Driver\src\` 与 `inc\` |
+| `User\` | `main.c`、`stm32f10x_it.c`、`stm32f10x_it.h`、`stm32f10x_conf.h` | `Project\STM32F10x_StdPeriph_Template\`（`main.c` 可以直接用它改，也可以自己新建） |
 
 ::: note 为什么分这么细
-现在只有"点灯"一个外设，全塞进 `User\` 也能跑。但做到第 10 个实验时，`main.c` 会长到两千行，找个函数只能 Ctrl+F。分完之后**看文件名就知道去哪找**：点灯的事在 `Hardware\LED.c`，延时的事在 `System\delay.c`，`main.c` 里只剩"初始化 + while"。
+现在只有"点灯"一个外设，全塞进 `User\` 也能跑。但做到第 10 个实验时，`main.c` 会长到两千行，找个函数只能 Ctrl+F。分完之后**看文件名就知道去哪找**：点灯的事在 `Hardware\led.c`，延时的事在 `System\delay.c`，`main.c` 里只剩"初始化 + while"。
 
 这也是本课程后面所有项目的统一规矩：**`main.c` 只放 `main`，驱动放 `Hardware`，业务放 `App`**。
 :::
 
 ::: warn 文件放对文件夹，不等于会被编译
-新手第一个坑：`LED.c` 明明在 `Hardware\` 里，一编译却报 `Undefined symbol LED_Init`。
+新手第一个坑：`led.c` 明明在 `Hardware\` 里，一编译却报 `Undefined symbol LED_Init`。
 
 原因：Keil 编译的是**工程组里的文件清单**，不是你磁盘上的目录。放文件 ≠ 编译它。新建或拷入 `.c` 之后，必须右键对应 Group → `Add Existing Files` 挂进去（3.3 会做）。
 :::
@@ -176,7 +179,7 @@ stm32_keil_led\
 ::: note 文件名里的 md 是什么意思
 `startup_stm32f10x_**md**.s` 的 `md` = medium density（中容量），对应 Flash 64~128KB。F103C8T6 是 64KB，正属于中容量。
 
-选错成 `hd`（大容量 256KB 以上）或 `ld`（小容量 16~32KB）的后果：内存映射和中断向量数量不对，常见现象是**能编译、能下载、程序跑飞或进 HardFault**。这个坑很隐蔽，因为编译不报错。
+选错成 `hd`（大容量 256KB 以上）或 `ld`（小容量 16~32KB）的后果：**中断向量表条数**和可用外设对不上，常见现象是**能编译、能下载、程序跑飞或进 HardFault**。这个坑很隐蔽，因为编译不报错。
 :::
 
 ### 3.2 新建工程（工程文件放 `Project\`）
@@ -191,17 +194,23 @@ stm32_keil_led\
 `D:\我的工程\stm32 led\` 这种路径会让 Keil 的编译器和链接器读不到文件，报 `cannot open source input file`，而文件明明在那里。全英文、无空格最稳。
 :::
 
-### 3.3 建五个分组、把文件挂进去
+### 3.3 建六个分组、把源文件挂进去
 
 Keil 的 Group 只是**工程窗口里的分类**，跟磁盘目录没有绑定关系。习惯上让 Group 名和磁盘目录同名，以后一眼能对上。
 
 在 Project 窗口右键 `Target 1 → Manage Project Items...`（或点工具栏那个"三个方块"图标）：
 
-- Groups 里新建五个：`Start`、`Library`、`User`、`System`、`Hardware`；
-- 选中 `Start` 组，点右侧 `Add Files`，把 `Start\` 下 6 个文件全加进去；
-- 同理把 `Library\` 下 6 个文件加进 `Library` 组；`User\` 下的 `main.c`、`stm32f10x_it.c` 加进 `User` 组；`System\delay.c` 加进 `System` 组；
-- `.h` 文件不用挂进组（Keil 通常也不显示），编译器靠 Include Paths 找，第 4 节配；
+- Groups 里新建六个：`Start`、`Library`、`User`、`System`、`Hardware`、`App`；
+- 选中 `Start` 组 → `Add Files`，只加 3 个**源文件**：`startup_stm32f10x_md.s`、`system_stm32f10x.c`、`core_cm3.c`；
+- 选中 `Library` 组 → 加 3 个**源文件**：`stm32f10x_gpio.c`、`stm32f10x_rcc.c`、`misc.c`（第 2 课只用这三个就够）；
+- `User` 组加 `main.c`、`stm32f10x_it.c`；`System` 组加 `delay.c`；`Hardware` 组加 `led.c`；
+- `App` 组先空着，第 3 课建 `blink.c` 时再挂进去；
+- **`.h` 文件和 `.c` 一样都不挂进组**——注意：`.h` 不挂，`.c` 必须挂。编译器靠 Include Paths 找 `.h`，第 4 节配；
 - OK。
+
+::: warn 为什么只加 3 个而不是"6 个全加"
+`Start\` 里除上面 3 个源文件外，其余是 `.h`（`stm32f10x.h`、`core_cm3.h` 等）。**`.h` 不需要、也不应该挂进组**，挂进去反而可能因为主函数重复而报错。同理 `Library\` 只加本次用到的 `.c`。
+:::
 
 ::: note 也可以在组上右键 Add Existing Files
 效果一样。区别是 `Manage Project Items` 能一次性改分组结构，适合建工程时用；单个补文件时右键更快。
@@ -211,19 +220,19 @@ Keil 的 Group 只是**工程窗口里的分类**，跟磁盘目录没有绑定�
 
 先记住三条规矩：
 
-1. **新外设 → 在 `Hardware\` 建一对文件**，文件名就是外设名：`LED.c` / `LED.h`、`Key.c` / `Key.h`。
+1. **新外设 → 在 `Hardware\` 建一对文件**，文件名就是外设名：`led.c` / `led.h`、`key.c` / `key.h`。
 2. **通用函数**（延时、软件模拟时序、字符串处理）→ 放 `System\`。
 3. **`main.c` 只写"调哪几个初始化、主循环干什么"**，细节全部下沉到 `Hardware\`。
 
 以做一个 LED 模块为例，五步：
 
-1. `File → New`，`Ctrl+S` 保存，路径选 `Hardware\`，文件名填 `LED.c`，保存类型选 `C Source file (*.c)`；
-2. 再来一次，存成 `Hardware\LED.h`，类型选 `C Header file (*.h)`；
-3. Project 窗口右键 `Hardware` 组 → `Add Existing Files...` → 选 `LED.c`（`.h` 不挂）；
+1. `File → New`，`Ctrl+S` 保存，路径选 `Hardware\`，文件名填 `led.c`，保存类型选 `C Source file (*.c)`；
+2. 再来一次，存成 `Hardware\led.h`，类型选 `C Header file (*.h)`；
+3. Project 窗口右键 `Hardware` 组 → `Add Existing Files...` → 选 `led.c`（`.h` 不挂）；
 4. 魔术棒 → `C/C++` → `Include Paths` 里要有 `.\Hardware`（第 4.3 节）；
 5. 写代码：`.h` 只放声明，`.c` 放实现。
 
-**文件：`Hardware\LED.h`**
+**文件：`Hardware\led.h`**
 
 ```c
 #ifndef __LED_H
@@ -239,10 +248,10 @@ void LED_Toggle(void);    /* 翻转 */
 #endif
 ```
 
-**文件：`Hardware\LED.c`**
+**文件：`Hardware\led.c`**
 
 ```c
-#include "LED.h"
+#include "led.h"
 
 void LED_Init(void)
 {
@@ -272,12 +281,12 @@ void LED_Toggle(void)
 ```
 
 ::: note 这段 GPIO 代码现在不用全懂
-`RCC_APB2PeriphClockCmd`、`GPIO_Mode_Out_PP` 这些名字第 3 课会逐行讲。本课你只需要看清一件事：**这些细节在 `Hardware\LED.c` 里，`main.c` 里看不到**。
+`RCC_APB2PeriphClockCmd`、`GPIO_Mode_Out_PP` 这些名字第 3 课会逐行讲。本课你只需要看清一件事：**这些细节在 `Hardware\led.c` 里，`main.c` 里看不到**。
 :::
 
 ::: warn 建完文件最常见的两个报错
-- `Undefined symbol LED_Init`：`LED.c` 建好了但没 `Add Existing Files` 挂进 `Hardware` 组。
-- `cannot open source input file "LED.h"`：魔术棒 `Include Paths` 里漏了 `.\Hardware`。
+- `Undefined symbol LED_Init`：`led.c` 建好了但没 `Add Existing Files` 挂进 `Hardware` 组。
+- `cannot open source input file "led.h"`：魔术棒 `Include Paths` 里漏了 `.\Hardware`。
 :::
 
 ### 3.5 把配好的工程存成模板，以后别再从零建
@@ -285,7 +294,7 @@ void LED_Toggle(void)
 这是江协最省事的一招：配好一次的工程，复制一份当模板，以后每个实验都从模板起步。
 
 1. 工程编译下载都跑通后，把整个 `stm32_keil_led\` 文件夹复制一份，改名 `stm32_keil_template\`；
-2. 删掉里面 `Hardware\` 的业务文件（`LED.c/.h`）和 `Objects\` 里的旧产物；
+2. 删掉里面 `Hardware\` 的业务文件（`led.c/.h`）和 `Objects\` 里的旧产物；
 3. 以后做新实验：复制模板 → 重命名文件夹 → 双击 `Project\` 里的 `.uvprojx` → 直接在 `Hardware\` 里加新外设。
 
 ::: warn 复制工程后编译报 `cannot open source input file`
@@ -349,7 +358,7 @@ void Delay_us(uint32_t us)
 ```c
 #include "stm32f10x.h"
 #include "delay.h"
-#include "LED.h"
+#include "led.h"
 
 int main(void)
 {
@@ -366,7 +375,7 @@ int main(void)
 ```
 
 ::: note 原来那几行 GPIO 配置去哪了
-搬进了 `Hardware\LED.c` 的 `LED_Init()`（3.4）。`main.c` 现在只剩"初始化 + 调度"，这就是"驱动归 `Hardware\`、`main` 只做调度"的样子。
+搬进了 `Hardware\led.c` 的 `LED_Init()`（3.4）。`main.c` 现在只剩"初始化 + 调度"，这就是"驱动归 `Hardware\`、`main` 只做调度"的样子。
 
 想核对寄存器层面改了什么，去看 3.4 的 `LED_Init()`，再配合 6.4 的 Peripherals 窗口看 `CRH`、`ODR` 的变化。
 :::
@@ -475,7 +484,7 @@ Build Time Elapsed: 00:00:03
 
 判断公式：**Flash 占用 ≈ Code + RO-data + RW-data**；**RAM 占用 ≈ RW-data + ZI-data**。
 
-上例就是 Flash ≈ 3.5KB、RAM ≈ 1KB，离上限还很远。等以后加 FreeRTOS、大缓冲区时，这两个数字就是你的"油量表"。
+上例就是 Flash ≈ 3.4KB、RAM ≈ 1KB，离上限还很远。等以后加 FreeRTOS、大缓冲区时，这两个数字就是你的"油量表"。
 
 ::: warn 警告也要看
 `0 Error(s), 0 Warning(s)` 才算干净。常见警告：
@@ -502,7 +511,7 @@ Verify OK.
 Application running ...
 ```
 
-四行都对上，才算真下载成功。
+五行都对上，才算真下载成功。
 
 ### 6.2 进入调试：Ctrl+F5
 
@@ -793,7 +802,7 @@ Listings/
 ```
 
 ::: note 换电脑打不开工程的两个原因
-1. **Include Paths 写成了绝对路径**（`D:\mcu\...`）。在魔术棒 C/C++ 里改成 `.\\Start;.\\Library;.\\User;.\\System;.\\Hardware` 这种相对路径，工程才能跟着文件夹走。
+1. **Include Paths 写成了绝对路径**（`D:\mcu\...`）。在魔术棒 C/C++ 里改成 `.\Start;.\Library;.\User;.\System;.\Hardware;.\App` 这种相对路径，工程才能跟着文件夹走。
 2. **只提交了 .uvprojx，没提交库文件**。别人 clone 下来缺 `stm32f10x_gpio.c`，一编译全是 `Undefined symbol`。库文件要么一起提交，要么在 README 里写清从哪下载哪个版本。
 :::
 
@@ -928,7 +937,7 @@ for (i = 0; i < 1000; i++)
 ::: selfcheck 自检
 - [ ] 我能说出 Keil 界面五个区域各自的作用
 - [ ] 我知道自己写的 `.c/.h` 该放哪个文件夹，以及为什么"放进去还得 Add 进 Group"
-- [ ] 我能新建一个 `Hardware\LED.c/.h` 并让它被 `main.c` 调用
+- [ ] 我能新建一个 `Hardware\led.c/.h` 并让它被 `main.c` 调用
 - [ ] 我能不看笔记说出魔术棒五个必配页和它们各管什么
 - [ ] 我知道 `USE_STDPERIPH_DRIVER` 和 `STM32F10X_MD` 分别管什么
 - [ ] 我能从 `Program Size` 四个数字算出 Flash 和 RAM 占用
