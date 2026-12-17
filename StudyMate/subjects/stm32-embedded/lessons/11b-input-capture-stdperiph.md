@@ -471,14 +471,14 @@ int main(void)
 | 现象 | 最可能的原因 | 怎么确认 |
 | --- | --- | --- |
 | 频率一直 0 | PA0 没飞到 PA6 / `TIM_Cmd` 没调用 | 在 `TIM3_IRQHandler` 打断点 |
-| 频率约为实际一半 | 捕获了上升沿 + 下降沿（极点配错） | 只保留 `Rising` |
+| 频率约为实际一半 | `TIM_ICPrescaler` 设成了 `DIV2`（每两个边沿才捕获一次） | 改回 `TIM_ICPSC_DIV1` |
 | 频率约为实际两倍 | 信号有毛刺，`ICFilter` 为 0 | 设 `0x0F` |
 | 频率差 100 倍 | `Prescaler` 少除或多除 | 确认是 `72 - 1` |
 | 数字乱跳 | 主循环直接读 `CCR1`，读到一半 | 只用中断里算好的结果 |
 | 低于 15Hz 测不到 | 16 位溢出（65.5ms） | 增大预分频或开溢出计数 |
 | 第一次结果离谱 | 没丢弃第一次捕获 | 加 `s_first` 标志 |
 | 编译报 `TIM_ICInit` 未定义 | 没加 `stm32f10x_tim.c` | 检查 Library 组 |
-| 同时用 s10b 的 PWM 冲突 | TIM2 通道被重复初始化 | 只保留一份 `PWM_Init` |
+| 编译报 `PWM_Init` 重复定义 | 工程里同时放了 s10b 的 `pwm.c` 和本课的 `pwm.c` | 只保留一份 |
 
 ::: note 编码器模式：为什么本课不写
 编码器（EC11）用的是同一个 TIM3 的两个通道：`TIM_EncoderInterfaceConfig(TIM3, TIM_EncoderMode_TI12, ...)`，然后直接读 `TIM_GetCounter(TIM3)`——**正转加、反转减**。

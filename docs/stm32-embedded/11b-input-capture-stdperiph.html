@@ -548,8 +548,8 @@ int main(void)
 </tr>
 <tr>
 <td>频率约为实际一半</td>
-<td>捕获了上升沿 + 下降沿（极点配错）</td>
-<td>只保留 <code>Rising</code></td>
+<td><code>TIM_ICPrescaler</code> 设成了 <code>DIV2</code>（每两个边沿才捕获一次）</td>
+<td>改回 <code>TIM_ICPSC_DIV1</code></td>
 </tr>
 <tr>
 <td>频率约为实际两倍</td>
@@ -582,9 +582,9 @@ int main(void)
 <td>检查 Library 组</td>
 </tr>
 <tr>
-<td>同时用 s10b 的 PWM 冲突</td>
-<td>TIM2 通道被重复初始化</td>
-<td>只保留一份 <code>PWM_Init</code></td>
+<td>编译报 <code>PWM_Init</code> 重复定义</td>
+<td>工程里同时放了 s10b 的 <code>pwm.c</code> 和本课的 <code>pwm.c</code></td>
+<td>只保留一份</td>
 </tr>
 </tbody></table>
 
