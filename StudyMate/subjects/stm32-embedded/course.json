@@ -126,6 +126,19 @@
       "lesson": "06-systick.md"
     },
     {
+      "id": "s6b",
+      "title": "SysTick 精准延时（标准库版）：别再靠空循环",
+      "type": "practice",
+      "layer": 2,
+      "status": "todo",
+      "estimated": 90,
+      "summary": "用 Keil + 标准库操作 SysTick：LOAD/VAL/CTRL 三个寄存器做出 1µs 延时与 1ms 节拍，用非阻塞方式让两个灯各自闪烁，讲清空循环为何不准、节拍与微秒延时为何互斥",
+      "prereq": [
+        "s2b"
+      ],
+      "lesson": "06b-systick-stdperiph.md"
+    },
+    {
       "id": "s7",
       "title": "中断与 NVIC：CPU 被打断时发生了什么",
       "type": "concept",
@@ -137,6 +150,19 @@
         "s5"
       ],
       "lesson": "07-interrupt-nvic.md"
+    },
+    {
+      "id": "s7b",
+      "title": "外部中断 EXTI（标准库版）：按键不用轮询",
+      "type": "practice",
+      "layer": 3,
+      "status": "todo",
+      "estimated": 90,
+      "summary": "用 Keil + 标准库把 PB1 按键接到 EXTI1 下降沿中断：讲清 GPIO→AFIO→EXTI→NVIC→中断函数四道关，中断只置标志、主循环做 20ms 消抖，能区分不触发、连跳、卡死、只进一次四类故障",
+      "prereq": [
+        "s4b"
+      ],
+      "lesson": "07b-exti-stdperiph.md"
     },
     {
       "id": "s8",
@@ -222,6 +248,19 @@
       ],
       "lesson": "11-input-capture.md",
       "ref": "17-6-5 ~ 20-6-8（输入捕获 / PWMI 测占空比 / 编码器接口与测速）"
+    },
+    {
+      "id": "s11b",
+      "title": "输入捕获（标准库版）：测出信号的频率",
+      "type": "practice",
+      "layer": 4,
+      "status": "todo",
+      "estimated": 100,
+      "summary": "用 Keil + 标准库把 TIM3_CH1 配成上升沿捕获（1MHz 计数、滤波 0x0F），用自身输出的 1kHz PWM 飞线自测，两次捕获差值换算频率，讲清第一次丢弃、无符号差处理溢出",
+      "prereq": [
+        "s10b"
+      ],
+      "lesson": "11b-input-capture-stdperiph.md"
     },
     {
       "id": "s12",
@@ -332,6 +371,19 @@
         "s12b"
       ],
       "lesson": "15b-adc-stdperiph.md"
+    },
+    {
+      "id": "s15c",
+      "title": "DMA 搬运（标准库版）：ADC 采 100 次，CPU 一次都不用管",
+      "type": "practice",
+      "layer": 4,
+      "status": "todo",
+      "estimated": 100,
+      "summary": "用 Keil + 标准库配置 ADC1 连续转换 + DMA1 通道 1 循环搬运到 100 点缓冲区：讲清外设地址固定、内存递增、半字宽度、循环模式与启动顺序，主循环只算平均并打印",
+      "prereq": [
+        "s15b"
+      ],
+      "lesson": "15c-dma-stdperiph.md"
     },
     {
       "id": "s16",

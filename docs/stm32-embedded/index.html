@@ -21,6 +21,21 @@
   <p class="subtitle">从蓝板点灯到能面试：F103 + HAL 库全流程</p>
   <p class="goal">能独立完成 STM32F103C8T6 的常见外设开发（GPIO、时钟、中断、定时器、串口、I2C、SPI、ADC），做出一个可演示的综合项目，并在面试中说清每个外设的原理与配置取舍</p>
 </section>
+
+<section class="path">
+  <h2>学习路径</h2>
+  <p class="path-note">下面两条线是<b>同一个科目的两条学法</b>，不要同时学。先走完阶段一再进阶段二。</p>
+  <div class="path-col">
+    <h3>阶段一 · Keil + 标准库（跟视频手写）</h3>
+    <p class="path-note">配合江协视频使用：原理听视频，工程怎么建、文件放哪、报错怎么查看这些课。</p>
+    <ol><li><a href="01-what-is-stm32.html">认识这块蓝板：STM32F103C8T6 与最小系统</a></li><li><a href="02b-keil5.html">Keil MDK5 上手：建工程、配置、下载调试与工作常用功能</a></li><li><a href="03b-gpio-output-stdperiph.html">GPIO 输出（标准库版）：从板载 LED 到外接 LED</a></li><li><a href="04b-gpio-input-stdperiph.html">GPIO 输入（标准库版）：按键、上拉下拉与消抖</a></li><li><a href="06b-systick-stdperiph.html">SysTick 精准延时（标准库版）：别再靠空循环</a></li><li><a href="07b-exti-stdperiph.html">外部中断 EXTI（标准库版）：按键不用轮询</a></li><li><a href="09b-timer-interrupt-stdperiph.html">定时器中断（标准库版）：PSC、ARR 与 1 秒心跳</a></li><li><a href="10b-pwm-stdperiph.html">PWM（标准库版）：占空比、频率与呼吸灯</a></li><li><a href="11b-input-capture-stdperiph.html">输入捕获（标准库版）：测出信号的频率</a></li><li><a href="12b-uart-stdperiph.html">USART 串口（标准库版）：从乱码到 printf 与中断接收</a></li><li><a href="13b-i2c-oled-stdperiph.html">I2C 与 OLED（标准库版）：两根线点亮一块屏</a></li><li><a href="14b-spi-w25q64-stdperiph.html">SPI 与 W25Q64（标准库版）：把数据存进 Flash</a></li><li><a href="15b-adc-stdperiph.html">ADC 采样（标准库版）：把电压变成数字</a></li><li><a href="15c-dma-stdperiph.html">DMA 搬运（标准库版）：ADC 采 100 次，CPU 一次都不用管</a></li></ol>
+  </div>
+  <div class="path-col">
+    <h3>阶段二 · CubeIDE + HAL（工作主流程）</h3>
+    <p class="path-note">阶段一学完再开始。同一主题在这里用 HAL 重做一遍，重点是配置工具和工程结构。</p>
+    <ol><li><a href="02-first-project.html">第一个工程：CubeIDE + ST-Link 点灯与在线调试</a></li><li><a href="03-gpio-output.html">GPIO 输出：推挽、开漏与 LED 驱动</a></li><li><a href="04-gpio-input.html">GPIO 输入：上下拉、浮空与按键消抖</a></li><li><a href="05-clock-system.html">时钟系统：8MHz 怎么变成 72MHz</a></li><li><a href="06-systick.html">SysTick 与延时：做一个不阻塞的定时框架</a></li><li><a href="07-interrupt-nvic.html">中断与 NVIC：CPU 被打断时发生了什么</a></li><li><a href="08-exti.html">外部中断 EXTI：按键用中断方式处理</a></li><li><a href="09-timer-basics.html">定时器基础：PSC、ARR 与定时中断</a></li><li><a href="10-pwm.html">PWM 输出：占空比、频率与呼吸灯</a></li><li><a href="11-input-capture.html">输入捕获与编码器模式</a></li><li><a href="12-uart.html">串口 UART：帧格式、波特率与 printf 重定向</a></li><li><a href="13-i2c.html">I2C 总线：开漏、时序与 OLED 显示</a></li><li><a href="14-spi.html">SPI 总线：四种模式与外设选型</a></li><li><a href="15-adc-dma.html">ADC 采样与 DMA 搬运</a></li><li><a href="16-watchdog-lowpower-flash.html">看门狗、低功耗与 Flash 参数存储</a></li><li><a href="17-freertos.html">FreeRTOS 入门：任务、队列与信号量</a></li><li><a href="18-capstone-project.html">综合项目：环境监测小站</a></li><li><a href="19-interview.html">面试专题：高频问题与项目讲述</a></li><li><a href="20-bootloader-iap.html">进阶：Bootloader 与 IAP 固件升级</a></li></ol>
+  </div>
+</section>
 <section class="node-list"><a class="node" href="01-what-is-stm32.html">
   <div class="node-main">
     <div class="node-title">认识这块蓝板：STM32F103C8T6 与最小系统</div>
@@ -102,6 +117,15 @@
     <span class="badge todo">未开始</span>
     <span class="node-time">60 分钟</span>
   </div></a>
+<a class="node" href="06b-systick-stdperiph.html">
+  <div class="node-main">
+    <div class="node-title">SysTick 精准延时（标准库版）：别再靠空循环</div>
+    <div class="node-summary">用 Keil + 标准库操作 SysTick：LOAD/VAL/CTRL 三个寄存器做出 1µs 延时与 1ms 节拍，用非阻塞方式让两个灯各自闪烁，讲清空循环为何不准、节拍与微秒延时为何互斥</div>
+  </div>
+  <div class="node-side">
+    <span class="badge todo">未开始</span>
+    <span class="node-time">90 分钟</span>
+  </div></a>
 <a class="node" href="07-interrupt-nvic.html">
   <div class="node-main">
     <div class="node-title">中断与 NVIC：CPU 被打断时发生了什么</div>
@@ -110,6 +134,15 @@
   <div class="node-side">
     <span class="badge todo">未开始</span>
     <span class="node-time">80 分钟</span>
+  </div></a>
+<a class="node" href="07b-exti-stdperiph.html">
+  <div class="node-main">
+    <div class="node-title">外部中断 EXTI（标准库版）：按键不用轮询</div>
+    <div class="node-summary">用 Keil + 标准库把 PB1 按键接到 EXTI1 下降沿中断：讲清 GPIO→AFIO→EXTI→NVIC→中断函数四道关，中断只置标志、主循环做 20ms 消抖，能区分不触发、连跳、卡死、只进一次四类故障</div>
+  </div>
+  <div class="node-side">
+    <span class="badge todo">未开始</span>
+    <span class="node-time">90 分钟</span>
   </div></a>
 <a class="node" href="08-exti.html">
   <div class="node-main">
@@ -164,6 +197,15 @@
   <div class="node-side">
     <span class="badge todo">未开始</span>
     <span class="node-time">80 分钟</span>
+  </div></a>
+<a class="node" href="11b-input-capture-stdperiph.html">
+  <div class="node-main">
+    <div class="node-title">输入捕获（标准库版）：测出信号的频率</div>
+    <div class="node-summary">用 Keil + 标准库把 TIM3_CH1 配成上升沿捕获（1MHz 计数、滤波 0x0F），用自身输出的 1kHz PWM 飞线自测，两次捕获差值换算频率，讲清第一次丢弃、无符号差处理溢出</div>
+  </div>
+  <div class="node-side">
+    <span class="badge todo">未开始</span>
+    <span class="node-time">100 分钟</span>
   </div></a>
 <a class="node" href="12-uart.html">
   <div class="node-main">
@@ -232,6 +274,15 @@
   <div class="node-main">
     <div class="node-title">ADC 采样（标准库版）：把电压变成数字</div>
     <div class="node-summary">用 Keil + 标准库配置 ADC1_IN0：12 位、12MHz ADC 时钟、55.5 周期采样、软件触发，8 次平均后经串口打印毫伏值，能按现象区分固定 0、固定 4095、乱跳、偏低四类故障</div>
+  </div>
+  <div class="node-side">
+    <span class="badge todo">未开始</span>
+    <span class="node-time">100 分钟</span>
+  </div></a>
+<a class="node" href="15c-dma-stdperiph.html">
+  <div class="node-main">
+    <div class="node-title">DMA 搬运（标准库版）：ADC 采 100 次，CPU 一次都不用管</div>
+    <div class="node-summary">用 Keil + 标准库配置 ADC1 连续转换 + DMA1 通道 1 循环搬运到 100 点缓冲区：讲清外设地址固定、内存递增、半字宽度、循环模式与启动顺序，主循环只算平均并打印</div>
   </div>
   <div class="node-side">
     <span class="badge todo">未开始</span>

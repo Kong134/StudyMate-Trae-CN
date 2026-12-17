@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SysTick 精准延时（标准库版）：别再靠空循环 · STM32 嵌入式开发</title>
+<link rel="stylesheet" href="../assets/katex/katex.min.css" />
+<link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="../index.html">学习搭档</a>
+    <nav class="crumbs"><a href="../index.html">全部科目</a><span>/</span><a href="index.html">STM32 嵌入式开发</a></nav>
+  </div>
+</header>
+<main class="page">
+
+<article class="lesson">
+  <div class="lesson-meta">
+    <span class="badge">practice</span>
+    <span class="badge ghost">90 分钟</span>
+    
+  </div>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 空循环为什么不准</a></li><li><a href="#sec-2">2. SysTick 是什么</a></li><li><a href="#sec-3">3. 路线 A：轮询式精准延时</a></li><li><a href="#sec-4">4. 路线 B：1ms 节拍 + 非阻塞（本课主线）</a></li><li><a href="#sec-5">5. 配置表：每个参数配错会怎样</a></li><li><a href="#sec-6">6. Keil 里文件放哪</a></li><li><a href="#sec-7">7. 完整代码</a></li><li><a href="#sec-8">8. 配错会看到什么</a></li><li><a href="#sec-9">9. 练习</a></li></ol></nav>
+  <h2 id="sec-0">这一课要解决的问题</h2>
+
+<section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：用 SysTick 做出准确的 1µs/1ms 延时；用 1ms 节拍让两个灯以不同频率闪烁而互不影响；说清&quot;空循环延时为什么不准&quot;&quot;为什么延时不能和节拍共用 SysTick&quot;。</p>
+</section>
+<p>先看四个现象：</p>
+<ul>
+<li>串口打印间隔写着 1 秒，实际差 10% 以上——空循环延时不准。</li>
+<li>换主频或开优化后，延时全乱——空循环次数是按 72MHz 估的。</li>
+<li>两个灯想用不同频率闪，写出来总是互相拖慢——用了阻塞延时。</li>
+<li>加了 SysTick 节拍后，<code>Delay_us</code> 变得时快时慢——两者抢同一个计数器。</li>
+</ul>
+<hr>
+<h2 id="sec-1">1. 空循环为什么不准</h2>
+<p>s2b 里的 <code>Delay_us</code> 是&quot;执行 72 次空循环&quot;：</p>
+<pre><code class="language-c">for (i = 0; i &lt; 72; i++) { __NOP(); }
+</code></pre>
+<p>不准的原因有三个：</p>
+<ol>
+<li><strong>一次循环不等于一个时钟</strong>：循环本身有判断、跳转，实际指令数不是 1。</li>
+<li><strong>编译器会优化</strong>：开 <code>-O2</code> 后，空循环可能被直接删掉。</li>
+<li><strong>中断会插队</strong>：延时期间来个中断，时间就变长了。</li>
+</ol>
+<p><strong>SysTick 是硬件计数器</strong>，数的是真实时钟，不受上面三点影响。</p>
+<hr>
+<h2 id="sec-2">2. SysTick 是什么</h2>
+<p>Cortex-M3 内核里自带的一个 <strong>24 位递减计数器</strong>，专为&quot;定时&quot;设计：</p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>LOAD</code></td>
+<td>重装值，数到 0 后自动装回</td>
+</tr>
+<tr>
+<td><code>VAL</code></td>
+<td>当前值，写任意值可清零</td>
+</tr>
+<tr>
+<td><code>CTRL</code></td>
+<td>bit0 使能、bit1 中断、bit2 时钟源（1=HCLK，0=HCLK/8）、bit16 计数到 0 标志</td>
+</tr>
+</tbody></table>
+<p>72MHz 下要 1µs，就数 72 次。<strong>寄存器填的值 = 次数 − 1</strong>，所以 <code>LOAD = 72 - 1 = 71</code>。</p>
+<p>24 位的上限：一次最多数 16,777,215 次，72MHz 下约 <strong>233ms</strong>。所以毫秒级延时不能一次数完，要循环。</p>
+<hr>
+<h2 id="sec-3">3. 路线 A：轮询式精准延时</h2>
+<pre><code class="language-c">void Delay_us(uint32_t us)
+{
+    uint32_t i;
+
+    SysTick-&gt;LOAD = 72 - 1;        /* 72MHz 下 72 次 = 1µs */
+    SysTick-&gt;VAL  = 0;
+    SysTick-&gt;CTRL = 1;             /* 使能，时钟源 HCLK，不开中断 */
+
+    for (i = 0; i &lt; us; i++)
+    {
+        while ((SysTick-&gt;CTRL &amp; (1 &lt;&lt; 16)) == 0)   /* 等 COUNTFLAG */
+        {
+        }
+    }
+
+    SysTick-&gt;CTRL = 0;             /* 用完关掉，把计数器还给别人 */
+}
+</code></pre>
+<p><code>Delay_ms(ms)</code> 就是循环 <code>1000 × ms</code> 次，或者干脆用下面的节拍实现。</p>
+
+<section class="callout warn"><h3 class="callout-title">路线 A 有个硬限制</h3><p>每次延时都要重写 <code>LOAD</code> 和 <code>VAL</code>。如果你<strong>同时</strong>用 SysTick 做 1ms 节拍中断，延时会把节拍打乱，节拍又会把延时拉长——<strong>两者不能共用</strong>。</p>
+<p>要用节拍，延时就得换个定时器（TIM2 等）；要简单，就用下面路线 B。</p>
+</section>
+<hr>
+<h2 id="sec-4">4. 路线 B：1ms 节拍 + 非阻塞（本课主线）</h2>
+<p>思路：SysTick 每 1ms 中断一次，中断里只把计数加 1。主循环不问&quot;过了多久&quot;，而是问&quot;到点了吗&quot;：</p>
+<pre><code>中断：s_tick_ms++           （每 1ms，几微秒就返回）
+主循环：if (现在 - 上次 &gt;= 500) { 翻转; 上次 = 现在; }
+</code></pre>
+<p>好处：主循环<strong>从不阻塞</strong>，想同时跑几个节奏就写几个&quot;上次时间&quot;。</p>
+<table>
+<thead>
+<tr>
+<th>对比</th>
+<th>阻塞延时</th>
+<th>节拍轮询</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>写法</td>
+<td><code>Delay_ms(500)</code></td>
+<td>比较时间差</td>
+</tr>
+<tr>
+<td>同时做两件事</td>
+<td>做不到</td>
+<td>想加几个加几个</td>
+</tr>
+<tr>
+<td>响应按键</td>
+<td>最多等 500ms</td>
+<td>随时响应</td>
+</tr>
+<tr>
+<td>精度</td>
+<td>依赖计数器</td>
+<td>1ms 硬节拍</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="sec-5">5. 配置表：每个参数配错会怎样</h2>
+<table>
+<thead>
+<tr>
+<th>配置项</th>
+<th>本课的值</th>
+<th>为什么</th>
+<th>配错的现象</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>SysTick-&gt;LOAD</code></td>
+<td><code>72000 - 1</code></td>
+<td>72MHz 数 72000 次 = 1ms</td>
+<td>少写 <code>-1</code>：差 14ns，可忽略；写错数量级：快慢十倍</td>
+</tr>
+<tr>
+<td><code>SysTick-&gt;VAL</code></td>
+<td><code>0</code></td>
+<td>清零，从 LOAD 开始数</td>
+<td>不清：第一次周期可能很短</td>
+</tr>
+<tr>
+<td><code>SysTick-&gt;CTRL</code></td>
+<td><code>7</code>（HCLK+中断+使能）</td>
+<td>要中断做节拍</td>
+<td>写 <code>1</code>：只计数不中断，节拍不动</td>
+</tr>
+<tr>
+<td>时钟源 bit2</td>
+<td><code>1</code>（HCLK）</td>
+<td>72MHz 直接数</td>
+<td>选 HCLK/8：1ms 变成 8ms</td>
+</tr>
+<tr>
+<td><code>SysTick_Handler</code></td>
+<td>已有函数里调用 <code>Tick_OnSysTick</code></td>
+<td>向量表名字固定</td>
+<td>自己新建同名函数：<code>multiply defined</code></td>
+</tr>
+<tr>
+<td><code>NVIC_SetPriority</code></td>
+<td><code>15</code></td>
+<td>节拍优先级最低，不抢别人</td>
+<td>设太高：打断串口/EXTI</td>
+</tr>
+<tr>
+<td>节拍变量类型</td>
+<td><code>volatile uint32_t</code></td>
+<td>中断与主循环共享</td>
+<td>不加 <code>volatile</code>：主循环读到旧值，灯不闪</td>
+</tr>
+<tr>
+<td>时间差比较</td>
+<td><code>(uint32_t)(now - last)</code></td>
+<td>无符号减法，溢出后仍正确</td>
+<td>用 <code>now &gt; last</code>：计数溢出后卡死</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="sec-6">6. Keil 里文件放哪</h2>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>文件夹</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>tick.h</code>、<code>tick.c</code></td>
+<td><code>System\</code></td>
+<td>SysTick 节拍、<code>Tick_Get</code>、<code>Tick_Elapsed</code>、精准 <code>Delay_ms</code></td>
+</tr>
+<tr>
+<td><code>stm32f10x_it.c</code></td>
+<td><code>User\</code></td>
+<td><code>SysTick_Handler</code> 里调用 <code>Tick_OnSysTick()</code></td>
+</tr>
+<tr>
+<td><code>led.c/.h</code></td>
+<td><code>Hardware\</code></td>
+<td>PB0 外接 LED + PC13 板载 LED</td>
+</tr>
+<tr>
+<td><code>main.c</code></td>
+<td><code>User\</code></td>
+<td>两个灯、两个节奏、互不阻塞</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="sec-7">7. 完整代码</h2>
+<p><strong>文件：<code>System\tick.h</code></strong></p>
+<pre><code class="language-c">#ifndef __TICK_H
+#define __TICK_H
+
+#include &quot;stm32f10x.h&quot;
+
+void     Tick_Init(void);                          /* 启动 1ms 节拍 */
+void     Tick_OnSysTick(void);                     /* 中断里调用，计数 +1 */
+uint32_t Tick_Get(void);                           /* 当前毫秒数 */
+uint8_t  Tick_Elapsed(uint32_t *last, uint32_t ms);/* 到点返回 1，并更新 last */
+void     Delay_ms(uint32_t ms);                    /* 基于节拍的延时 */
+void     Delay_us(uint32_t us);                    /* 独立的微秒级轮询延时 */
+
+#endif
+</code></pre>
+<p><strong>文件：<code>System\tick.c</code></strong></p>
+<pre><code class="language-c">#include &quot;tick.h&quot;
+
+static volatile uint32_t s_tick_ms = 0;
+
+void Tick_Init(void)
+{
+    SysTick-&gt;LOAD = 72000 - 1;   /* 72MHz / 72000 = 1kHz → 1ms */
+    SysTick-&gt;VAL  = 0;
+    SysTick-&gt;CTRL = 7;           /* bit0 使能 + bit1 中断 + bit2 用 HCLK */
+
+    NVIC_SetPriority(SysTick_IRQn, 15);   /* 最低优先级，别抢串口/按键 */
+}
+
+void Tick_OnSysTick(void)
+{
+    s_tick_ms++;
+}
+
+uint32_t Tick_Get(void)
+{
+    return s_tick_ms;
+}
+
+/* 无符号减法：即使 s_tick_ms 溢出回绕，差值仍然正确 */
+uint8_t Tick_Elapsed(uint32_t *last, uint32_t ms)
+{
+    if ((uint32_t)(s_tick_ms - *last) &gt;= ms)
+    {
+        *last = s_tick_ms;
+        return 1;
+    }
+    return 0;
+}
+
+void Delay_ms(uint32_t ms)
+{
+    uint32_t start = Tick_Get();
+    while ((uint32_t)(Tick_Get() - start) &lt; ms)
+    {
+    }
+}
+
+/* 微秒级：临时借用 SysTick，用完立刻关掉，不影响 1ms 节拍 */
+void Delay_us(uint32_t us)
+{
+    uint32_t i;
+
+    SysTick-&gt;CTRL = 0;             /* 先停，避免打断节拍 */
+    SysTick-&gt;LOAD = 72 - 1;        /* 1µs */
+    SysTick-&gt;VAL  = 0;
+    SysTick-&gt;CTRL = 1;             /* 只计数，不开中断 */
+
+    for (i = 0; i &lt; us; i++)
+    {
+        while ((SysTick-&gt;CTRL &amp; (1 &lt;&lt; 16)) == 0)
+        {
+        }
+    }
+
+    SysTick-&gt;CTRL = 0;
+    SysTick-&gt;LOAD = 72000 - 1;     /* 恢复节拍设置 */
+    SysTick-&gt;VAL  = 0;
+    SysTick-&gt;CTRL = 7;
+}
+</code></pre>
+<p><strong>文件：<code>User\stm32f10x_it.c</code></strong>（找到原有的空函数，改函数体）</p>
+<pre><code class="language-c">#include &quot;stm32f10x_it.h&quot;
+#include &quot;tick.h&quot;
+
+void SysTick_Handler(void)
+{
+    Tick_OnSysTick();      /* 只加一，几微秒返回 */
+}
+</code></pre>
+<p><strong>文件：<code>Hardware\led.h</code></strong></p>
+<pre><code class="language-c">#ifndef __LED_H
+#define __LED_H
+
+#include &quot;stm32f10x.h&quot;
+
+void LED_Init(void);       /* PB0 外接 LED */
+void LED_Toggle(void);
+void LED_Board_Init(void); /* PC13 板载 LED */
+void LED_Board_Toggle(void);
+
+#endif
+</code></pre>
+<p><strong>文件：<code>Hardware\led.c</code></strong></p>
+<pre><code class="language-c">#include &quot;led.h&quot;
+
+void LED_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOB, ENABLE);
+
+    GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_Out_PP;
+    GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_0;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init(GPIOB, &amp;GPIO_InitStructure);
+
+    GPIO_ResetBits(GPIOB, GPIO_Pin_0);
+}
+
+void LED_Toggle(void)
+{
+    uint8_t level;
+    level = GPIO_ReadOutputDataBit(GPIOB, GPIO_Pin_0);
+    GPIO_WriteBit(GPIOB, GPIO_Pin_0, (BitAction)(1 - level));
+}
+
+/* PC13 板载 LED：低电平点亮，所以初始化为高（灭） */
+void LED_Board_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOC, ENABLE);
+
+    GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_Out_PP;
+    GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_13;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_2MHz;   /* PC13 限制 2MHz */
+    GPIO_Init(GPIOC, &amp;GPIO_InitStructure);
+
+    GPIO_SetBits(GPIOC, GPIO_Pin_13);                  /* 高 = 灭 */
+}
+
+void LED_Board_Toggle(void)
+{
+    uint8_t level;
+    level = GPIO_ReadOutputDataBit(GPIOC, GPIO_Pin_13);
+    GPIO_WriteBit(GPIOC, GPIO_Pin_13, (BitAction)(1 - level));
+}
+</code></pre>
+<p><strong>文件：<code>User\main.c</code></strong></p>
+<pre><code class="language-c">#include &quot;stm32f10x.h&quot;
+#include &quot;tick.h&quot;
+#include &quot;led.h&quot;
+
+int main(void)
+{
+    uint32_t t_fast = 0;
+    uint32_t t_slow = 0;
+
+    LED_Init();
+    LED_Board_Init();
+    Tick_Init();
+
+    while (1)
+    {
+        /* PB0：每 200ms 翻转 → 2.5Hz */
+        if (Tick_Elapsed(&amp;t_fast, 200))
+        {
+            LED_Toggle();
+        }
+
+        /* PC13：每 700ms 翻转 → 约 0.7Hz，互不影响 */
+        if (Tick_Elapsed(&amp;t_slow, 700))
+        {
+            LED_Board_Toggle();
+        }
+
+        /* 这里可以再塞别的事情，不会被延时卡住 */
+    }
+}
+</code></pre>
+
+<section class="callout note"><h3 class="callout-title">为什么这样写（四个你可能想问的地方）</h3><ul>
+<li><strong>为什么用无符号减法算时间差？</strong> <code>s_tick_ms</code> 是 32 位，约 49 天溢出一次。<code>(uint32_t)(now - last)</code> 在溢出回绕时仍然正确，而 <code>now &gt; last</code> 会在回绕那一刻卡住。</li>
+<li><strong>为什么 <code>Delay_us</code> 要停掉再恢复节拍？</strong> 它要临时改 <code>LOAD</code>/<code>VAL</code>。不保存恢复，1ms 节拍就被改成 1µs，整个系统的时间全乱。</li>
+<li><strong>为什么节拍优先级设 15（最低）？</strong> 节拍只是&quot;记账&quot;，晚 1ms 没影响；串口、按键这些等不起。</li>
+<li><strong>为什么中断里只加一？</strong> 中断里做任何耗时的事都会拖慢整个系统。加一只要几个时钟周期。</li>
+</ul>
+</section>
+<hr>
+<h2 id="sec-8">8. 配错会看到什么</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>最可能的原因</th>
+<th>怎么确认</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>两个灯频率都不对，慢 8 倍</td>
+<td>时钟源选了 HCLK/8</td>
+<td>查 <code>CTRL</code> bit2 是否为 1</td>
+</tr>
+<tr>
+<td>灯完全不闪</td>
+<td><code>volatile</code> 漏了 / 中断没使能</td>
+<td>在 <code>SysTick_Handler</code> 打断点</td>
+</tr>
+<tr>
+<td>编译报 <code>SysTick_Handler</code> 重复定义</td>
+<td>自己新建了同名函数</td>
+<td>只改 <code>stm32f10x_it.c</code> 里已有的那个</td>
+</tr>
+<tr>
+<td><code>Delay_ms</code> 卡死</td>
+<td>用了 <code>now &gt; last</code> 判断</td>
+<td>改成无符号差值</td>
+</tr>
+<tr>
+<td>串口偶发丢字节</td>
+<td>节拍优先级设太高</td>
+<td><code>NVIC_SetPriority(SysTick_IRQn, 15)</code></td>
+</tr>
+<tr>
+<td><code>Delay_us</code> 后节拍变乱</td>
+<td>没有恢复 <code>LOAD</code>/<code>CTRL</code></td>
+<td>检查恢复的四行</td>
+</tr>
+<tr>
+<td>延时比预期长很多</td>
+<td>循环里还有别的工作</td>
+<td>看主循环是不是有阻塞调用</td>
+</tr>
+<tr>
+<td>上电约 0.5 秒后才开始闪</td>
+<td>初始化里 <code>Delay_ms</code> 早于 <code>Tick_Init</code></td>
+<td>先 <code>Tick_Init()</code> 再延时</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="sec-9">9. 练习</h2>
+
+<section class="callout exercise"><h3 class="callout-title">练习 1：改成 3 个节奏</h3><p>再加一个&quot;每 1.5 秒&quot;的动作，要改哪里？</p>
+</section>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>加一个变量 <code>uint32_t t_third = 0;</code>，再在 <code>while(1)</code> 里加：</p>
+<pre><code class="language-c">if (Tick_Elapsed(&amp;t_third, 1500))
+{
+    /* 你的动作 */
+}
+</code></pre>
+<p>不需要改 <code>tick.c</code>。这就是非阻塞的好处：加任务不用改底层。</p>
+</div></details>
+
+<section class="callout exercise"><h3 class="callout-title">练习 2：为什么不能一次延 1 秒</h3><p>SysTick 是 24 位，72MHz 下最多数多久？想延 1 秒怎么办？</p>
+</section>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>16,777,215 / 72,000,000 ≈ <strong>0.233 秒</strong>，一次最多 233ms。</p>
+<p>要延 1 秒：要么循环 1000 次 1ms（本课 <code>Delay_ms</code> 就是这么做的），要么用定时器（TIM）代替。</p>
+</div></details>
+
+<section class="callout exercise"><h3 class="callout-title">练习 3：节拍和微秒延时冲突</h3><p>如果 <code>Delay_us(500)</code> 正好撞上 SysTick 中断，会怎样？</p>
+</section>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p><code>Delay_us</code> 里先 <code>CTRL = 0</code> 停掉了计数器和中断，所以 500µs 内节拍<strong>不会走</strong>，这段时间的毫秒计数会少 0~1ms。</p>
+<p>这就是&quot;同一硬件不能既当秒表又当节拍器&quot;的代价。要求严格时，微秒延时应该改用 TIM 定时器，把 SysTick 完全留给节拍。</p>
+</div></details>
+
+<section class="callout selfcheck"><h3 class="callout-title">自检</h3><ul>
+<li><input disabled="" type="checkbox"> 我知道 SysTick 是 24 位递减计数器，寄存器值 = 次数 − 1</li>
+<li><input disabled="" type="checkbox"> 我知道 72MHz 下一次最多约 233ms</li>
+<li><input disabled="" type="checkbox"> 我能说出阻塞延时和非阻塞节拍的区别</li>
+<li><input disabled="" type="checkbox"> 我知道时间差要用无符号减法</li>
+<li><input disabled="" type="checkbox"> 我知道 <code>volatile</code> 在这里为什么必须加</li>
+<li><input disabled="" type="checkbox"> 我知道 <code>Delay_us</code> 和 1ms 节拍共用 SysTick 时会互相影响</li>
+</ul>
+</section>
+
+  
+<nav class="pager">
+  <a class="prev" href="06-systick.html">← SysTick 与延时：做一个不阻塞的定时框架</a>
+  <a class="next" href="07-interrupt-nvic.html">中断与 NVIC：CPU 被打断时发生了什么 →</a>
+</nav>
+</article>
+</main>
+<footer class="footer">
+  <span>只读静态版 · 进度与笔记请用本地阅读端</span>
+  <a href="https://github.com/Kong134/StudyMate-Trae-CN" target="_blank" rel="noopener">GitHub 仓库</a>
+</footer>
+</body>
+</html>

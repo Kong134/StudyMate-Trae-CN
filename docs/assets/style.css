@@ -120,6 +120,15 @@ a:hover { text-decoration: underline; }
 
 .node-list { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
 
+/* 学习路径 */
+.path { margin-top: 24px; border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; background: var(--card); }
+.path h2 { font-size: 18px; margin: 0 0 6px; }
+.path .path-note { font-size: 13px; color: var(--muted, #6b7280); margin: 0 0 12px; }
+.path .path-col { margin-top: 14px; }
+.path .path-col h3 { font-size: 15px; margin: 0 0 4px; }
+.path ol { margin: 8px 0 0; padding-left: 22px; }
+.path li { margin: 4px 0; line-height: 1.5; }
+
 .node {
   display: flex;
   gap: 14px;

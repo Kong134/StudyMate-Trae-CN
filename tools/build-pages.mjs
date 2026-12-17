@@ -306,12 +306,35 @@ for (const id of wsJson.subjects || []) {
     })
     .join('\n');
 
+  // 学习路径：阶段一（标准库/Keil）与阶段二（HAL/CubeIDE）
+  const isStage1 = (n) => n.id === 's1' || n.id === 's2b' || /^s\d+b$/.test(n.id) || n.id === 's15c';
+  const linkOf = (n) =>
+    `<li><a href="${esc(n.lesson.replace(/\.md$/, '.html'))}">${esc(n.title)}</a></li>`;
+  const stage1 = (course.nodes || []).filter((n) => isStage1(n) && n.lesson);
+  const stage2 = (course.nodes || []).filter((n) => !isStage1(n) && n.lesson);
+  const pathHtml = `
+<section class="path">
+  <h2>学习路径</h2>
+  <p class="path-note">下面两条线是<b>同一个科目的两条学法</b>，不要同时学。先走完阶段一再进阶段二。</p>
+  <div class="path-col">
+    <h3>阶段一 · Keil + 标准库（跟视频手写）</h3>
+    <p class="path-note">配合江协视频使用：原理听视频，工程怎么建、文件放哪、报错怎么查看这些课。</p>
+    <ol>${stage1.map(linkOf).join('')}</ol>
+  </div>
+  <div class="path-col">
+    <h3>阶段二 · CubeIDE + HAL（工作主流程）</h3>
+    <p class="path-note">阶段一学完再开始。同一主题在这里用 HAL 重做一遍，重点是配置工具和工程结构。</p>
+    <ol>${stage2.map(linkOf).join('')}</ol>
+  </div>
+</section>`;
+
   const subjectBody = `
 <section class="hero">
   <h1>${esc(course.title)}</h1>
   <p class="subtitle">${esc(course.subtitle || '')}</p>
   <p class="goal">${esc(course.goal || '')}</p>
 </section>
+${pathHtml}
 <section class="node-list">${cards}</section>`;
 
   fs.writeFileSync(

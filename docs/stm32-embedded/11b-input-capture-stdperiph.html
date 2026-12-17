@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>输入捕获（标准库版）：测出信号的频率 · STM32 嵌入式开发</title>
+<link rel="stylesheet" href="../assets/katex/katex.min.css" />
+<link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="../index.html">学习搭档</a>
+    <nav class="crumbs"><a href="../index.html">全部科目</a><span>/</span><a href="index.html">STM32 嵌入式开发</a></nav>
+  </div>
+</header>
+<main class="page">
+
+<article class="lesson">
+  <div class="lesson-meta">
+    <span class="badge">practice</span>
+    <span class="badge ghost">100 分钟</span>
+    
+  </div>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 输入捕获在做什么</a></li><li><a href="#sec-2">2. 频率怎么算</a></li><li><a href="#sec-3">3. 接线：自己的 PWM 飞线回自己</a></li><li><a href="#sec-4">4. 配置表：每个参数配错会怎样</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">7. 配错会看到什么</a></li><li><a href="#sec-8">8. 练习</a></li></ol></nav>
+  <h2 id="sec-0">这一课要解决的问题</h2>
+
+<section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：用 TIM3_CH1 捕获 PA6 上的上升沿；算出&quot;两次捕获差多少个 1µs&quot;；把差值换算成频率；用自己输出的 1kHz PWM 飞线回来自测；看到&quot;频率为 0&quot;&quot;乱跳&quot;&quot;差十倍&quot;时知道查哪。</p>
+</section>
+<p>先看四个现象：</p>
+<ul>
+<li>频率一直是 0——捕获中断没进，或者信号没接到 PA6。</li>
+<li>频率乱跳几百 Hz——没滤波，或者用主循环读的瞬间值。</li>
+<li>频率差十倍——预分频算错，计数单位不是 1µs。</li>
+<li>只有第一次对，后面全错——没处理计数器溢出，或者第一次捕获没丢弃。</li>
+</ul>
+<hr>
+<h2 id="sec-1">1. 输入捕获在做什么</h2>
+<p>普通定时器是&quot;自己数数&quot;。输入捕获是&quot;<strong>别人来了一个边沿，我把当前数到几记下来</strong>&quot;。</p>
+<pre><code>CNT:  0 → 1 → 2 → … → 999（上升沿）→ 记为 CCR1=999
+     继续数 … → 1999（又一来上升沿）→ 记为 CCR1=1999
+
+周期 = 1999 - 999 = 1000 个计数
+</code></pre>
+<p>如果每个计数是 1µs，那周期就是 1000µs，频率 = 1 / 1000µs = <strong>1kHz</strong>。</p>
+<p>三个前提：</p>
+<ol>
+<li><strong>计数单位要定好</strong>：72MHz 经 72 分频 = 1MHz，即 1 个计数 = 1µs。</li>
+<li><strong>两次捕获要做减法</strong>：单看 <code>CCR1</code> 没有意义。</li>
+<li><strong>溢出要处理</strong>：16 位最多数到 65535，超过 65.5ms 的周期会绕回。</li>
+</ol>
+<hr>
+<h2 id="sec-2">2. 频率怎么算</h2>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>频率</mtext><mo>=</mo><mfrac><mrow><mn>1</mn><mtext> </mtext><mn>000</mn><mtext> </mtext><mn>000</mn></mrow><mtext>两次捕获之差</mtext></mfrac></mrow><annotation encoding="application/x-tex">\text{频率} = \frac{1\,000\,000}{\text{两次捕获之差}}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord text"><span class="mord cjk_fallback">频率</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.0074em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3214em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord text"><span class="mord cjk_fallback">两次捕获之差</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span></p>
+<table>
+<thead>
+<tr>
+<th>捕获差（µs）</th>
+<th>频率</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1000</td>
+<td>1kHz</td>
+</tr>
+<tr>
+<td>500</td>
+<td>2kHz</td>
+</tr>
+<tr>
+<td>20000</td>
+<td>50Hz（舵机信号）</td>
+</tr>
+<tr>
+<td>20</td>
+<td>50kHz</td>
+</tr>
+</tbody></table>
+<p>能测的最低频率受 16 位限制：65535µs ≈ <strong>15Hz</strong>。更低的频率要开溢出计数或用更大预分频。</p>
+<hr>
+<h2 id="sec-3">3. 接线：自己的 PWM 飞线回自己</h2>
+<p>本课不需要外部信号源，用 s10b 的 PWM 自测，形成闭环：</p>
+<svg class="diagram" viewBox="0 0 460 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="输入捕获自测接线：PA0 输出 PWM，飞线到 PA6 捕获">
+  <rect class="box" x="8" y="8" width="444" height="224" rx="12"/>
+  <text class="label" x="20" y="34" font-size="14">自测：PA0 输出 1kHz PWM，一根飞线接到 PA6</text>
+
+  <rect class="box" x="20" y="56" width="150" height="120" rx="8"/>
+  <text class="label" x="95" y="78" font-size="12" text-anchor="middle">STM32</text>
+  <text class="sub" x="30" y="106" font-size="11">PA0（TIM2_CH1 输出）</text>
+  <text class="sub" x="30" y="140" font-size="11">PA6（TIM3_CH1 捕获）</text>
+
+  <path d="M170 102 C 240 102, 240 136, 170 136" fill="none" stroke="#2c3e50"/>
+  <text class="sub" x="255" y="112" font-size="11">一根杜邦线</text>
+  <text class="sub" x="255" y="130" font-size="11">PA0 → PA6</text>
+
+<p>  <text class="sub" x="20" y="200" font-size="11">串口应打印约 1000Hz；改 PWM 频率，读数跟着变</text>
+</svg></p>
+
+<section class="callout note"><h3 class="callout-title">接线 2 步</h3><ol>
+<li><strong>PA0</strong>（PWM 输出）用杜邦线接到 <strong>PA6</strong>（捕获输入）；</li>
+<li>串口 TX/RX 按 s12b 接好，用来打印结果。</li>
+</ol>
+</section>
+
+<section class="callout warn"><h3 class="callout-title">接错会看到什么</h3><ul>
+<li><strong>PA6 悬空</strong>：频率显示 0，或者偶尔一个巨大值（噪声触发的假边沿）。</li>
+<li><strong>接到 5V 信号</strong>：PA6 不是 5V 容忍脚，可能损坏。</li>
+<li><strong>接了但读到 500Hz 或 2kHz</strong>：测的是&quot;半个周期&quot;或&quot;两倍&quot;，查极性（上升/下降沿）或预分频。</li>
+</ul>
+</section>
+<hr>
+<h2 id="sec-4">4. 配置表：每个参数配错会怎样</h2>
+<table>
+<thead>
+<tr>
+<th>配置项</th>
+<th>本课的值</th>
+<th>为什么</th>
+<th>配错的现象</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>PA6 模式</td>
+<td><code>GPIO_Mode_IPU</code></td>
+<td>输入，空闲为高</td>
+<td>配 <code>AF_PP</code>：引脚被输出占用，捕获不到</td>
+</tr>
+<tr>
+<td><code>TIM_Prescaler</code></td>
+<td><code>72 - 1</code></td>
+<td>72MHz → 1MHz，1 计数 = 1µs</td>
+<td>忘记减 1：差 1.4%；写成 7200：频率差 100 倍</td>
+</tr>
+<tr>
+<td><code>TIM_Period</code></td>
+<td><code>65535</code></td>
+<td>16 位满量程，尽量晚溢出</td>
+<td>设太小：频繁溢出，周期算错</td>
+</tr>
+<tr>
+<td><code>TIM_Channel</code></td>
+<td><code>Channel_1</code></td>
+<td>PA6 对应 CH1</td>
+<td>选 CH2：捕获的是 PB7 的边沿</td>
+</tr>
+<tr>
+<td><code>TIM_ICPolarity</code></td>
+<td><code>Rising</code></td>
+<td>测上升沿到上升沿的完整周期</td>
+<td>选 <code>Falling</code>：也是完整周期，但相位不同；两只脚混用会错</td>
+</tr>
+<tr>
+<td><code>TIM_ICSelection</code></td>
+<td><code>DirectTI</code></td>
+<td>CH1 直接映射到 TI1</td>
+<td>选 <code>IndirectTI</code>：捕获的是另一路</td>
+</tr>
+<tr>
+<td><code>TIM_ICFilter</code></td>
+<td><code>0x0F</code></td>
+<td>数字滤波，滤掉毛刺</td>
+<td>设 0：噪声导致频率乱跳</td>
+</tr>
+<tr>
+<td><code>TIM_ITConfig</code></td>
+<td><code>CC1</code></td>
+<td>捕获事件要进中断</td>
+<td>不配：<code>CCR1</code> 更新了但没人读</td>
+</tr>
+<tr>
+<td>时间差计算</td>
+<td><code>(uint16_t)(now - last)</code></td>
+<td>无符号差，天然处理溢出</td>
+<td>用 <code>now - last</code> 存 int：溢出后变负数</td>
+</tr>
+<tr>
+<td>第一次捕获</td>
+<td>丢弃</td>
+<td>第一次的差值是&quot;从 0 到当前&quot;，无意义</td>
+<td>不丢：第一次结果离谱</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="sec-5">5. Keil 里文件放哪</h2>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>文件夹</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>capture.h</code>、<code>capture.c</code></td>
+<td><code>Hardware\</code></td>
+<td>TIM3_CH1 捕获配置</td>
+</tr>
+<tr>
+<td><code>capture_app.h</code>、<code>capture_app.c</code></td>
+<td><code>App\</code></td>
+<td>算周期、算频率</td>
+</tr>
+<tr>
+<td><code>pwm.h</code>、<code>pwm.c</code></td>
+<td><code>Hardware\</code></td>
+<td>自测用的 1kHz PWM（s10b 那套）</td>
+</tr>
+<tr>
+<td><code>usart.h</code>、<code>usart.c</code></td>
+<td><code>Hardware\</code></td>
+<td>打印频率（s12b 那套）</td>
+</tr>
+<tr>
+<td><code>stm32f10x_it.c</code></td>
+<td><code>User\</code></td>
+<td><code>TIM3_IRQHandler</code></td>
+</tr>
+<tr>
+<td><code>main.c</code></td>
+<td><code>User\</code></td>
+<td>输出 PWM + 每 500ms 打印</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="sec-6">6. 完整代码</h2>
+<p><strong>文件：<code>Hardware\capture.h</code></strong></p>
+<pre><code class="language-c">#ifndef __CAPTURE_H
+#define __CAPTURE_H
+
+#include &quot;stm32f10x.h&quot;
+
+void Capture_Init(void);              /* PA6 / TIM3_CH1 上升沿捕获 */
+
+#endif
+</code></pre>
+<p><strong>文件：<code>Hardware\capture.c</code></strong></p>
+<pre><code class="language-c">#include &quot;capture.h&quot;
+
+void Capture_Init(void)
+{
+    GPIO_InitTypeDef      GPIO_InitStructure;
+    TIM_TimeBaseInitTypeDef TIM_TimeBaseStructure;
+    TIM_ICInitTypeDef     TIM_ICInitStructure;
+    NVIC_InitTypeDef      NVIC_InitStructure;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);
+
+    /* PA6：捕获输入脚，上拉，空闲为高 */
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_IPU;
+    GPIO_InitStructure.GPIO_Pin  = GPIO_Pin_6;
+    GPIO_Init(GPIOA, &amp;GPIO_InitStructure);
+
+    /* 72MHz / 72 = 1MHz：一个计数 = 1µs */
+    TIM_TimeBaseStructure.TIM_Prescaler     = 72 - 1;
+    TIM_TimeBaseStructure.TIM_Period        = 65535;
+    TIM_TimeBaseStructure.TIM_ClockDivision = TIM_CKD_DIV1;
+    TIM_TimeBaseStructure.TIM_CounterMode   = TIM_CounterMode_Up;
+    TIM_TimeBaseStructure.TIM_RepetitionCounter = 0;
+    TIM_TimeBaseInit(TIM3, &amp;TIM_TimeBaseStructure);
+
+    /* CH1：上升沿、直连、不分频、滤波 0x0F */
+    TIM_ICInitStructure.TIM_Channel     = TIM_Channel_1;
+    TIM_ICInitStructure.TIM_ICPolarity  = TIM_ICPolarity_Rising;
+    TIM_ICInitStructure.TIM_ICSelection = TIM_ICSelection_DirectTI;
+    TIM_ICInitStructure.TIM_ICPrescaler = TIM_ICPSC_DIV1;
+    TIM_ICInitStructure.TIM_ICFilter    = 0x0F;
+    TIM_ICInit(TIM3, &amp;TIM_ICInitStructure);
+
+    TIM_ITConfig(TIM3, TIM_IT_CC1, ENABLE);
+
+    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);
+    NVIC_InitStructure.NVIC_IRQChannel                   = TIM3_IRQn;
+    NVIC_InitStructure.NVIC_IRQChannelPreemptionPriority = 1;
+    NVIC_InitStructure.NVIC_IRQChannelSubPriority        = 1;
+    NVIC_InitStructure.NVIC_IRQChannelCmd                = ENABLE;
+    NVIC_Init(&amp;NVIC_InitStructure);
+
+    TIM_Cmd(TIM3, ENABLE);
+}
+</code></pre>
+<p><strong>文件：<code>App\capture_app.h</code></strong></p>
+<pre><code class="language-c">#ifndef __CAPTURE_APP_H
+#define __CAPTURE_APP_H
+
+#include &quot;stm32f10x.h&quot;
+
+void     Capture_OnEdge(uint16_t cnt);   /* 中断里调用 */
+uint32_t Capture_GetFreqHz(void);        /* 主循环调用，返回最近一次频率 */
+
+#endif
+</code></pre>
+<p><strong>文件：<code>App\capture_app.c</code></strong></p>
+<pre><code class="language-c">#include &quot;capture_app.h&quot;
+
+static volatile uint16_t s_last   = 0;
+static volatile uint32_t s_period = 0;      /* 单位：µs */
+static volatile uint8_t  s_ready  = 0;
+static          uint8_t  s_first  = 1;      /* 第一次的差值不可信，丢掉 */
+
+void Capture_OnEdge(uint16_t cnt)
+{
+    uint16_t diff;
+
+    if (s_first)
+    {
+        s_first = 0;
+        s_last  = cnt;
+        return;
+    }
+
+    diff = (uint16_t)(cnt - s_last);   /* 无符号差，自动处理 65535 回绕 */
+    s_last = cnt;
+
+    if (diff != 0)
+    {
+        s_period = diff;
+        s_ready  = 1;
+    }
+}
+
+uint32_t Capture_GetFreqHz(void)
+{
+    uint32_t period;
+
+    if (s_ready == 0)
+    {
+        return 0;
+    }
+    s_ready = 0;
+
+    period = s_period;
+    if (period == 0)
+    {
+        return 0;
+    }
+    return 1000000UL / period;    /* 1MHz 计数 → 1/µs */
+}
+</code></pre>
+<p><strong>文件：<code>User\stm32f10x_it.c</code></strong>（在原有文件末尾追加）</p>
+<pre><code class="language-c">#include &quot;stm32f10x_it.h&quot;
+#include &quot;capture_app.h&quot;
+
+void TIM3_IRQHandler(void)
+{
+    if (TIM_GetITStatus(TIM3, TIM_IT_CC1) != RESET)
+    {
+        TIM_ClearITPendingBit(TIM3, TIM_IT_CC1);
+        Capture_OnEdge(TIM_GetCapture1(TIM3));   /* 读出本次捕获值 */
+    }
+}
+</code></pre>
+<p><strong>文件：<code>Hardware\pwm.h</code></strong></p>
+<pre><code class="language-c">#ifndef __PWM_H
+#define __PWM_H
+
+#include &quot;stm32f10x.h&quot;
+
+void PWM_Init(void);                    /* PA0 / TIM2_CH1 */
+void PWM_SetDuty(uint8_t percent);      /* 0~100 */
+
+#endif
+</code></pre>
+<p><strong>文件：<code>Hardware\pwm.c</code></strong></p>
+<pre><code class="language-c">#include &quot;pwm.h&quot;
+
+void PWM_Init(void)
+{
+    GPIO_InitTypeDef        GPIO_InitStructure;
+    TIM_TimeBaseInitTypeDef TIM_TimeBaseStructure;
+    TIM_OCInitTypeDef       TIM_OCInitStructure;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM2, ENABLE);
+
+    GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_AF_PP;
+    GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_0;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init(GPIOA, &amp;GPIO_InitStructure);
+
+    /* 72MHz / 720 / 100 = 1kHz */
+    TIM_TimeBaseStructure.TIM_Prescaler     = 720 - 1;
+    TIM_TimeBaseStructure.TIM_Period        = 100 - 1;
+    TIM_TimeBaseStructure.TIM_ClockDivision = TIM_CKD_DIV1;
+    TIM_TimeBaseStructure.TIM_CounterMode   = TIM_CounterMode_Up;
+    TIM_TimeBaseStructure.TIM_RepetitionCounter = 0;
+    TIM_TimeBaseInit(TIM2, &amp;TIM_TimeBaseStructure);
+
+    TIM_OCStructInit(&amp;TIM_OCInitStructure);
+    TIM_OCInitStructure.TIM_OCMode      = TIM_OCMode_PWM1;
+    TIM_OCInitStructure.TIM_OutputState = TIM_OutputState_Enable;
+    TIM_OCInitStructure.TIM_OCPolarity  = TIM_OCPolarity_High;
+    TIM_OCInitStructure.TIM_Pulse       = 50;
+    TIM_OC1Init(TIM2, &amp;TIM_OCInitStructure);
+
+    TIM_Cmd(TIM2, ENABLE);
+}
+
+void PWM_SetDuty(uint8_t percent)
+{
+    if (percent &gt; 100) percent = 100;
+    TIM_SetCompare1(TIM2, percent);
+}
+</code></pre>
+<p><strong>文件：<code>Hardware\usart.h</code></strong></p>
+<pre><code class="language-c">#ifndef __USART_H
+#define __USART_H
+
+#include &quot;stm32f10x.h&quot;
+#include &lt;stdio.h&gt;
+
+void USART1_Init(uint32_t baud);
+void USART1_SendByte(uint8_t byte);
+void USART1_SendString(const char *str);
+
+#endif
+</code></pre>
+<p><strong>文件：<code>Hardware\usart.c</code></strong></p>
+<pre><code class="language-c">#include &quot;usart.h&quot;
+
+void USART1_Init(uint32_t baud)
+{
+    GPIO_InitTypeDef  GPIO_InitStructure;
+    USART_InitTypeDef USART_InitStructure;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1 | RCC_APB2Periph_GPIOA, ENABLE);
+
+    GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_AF_PP;
+    GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_9;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init(GPIOA, &amp;GPIO_InitStructure);
+
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_IPU;
+    GPIO_InitStructure.GPIO_Pin  = GPIO_Pin_10;
+    GPIO_Init(GPIOA, &amp;GPIO_InitStructure);
+
+    USART_InitStructure.USART_BaudRate            = baud;
+    USART_InitStructure.USART_WordLength          = USART_WordLength_8b;
+    USART_InitStructure.USART_StopBits            = USART_StopBits_1;
+    USART_InitStructure.USART_Parity              = USART_Parity_No;
+    USART_InitStructure.USART_HardwareFlowControl = USART_HardwareFlowControl_None;
+    USART_InitStructure.USART_Mode                = USART_Mode_Tx;
+    USART_Init(USART1, &amp;USART_InitStructure);
+
+    USART_Cmd(USART1, ENABLE);
+}
+
+void USART1_SendByte(uint8_t byte)
+{
+    USART_SendData(USART1, byte);
+    while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET)
+    {
+    }
+}
+
+void USART1_SendString(const char *str)
+{
+    while (*str != &#39;\0&#39;)
+    {
+        USART1_SendByte((uint8_t)*str);
+        str++;
+    }
+}
+
+int fputc(int ch, FILE *f)
+{
+    (void)f;
+    USART1_SendByte((uint8_t)ch);
+    return ch;
+}
+</code></pre>
+<p><strong>文件：<code>System\delay.h</code></strong></p>
+<pre><code class="language-c">#ifndef __DELAY_H
+#define __DELAY_H
+
+#include &quot;stm32f10x.h&quot;
+
+void Delay_ms(uint32_t ms);
+
+#endif
+</code></pre>
+<p><strong>文件：<code>System\delay.c</code></strong>（粗略，够打印间隔用）</p>
+<pre><code class="language-c">#include &quot;delay.h&quot;
+
+void Delay_ms(uint32_t ms)
+{
+    uint32_t i;
+    while (ms-- &gt; 0)
+    {
+        for (i = 0; i &lt; 7200; i++)
+        {
+            __NOP();
+        }
+    }
+}
+</code></pre>
+<p><strong>文件：<code>User\main.c</code></strong></p>
+<pre><code class="language-c">#include &quot;stm32f10x.h&quot;
+#include &quot;capture.h&quot;
+#include &quot;capture_app.h&quot;
+#include &quot;pwm.h&quot;
+#include &quot;usart.h&quot;
+#include &quot;delay.h&quot;
+
+int main(void)
+{
+    uint32_t freq;
+
+    USART1_Init(115200);
+    PWM_Init();          /* PA0 输出 1kHz */
+    Capture_Init();      /* PA6 捕获 */
+
+    printf(&quot;输入捕获自测：PA0 飞线到 PA6\r\n&quot;);
+
+    while (1)
+    {
+        freq = Capture_GetFreqHz();
+        if (freq != 0)
+        {
+            printf(&quot;频率 = %lu Hz\r\n&quot;, freq);
+        }
+        Delay_ms(500);
+    }
+}
+</code></pre>
+
+<section class="callout note"><h3 class="callout-title">为什么这样写（四个你可能想问的地方）</h3><ul>
+<li><strong>为什么要丢掉第一次捕获？</strong> 上电时 <code>s_last</code> 是 0，第一次的差值等于当前计数值，跟信号周期毫无关系，不丢就会出现一个离谱的初始值。</li>
+<li><strong>为什么用 <code>(uint16_t)(cnt - s_last)</code>？</strong> 16 位无符号减法在计数器回绕时结果仍然正确，等价于&quot;处理了溢出&quot;。用有符号就会出负数。</li>
+<li><strong>为什么在中断里只存数、主循环算频率？</strong> 除法比较慢，放中断里会拖长中断时间；而且频率显示晚 500ms 无所谓。</li>
+<li><strong>为什么捕获脚要上拉？</strong> 输入空闲时要有确定电平，否则噪声会造出假边沿。信号源是推挽输出时上拉也不会冲突。</li>
+</ul>
+</section>
+<hr>
+<h2 id="sec-7">7. 配错会看到什么</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>最可能的原因</th>
+<th>怎么确认</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>频率一直 0</td>
+<td>PA0 没飞到 PA6 / <code>TIM_Cmd</code> 没调用</td>
+<td>在 <code>TIM3_IRQHandler</code> 打断点</td>
+</tr>
+<tr>
+<td>频率约为实际一半</td>
+<td>捕获了上升沿 + 下降沿（极点配错）</td>
+<td>只保留 <code>Rising</code></td>
+</tr>
+<tr>
+<td>频率约为实际两倍</td>
+<td>信号有毛刺，<code>ICFilter</code> 为 0</td>
+<td>设 <code>0x0F</code></td>
+</tr>
+<tr>
+<td>频率差 100 倍</td>
+<td><code>Prescaler</code> 少除或多除</td>
+<td>确认是 <code>72 - 1</code></td>
+</tr>
+<tr>
+<td>数字乱跳</td>
+<td>主循环直接读 <code>CCR1</code>，读到一半</td>
+<td>只用中断里算好的结果</td>
+</tr>
+<tr>
+<td>低于 15Hz 测不到</td>
+<td>16 位溢出（65.5ms）</td>
+<td>增大预分频或开溢出计数</td>
+</tr>
+<tr>
+<td>第一次结果离谱</td>
+<td>没丢弃第一次捕获</td>
+<td>加 <code>s_first</code> 标志</td>
+</tr>
+<tr>
+<td>编译报 <code>TIM_ICInit</code> 未定义</td>
+<td>没加 <code>stm32f10x_tim.c</code></td>
+<td>检查 Library 组</td>
+</tr>
+<tr>
+<td>同时用 s10b 的 PWM 冲突</td>
+<td>TIM2 通道被重复初始化</td>
+<td>只保留一份 <code>PWM_Init</code></td>
+</tr>
+</tbody></table>
+
+<section class="callout note"><h3 class="callout-title">编码器模式：为什么本课不写</h3><p>编码器（EC11）用的是同一个 TIM3 的两个通道：<code>TIM_EncoderInterfaceConfig(TIM3, TIM_EncoderMode_TI12, ...)</code>，然后直接读 <code>TIM_GetCounter(TIM3)</code>——<strong>正转加、反转减</strong>。</p>
+<p>它和输入捕获是&quot;同一个定时器的两种用法&quot;，写在一起会让代码和接线都变复杂。你先把手动捕获吃透，编码器在 s11（HAL 版）里会再讲一次，配置只差三行。</p>
+</section>
+<hr>
+<h2 id="sec-8">8. 练习</h2>
+
+<section class="callout exercise"><h3 class="callout-title">练习 1：改测 2kHz</h3><p>把自测信号改成 2kHz，要改哪两处？</p>
+</section>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><ol>
+<li><code>pwm.c</code> 里：<code>TIM_Prescaler = 720 - 1</code>、<code>TIM_Period = 100 - 1</code> 改成 <code>720 - 1</code> / <code>50 - 1</code>（1000 → 2000Hz）；</li>
+<li>其余不用改，捕获端自动读到约 2000Hz。</li>
+</ol>
+<p>打印值应该从 1000 变成 2000 左右。</p>
+</div></details>
+
+<section class="callout exercise"><h3 class="callout-title">练习 2：测 50Hz 舵机信号</h3><p>舵机信号周期 20ms，用本课参数能测吗？</p>
+</section>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>20ms = 20000µs，而 16 位最大 65535µs，<strong>能测</strong>（上限约 65.5ms，即最低 15Hz）。</p>
+<p>但如果信号低于 15Hz，就必须：把 <code>TIM_Period</code> 保持 65535，另开更新中断统计溢出次数，周期 = 溢出次数 × 65536 + 差值。</p>
+</div></details>
+
+<section class="callout exercise"><h3 class="callout-title">练习 3：为什么不能直接用 CCR1</h3><p>主循环里直接 <code>freq = 1000000 / TIM_GetCapture1(TIM3);</code> 有什么问题？</p>
+</section>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>两个问题：</p>
+<ol>
+<li><code>CCR1</code> 是<strong>绝对值</strong>不是周期，这样算出来的是&quot;从启动到现在的时间&quot;的倒数，不是信号频率；</li>
+<li>主循环可能在捕获更新的一瞬间读到&quot;半个值&quot;，得到一个完全错误的数。</li>
+</ol>
+<p>正确做法：中断里算差值存起来，主循环只取结果。</p>
+</div></details>
+
+<section class="callout selfcheck"><h3 class="callout-title">自检</h3><ul>
+<li><input disabled="" type="checkbox"> 我知道输入捕获记的是&quot;边沿到来时的计数值&quot;</li>
+<li><input disabled="" type="checkbox"> 我知道周期 = 两次捕获之差，单位由预分频决定</li>
+<li><input disabled="" type="checkbox"> 我知道 16 位捕获能测的最低频率约 15Hz</li>
+<li><input disabled="" type="checkbox"> 我知道第一次捕获必须丢弃</li>
+<li><input disabled="" type="checkbox"> 我知道无符号减法能天然处理计数溢出</li>
+<li><input disabled="" type="checkbox"> 我知道为什么频率计算不放在中断里</li>
+</ul>
+</section>
+
+  
+<nav class="pager">
+  <a class="prev" href="11-input-capture.html">← 输入捕获与编码器模式</a>
+  <a class="next" href="12-uart.html">串口 UART：帧格式、波特率与 printf 重定向 →</a>
+</nav>
+</article>
+</main>
+<footer class="footer">
+  <span>只读静态版 · 进度与笔记请用本地阅读端</span>
+  <a href="https://github.com/Kong134/StudyMate-Trae-CN" target="_blank" rel="noopener">GitHub 仓库</a>
+</footer>
+</body>
+</html>
