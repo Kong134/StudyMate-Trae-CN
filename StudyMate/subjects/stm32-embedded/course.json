@@ -39,8 +39,8 @@
       "type": "practice",
       "layer": 1,
       "status": "in_progress",
-      "estimated": 120,
-      "summary": "能在 Keil 里从零建出 F103 标准库工程，配对魔术棒关键选项，编译下载并打断点看变量；会用代码补全、书签、条件断点、软件仿真、SWO 打印、多 Target 和 Git 忽略规则",
+      "estimated": 150,
+      "summary": "不依赖视频的完整版：从源码到 hex 的四个编译阶段、启动文件与向量表、七个目录与新建文件、魔术棒五页、编译输出与 .map 解读、下载调试、五类报错定位；附 delay 与 main 逐行讲解、补全书签条件断点仿真 SWO 多 Target 与 Git 忽略",
       "prereq": [
         "s2"
       ],

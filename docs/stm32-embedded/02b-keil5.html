@@ -29,12 +29,15 @@
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：看懂 Keil 界面的五个区域；从零建出一个 STM32F103C8T6 的标准库工程；把 <code>Options for Target</code> 里五个关键页配对，并知道每一项配错会看到什么现象；编译、下载、打断点、看变量；遇到 5 类最常见的报错能自己定位；会用补全、书签、条件断点、软件仿真、SWO 打印、多 Target 这些日常提效功能。</p>
 </section>
 
-<section class="callout note"><h3 class="callout-title">和已有课件的关系</h3><p>第 2 课走的是 <strong>CubeIDE + HAL</strong>，本课讲 <strong>Keil MDK5 + 标准库</strong>。原因很实际：你对照的江协科技视频、大部分学校教材和面试现场用的都是 Keil，你得会开这台&quot;车&quot;。</p>
-<p>两者的<strong>底层机制完全相同</strong>（启动文件、时钟、GPIO 寄存器、SWD 下载），差别只在软件界面和函数名。所以本课不会重复第 2 课的原理，只讲&quot;在 Keil 里怎么点&quot;。</p>
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>建工程的每一步点哪里、魔术棒每一页填什么、编译输出每一列什么意思、报错怎么定位，本课全部写到。学完这一课你就能独立建工程，不必先看视频再回来对照。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">和已有课件的关系</h3><p>第 2 课走的是 <strong>CubeIDE + HAL</strong>，本课讲 <strong>Keil MDK5 + 标准库</strong>。两条路线都要会：阶段一用 Keil 看清寄存器，阶段二用 CubeIDE 提高效率。</p>
+<p>两者的<strong>底层机制完全相同</strong>（启动文件、时钟、GPIO 寄存器、SWD 下载），差别只在软件界面和函数名。所以本课不重复第 2 课的外设原理，但会把 <strong>Keil 内部从源码到固件的完整链路</strong>讲透——这部分是第 2 课没有的。</p>
 </section>
 
 <section class="callout warn"><h3 class="callout-title">本课和 s2 的前后关系（别被&quot;第 2 课&quot;绕住）</h3><p>本课里出现&quot;原理见第 2 课&quot;，指的是 <strong>s2（CubeIDE 建工程）</strong>——它属于<strong>阶段二</strong>，现在<strong>不用去学</strong>。阶段一你只需要 <strong>s2 的第 1 节：ST-Link 四根线怎么接</strong>（3V3 / SWDIO / SWCLK / GND），其余内容等阶段二再回来看。</p>
-<p><strong>学习顺序</strong>：这一课是<strong>阶段一的入口</strong>——先按它把 Keil 工程建起来，跟着江协视频做实验；等外设过一遍，再回 <code>s2</code> 学 CubeIDE + HAL（阶段二）。两套库不要混在同一个工程里。</p>
+<p><strong>学习顺序</strong>：这一课是<strong>阶段一的入口</strong>——先按它把 Keil 工程建起来，再按 s3b、s4b、s6b… 的顺序做实验；外设过完再回 <code>s2</code> 学 CubeIDE + HAL（阶段二）。两套库不要混在同一个工程里。</p>
 </section>
 <hr>
 <h2 id="sec-1">1. 先认路：Keil 界面就五个区域</h2>
@@ -123,6 +126,79 @@
 </svg></p>
 
 <section class="callout warn"><h3 class="callout-title">为什么第 3 节的&quot;加文件&quot;必须加全</h3><p>编译只检查<strong>语法</strong>，链接才检查<strong>有没有实现</strong>。所以少加 <code>stm32f10x_gpio.c</code> 时，编译可能一个错都不报，一到链接就 <code>Undefined symbol GPIO_Init</code>。看到这类报错，先回 Project 窗口数文件，而不是去改代码。</p>
+</section>
+<h3>2.1 从一行 C 到机器码：四个阶段</h3>
+<p>上面那张图画的是&quot;大流程&quot;，真正干活的是四个工具，一个接一个：</p>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>工具（Keil 自带）</th>
+<th>输入</th>
+<th>输出</th>
+<th>这个阶段会报什么错</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>预处理 + 编译</td>
+<td><code>armcc</code></td>
+<td><code>.c</code> + 所有 <code>#include</code> 的头文件</td>
+<td><code>.o</code>（目标文件）</td>
+<td>语法错、<code>undefined identifier</code>、头文件找不到</td>
+</tr>
+<tr>
+<td>汇编</td>
+<td><code>armasm</code></td>
+<td><code>.s</code> 启动文件、编译器的汇编输出</td>
+<td><code>.o</code></td>
+<td>汇编语法错（一般碰不到）</td>
+</tr>
+<tr>
+<td>链接</td>
+<td><code>armlink</code></td>
+<td>全部 <code>.o</code> + 分散加载文件</td>
+<td><code>.axf</code>（带调试信息的 ELF）</td>
+<td><code>Undefined symbol</code>、<code>multiply defined</code>、<code>L6406E</code> 空间不够</td>
+</tr>
+<tr>
+<td>格式转换</td>
+<td><code>fromelf</code></td>
+<td><code>.axf</code></td>
+<td><code>.hex</code> / <code>.bin</code></td>
+<td>一般不会报错，除非勾了&quot;不生成&quot;</td>
+</tr>
+</tbody></table>
+<p>几个必须搞清的概念：</p>
+<ul>
+<li><strong><code>.o</code> 里的地址是&quot;假的&quot;</strong>：编译单个文件时，编译器不知道这个函数最终放在 Flash 的哪个位置，所以先用 0 或占位符表示，等链接器统一分配。</li>
+<li><strong><code>Undefined symbol</code> 只在链接阶段出现</strong>：编译一个 <code>.c</code> 时，只要函数的<strong>声明</strong>在头文件里，就能通过编译；链接时找不到<strong>实现</strong>才报错。这就是&quot;少加一个 <code>stm32f10x_gpio.c</code>，编译全过、链接全崩&quot;的原因。</li>
+<li><strong><code>multiply defined</code> 也只在链接阶段</strong>：同一个函数在两个 <code>.c</code> 里都写了实现，链接器不知道用哪个。</li>
+<li><strong><code>.axf</code> 和 <code>.hex</code> 的区别</strong>：<code>.axf</code> 带调试信息（变量名、行号），调试器靠它把机器码和源码对应起来；<code>.hex</code> 只有地址和数据，给下载器用。</li>
+</ul>
+<h3>2.2 启动文件：main 之前发生了什么</h3>
+<p>芯片上电后并不是直接跳进 <code>main()</code>。以 <code>startup_stm32f10x_md.s</code> 为例，顺序是：</p>
+<pre><code>上电/复位
+  → 从 Flash 0x0800_0000 取第 1 个字（初始栈顶 MSP）
+  → 取第 2 个字（Reset_Handler 地址），跳过去
+  → Reset_Handler:
+        LDR R0, =SystemInit
+        BLX R0              ; 配时钟（HSE→PLL→72MHz）
+        LDR R0, =__main
+        BX  R0              ; C 库入口
+  → __main: 把 RW 段的初值从 Flash 拷到 RAM、把 ZI 段（BSS）清零
+  → main()
+</code></pre>
+<p>启动文件里定义了两样关键东西：</p>
+<ol>
+<li><strong>向量表</strong>：一张&quot;中断号 → 函数地址&quot;的表格，放在 Flash 最开头（<code>0x0800_0000</code>）。第 1 项是栈顶，第 2 项是复位入口，后面依次是 NMI、HardFault、SysTick、各个外设中断。没有这张表，中断来了 CPU 不知道跳哪。</li>
+<li><strong>栈和堆的大小</strong>：</li>
+</ol>
+<pre><code class="language-asm">Stack_Size  EQU  0x00000400    ; 1KB 栈
+Heap_Size   EQU  0x00000200    ; 512B 堆
+</code></pre>
+<p>栈不够的典型现象是&quot;函数里定义一个大数组，程序跑飞进 HardFault&quot;。F103C8T6 只有 20KB RAM，栈别乱花。</p>
+
+<section class="callout note"><h3 class="callout-title">为什么改中断函数名会&quot;进不去中断&quot;</h3><p>向量表里写的是 <code>TIM3_IRQHandler</code> 这个<strong>符号名</strong>。你把函数名改成 <code>TIM3_Handler</code>，链接器找不到这个符号，就会用启动文件里的弱定义（一个死循环 <code>B .</code>），现象是&quot;中断一进就卡死&quot;。所以中断函数名必须和启动文件里的名字<strong>一字不差</strong>。</p>
 </section>
 <hr>
 <h2 id="sec-3">3. 从零建一个 F103 工程</h2>
@@ -423,6 +499,28 @@ int main(void)
 <p>另外 PC13/14/15 在 F103 手册里属于<strong>低驱动引脚</strong>（最大 3mA、2MHz）。演示点灯用 2MHz 足够，正式产品里也别用它驱动大电流负载。</p>
 </section>
 <hr>
+<h3>3.7 逐行讲：delay 与 main 的每一句</h3>
+<p><strong><code>#ifndef __DELAY_H / #define / #endif</code></strong></p>
+<p>头文件保护。同一个 <code>.h</code> 被两个 <code>.c</code> 同时 <code>#include</code> 时，防止内容被展开两次导致&quot;重复定义&quot;。<code>__DELAY_H</code> 这个名字每个头文件必须不一样。</p>
+<p><strong><code>#include &quot;stm32f10x.h&quot;</code></strong></p>
+<p>这一个头文件把所有东西带进来了：寄存器结构体定义（<code>GPIOB</code>、<code>RCC</code>）、标准类型（<code>uint32_t</code>）、标准库函数声明。<strong>没有它，<code>GPIOB-&gt;ODR</code> 这种写法编译不过</strong>。</p>
+<p><strong><code>void Delay_ms(uint32_t ms)</code></strong></p>
+<p>参数用 <code>uint32_t</code> 而不是 <code>int</code>：延时长度不会是负数，用无符号更安全；且 <code>uint32_t</code> 在 32 位机上是原生宽度，运算最快。</p>
+<p><strong><code>while (ms--)</code></strong></p>
+<p>先判断 <code>ms</code> 是否为 0，再减 1。传 500 时循环 500 次；传 0 时直接不进循环。写成 <code>while (--ms)</code> 就会少延时 1ms，传 0 还会变成死循环（0 减 1 变成 4294967295）。</p>
+<p><strong><code>for (i = 0; i &lt; 7200; i++)</code></strong></p>
+<p>7200 是<strong>标定值</strong>，不是算出来的：72MHz 下一条 <code>__NOP</code> 加循环开销大约几十个时钟，实测凑到 1ms 左右。换主频、换优化等级，这个数都要重测。<code>Delay_us</code> 里用 7 次，是因为 7200 / 7 ≈ 1028，反过来 7 次约等于 1µs。</p>
+<p><strong><code>__NOP()</code></strong></p>
+<p>一条空指令。作用只有一个：让循环体&quot;有副作用&quot;，编译器不敢把它优化掉。如果写成 <code>for(i=0;i&lt;7200;i++){}</code>，开了优化后整个循环会被删掉，延时变成 0。</p>
+<p><strong><code>int main(void)</code></strong></p>
+<p>C 标准要求返回 <code>int</code>。嵌入式里 <code>main</code> 永不返回（下面 <code>while(1)</code>），所以不写 <code>return 0</code>，编译器也不报警。</p>
+<p><strong><code>LED_Init();</code></strong></p>
+<p>一句调用背后是三件事：开 GPIOB 时钟、配 PB0 为推挽输出、设初始电平。顺序不能反——时钟没开，配引脚无效。</p>
+<p><strong><code>while (1)</code></strong></p>
+<p>主循环。<code>main</code> 返回会怎样？启动代码里 <code>main</code> 之后是死循环，实际表现为程序跑飞。所以嵌入式 <code>main</code> 永远以 <code>while(1)</code> 结尾。</p>
+<p><strong><code>LED_On(); Delay_ms(500); LED_Off(); Delay_ms(500);</code></strong></p>
+<p>阻塞式闪烁：CPU 在这 500ms 里什么也做不了。这就是 s6b 要用 SysTick 改写成&quot;非阻塞&quot;的原因——真实项目里主循环不能被延时卡住。</p>
+<hr>
 <h2 id="sec-4">4. 魔术棒：Options for Target 五个关键页</h2>
 <p>点工具栏那个<strong>魔术棒</strong>图标（或 <code>Alt+F7</code>），或右键 <code>Target 1 → Options for Target</code>。这里有 10 个标签页，<strong>新手只需要配对下面五个</strong>，其余保持默认。</p>
 <h3>4.1 Target 页</h3>
@@ -651,6 +749,33 @@ Build Time Elapsed: 00:00:03
 <li><code>#1-D: last line of file ends without a newline</code> 之后紧跟的 <code>warning: #1295-D: Deprecated declaration</code> —— 库里的老写法，可以忽略；</li>
 <li><code>declared implicitly</code> —— 函数没声明就用了，多半是头文件漏 include，别放着不管。</li>
 </ul>
+</section>
+<h3>5.1 <code>.map</code> 文件：地址到底怎么分的</h3>
+<p>勾选 <code>Options for Target → Listing → Linker Listing → Memory Map</code>，编译后会生成 <code>Objects\*.map</code>。它回答三个问题：</p>
+<table>
+<thead>
+<tr>
+<th>你要查什么</th>
+<th>在 <code>.map</code> 里搜</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>某个函数占多大、放哪</td>
+<td>函数名</td>
+<td><code>LED_Init  0x08000a3c  Section .text</code></td>
+</tr>
+<tr>
+<td>栈顶在哪</td>
+<td>`Image</td>
+<td></td>
+</tr>
+</tbody></table>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>R</mi><msub><mi>W</mi><mi>I</mi></msub><mi>R</mi><mi>A</mi><mi>M</mi><mn>1</mn></mrow><annotation encoding="application/x-tex">RW_IRAM1</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.13889em;">W</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.1389em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.07847em;">I</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="mord mathnormal">A</span><span class="mord mathnormal" style="margin-right:0.10903em;">M</span><span class="mord">1</span></span></span></span></span></p>
+<p>ZI$$Limit<code>| 这个值就是 RAM 用完的位置，栈从它往上长 | | Flash 还剩多少 |</code>Total RO Size<code>/</code>Total RW Size<code>| 和 Build Output 的</code>Program Size` 对得上 |</p>
+<p>一个常见用法：程序莫名进 HardFault，怀疑栈溢出时，看 <code>.map</code> 里的 <code>Stack_Mem</code> 大小和 <code>RW_IRAM1</code> 位置，确认栈有没有和全局变量&quot;撞车&quot;。</p>
+
+<section class="callout note"><h3 class="callout-title">编译产物该删哪些</h3><p>可以随时删：<code>Objects\*.o</code>、<code>*.d</code>（依赖文件）、<code>*.crf</code>。<strong>不要删</strong> <code>*.axf</code>、<code>*.hex</code>、<code>*.map</code>——前者是调试和下载用的，后两者用于排查和量产。</p>
 </section>
 <hr>
 <h2 id="sec-6">6. 下载与在线调试</h2>
