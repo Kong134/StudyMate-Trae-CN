@@ -26,6 +26,10 @@ duration: 70
 读完你能：说清 EXTI 的 16 条线与 80 多个引脚的映射规则；独立配出一个下降沿触发的外部中断；解释 `EXTI0_IRQHandler` 到你的回调之间隔了几层；在中断里正确消抖，而不是让它触发十几次。
 :::
 
+::: note 这一课不需要配合视频
+原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。
+:::
+
 上一课讲了中断的原理，这一课把它落到具体外设上。EXTI 是最简单的中断源，适合练手。
 
 本课的代码按真实工程分开：CubeMX 生成的 `gpio.c`、`stm32f1xx_it.c` 不动；按键的消抖、计数、长按判定属于驱动，放 `Hardware/`；LED 该闪几下属于业务，放 `App/`；`main.c` 只留初始化和主循环。
@@ -178,6 +182,83 @@ __weak void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 
 **注意**：HAL 的回调是**所有 EXTI 线共用**的，所以全工程只能定义一次，且函数里必须用 `if (GPIO_Pin == ...)` 区分是哪个脚触发的。这就是本课把它放在 `Hardware/Src/key.c` 里的原因——以后加第二个 EXTI 外设，也在这个回调里分发。
 :::
+
+### 底层原理（HAL 视角）
+
+**EXTI 一共 6 个寄存器**，基地址 `0x4001_0400`：
+
+| 寄存器 | 偏移 | 位含义 | 谁写它 |
+| --- | --- | --- | --- |
+| `IMR` | `0x00` | bit n = 1：EXTI n 的中断请求送 NVIC | `HAL_GPIO_Init()`（配成 IT 模式时） |
+| `EMR` | `0x04` | bit n = 1：EXTI n 只产生**事件脉冲**（给定时器/ADC 用，不进 NVIC） | 本课不用 |
+| `RTSR` | `0x08` | bit n = 1：上升沿触发 | 配 Rising / 双边沿时 |
+| `FTSR` | `0x0C` | bit n = 1：下降沿触发 | 配 Falling / 双边沿时 |
+| `SWIER` | `0x10` | 写 1：软件触发一次（s7 的时延实验就用它） | 需要时手写 |
+| `PR` | `0x14` | bit n = 1：该线有挂起请求；**写 1 清、写 0 无效** | `HAL_GPIO_EXTI_IRQHandler()` |
+
+一条线的完整通路（以 PA0 为例）：
+
+```text
+PA0 电平 1→0
+  → 边沿检测器（受 FTSR/RTSR 的 bit0 控制）
+      → EXTI->PR 的 bit0 置 1（边沿一到就置，与 IMR 无关）
+          → 与 EXTI->IMR 的 bit0 相与 → 送 NVIC：ISPR[0] 的 bit6（EXTI0_IRQn = 6）
+              → 按优先级排队 → 查向量表 0x58 → EXTI0_IRQHandler()
+```
+
+**`AFIO_EXTICR` 决定"这条线听哪个端口"**。AFIO 基地址 `0x4001_0000`，`EXTICR[0]~[3]` 分别在偏移 `0x08`、`0x0C`、`0x10`、`0x14`；每个寄存器切成 4 个 4 位字段，一个字段管一条线：
+
+| 寄存器 | 管哪几条线 | 字段位置 |
+| --- | --- | --- |
+| `EXTICR[0]` | EXTI0~EXTI3 | bit3:0 → 线 0，bit7:4 → 线 1，bit11:8 → 线 2，bit15:12 → 线 3 |
+| `EXTICR[1]` | EXTI4~EXTI7 | 同上，从 bit3:0 开始 |
+| `EXTICR[2]` | EXTI8~EXTI11 | 同上 |
+| `EXTICR[3]` | EXTI12~EXTI15 | 同上 |
+
+字段值：`0` = PA，`1` = PB，`2` = PC，`3` = PD …。所以"让 EXTI0 听 PA0、下降沿触发"的寄存器写法就是：
+
+```c
+AFIO->EXTICR[0] &= ~0xFUL;      /* 清掉 bit3:0 */
+AFIO->EXTICR[0] |=  0x0UL;      /* 0 = 端口 A（写 1 就是 PB，写 2 是 PC） */
+EXTI->IMR  |= (1UL << 0);       /* 允许 EXTI0 送 NVIC */
+EXTI->FTSR |= (1UL << 0);       /* 下降沿触发 */
+EXTI->RTSR &= ~(1UL << 0);      /* 顺手关掉上升沿 */
+```
+
+同一个 `EXTICR[0]` 的 bit3:0 只能有一个值，这就是"PA0 和 PB0 不能同时用"的物理原因：**不是软件没写对，是硬件前面只有一个 4 位选择开关**。写两次，后写的赢。
+
+**`HAL_GPIO_EXTI_Callback` 的调用链（寄存器视角）**：
+
+```c
+void EXTI0_IRQHandler(void)                 /* stm32f1xx_it.c，CubeMX 生成 */
+{
+  HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_0);     /* 参数就是 PR 的位掩码，不是端口 */
+}
+
+void HAL_GPIO_EXTI_IRQHandler(uint16_t GPIO_Pin)
+{
+  if ((EXTI->PR & GPIO_Pin) != 0U)          /* ① 先判断：这条线是不是真挂起了 */
+  {
+    EXTI->PR = GPIO_Pin;                    /* ② 写 1 清挂起位（rc_w1，写 0 不影响别的线） */
+    HAL_GPIO_EXTI_Callback(GPIO_Pin);       /* ③ 才调你的代码 */
+  }
+}
+```
+
+两个细节值得记牢：
+
+1. **清 `PR` 必须"写 1"，而且是把 `GPIO_Pin` 这个掩码整个写进去**。写成 `EXTI->PR = 0;` 什么也清不掉（写 0 无效）；写成读—改—写 `EXTI->PR &= ~GPIO_Pin;` 反而可能把别的线刚置起的挂起位一起清掉。
+2. **`HAL_GPIO_EXTI_Callback` 全工程只能有一个**，因为 HAL 没有"每条线一个回调"的机制，只能在里面用 `GPIO_Pin` 分发。
+
+**为什么中断里只置标志**：`PR` 一清，硬件这一轮就结束了；但 CPU 还在 ISR 里，同级和更低优先级的中断都进不来。你在里面待 1ms，115200 的串口就可能丢一个字节。所以 ISR 里真正该做的寄存器动作只有两次——读 `PR`、写 `PR`，业务交回主循环。
+
+| 少做/写错哪一步 | 现象 |
+| --- | --- |
+| `EXTICR` 选错端口 | 按 PB0 没反应，动 PA0 反而触发 |
+| `IMR` 位没置 1 | `PR` 照样被边沿置 1，但请求送不到 NVIC，程序不跳（调试器里能看到 `PR=1` 而 CPU 照常跑） |
+| `FTSR`/`RTSR` 配反 | 按下没反应，松手才触发一次 |
+| `PR` 没清 | 返回瞬间又进 ISR → 中断风暴，主程序完全跑不动 |
+| NVIC 的 `ISER` 没置位 | `PR` 和 `ISPR` 都置 1，CPU 就是不响应 |
 
 ---
 
@@ -693,6 +774,118 @@ void Error_Handler(void)
 
 **哪些没写**：`MX_GPIO_Init()`（两个 EXTI 的边沿、上下拉）、`HAL_GPIO_EXTI_MspInit()`（EXTI0/EXTI1 的 NVIC 优先级）、`EXTI0_IRQHandler` / `EXTI1_IRQHandler`（`stm32f1xx_it.c`）、`main.h` 里的 `KEY1_Pin` / `KEY2_Pin` 宏，全部由 CubeMX 生成。你在 CubeMX 里改引脚，代码里的宏自动跟着变。
 :::
+
+## 代码逐行讲：每个函数改了哪个寄存器
+
+先看总表，再逐条拆：
+
+| 调用 | 实际动作 | 碰的寄存器/地址 |
+| --- | --- | --- |
+| `__HAL_RCC_GPIOA_CLK_ENABLE()` | APB2ENR bit2 置 1 | `RCC->APB2ENR` |
+| `__HAL_RCC_AFIO_CLK_ENABLE()` | APB2ENR bit0 置 1 | `RCC->APB2ENR` |
+| `HAL_GPIO_Init()`（EXTI 模式） | 写 `EXTICR` 选端口、写 `IMR`/`FTSR` | `AFIO->EXTICR[0]`、`EXTI->IMR/FTSR/RTSR`、`GPIOA->CRL` |
+| `HAL_NVIC_SetPriority(EXTI0_IRQn, 2, 0)` | 优先级字节 | `NVIC->IP[6]` |
+| `HAL_NVIC_EnableIRQ(EXTI0_IRQn)` | 使能位 | `NVIC->ISER[0]` |
+| `EXTI0_IRQHandler()` | 调 HAL 的分发函数 | 无 |
+| `HAL_GPIO_EXTI_IRQHandler(pin)` | 读 `PR`、写 `PR`、调回调 | `EXTI->PR` |
+| `HAL_GPIO_EXTI_Callback(pin)` | 只置标志、记时间戳 | 不碰硬件 |
+| `HAL_GPIO_ReadPin()` | 读输入寄存器 | `GPIOB->IDR` |
+| `HAL_GPIO_WritePin()` / `TogglePin()` | 写 BSRR / BRR | `GPIOC->BSRR` |
+
+### 第 1 句：`MX_GPIO_Init()` 里的时钟
+
+```c
+__HAL_RCC_GPIOA_CLK_ENABLE();   /* RCC->APB2ENR |= (1 << 2) */
+__HAL_RCC_AFIO_CLK_ENABLE();    /* RCC->APB2ENR |= (1 << 0) */
+```
+
+- 做什么：打开 GPIOA 和 AFIO 的时钟。
+- 寄存器：`RCC->APB2ENR` 的 bit2 / bit0。
+- 为什么 AFIO 也要开：`EXTICR` 属于 AFIO 的外设寄存器，AFIO 时钟没开时写它**静默失败**（不报错、读回 0）。
+- 写错会怎样：漏掉 AFIO → `EXTICR` 停在复位值 `0`（端口 A），看起来"配了 PB1 却监听 PA1"。
+
+### 第 2 句：`HAL_GPIO_Init()` 把引脚交出去
+
+```c
+/* GPIO_MODE_IT_FALLING + GPIO_PULLUP 时，HAL 内部的关键动作： */
+GPIOA->CRL &= ~(0xF << 0);
+GPIOA->CRL |=  (0x8 << 0);                 /* CNF=10、MODE=00：上拉/下拉输入 */
+GPIOA->BSRR = (1 << 0);                    /* 上拉：把 ODR 的对应位置 1（下拉则写 BRR） */
+
+AFIO->EXTICR[0] &= ~(0xF << 0);            /* EXTI0 的源端口 */
+AFIO->EXTICR[0] |=  (0x0 << 0);            /* 0 = PA */
+
+EXTI->IMR  |= (1 << 0);                    /* 允许 EXTI0 送 NVIC */
+EXTI->FTSR |= (1 << 0);                    /* 下降沿触发 */
+EXTI->RTSR &= ~(1 << 0);                   /* 上升沿关掉 */
+```
+
+- 做什么：一句 `HAL_GPIO_Init` 同时配好了"引脚是输入"、"EXTI 听哪个端口"、"什么边沿触发"三件事。
+- 寄存器：`GPIOA->CRL`、`GPIOA->ODR`（上拉就是靠 ODR 那位为 1）、`AFIO->EXTICR[0]`、`EXTI->IMR/FTSR/RTSR`。
+- 为什么上拉要靠 `ODR`：F103 没有独立的上拉控制位，"输入 + 上拉"就是"输入模式 + ODR 写 1"，硬件把那两只电阻接上去。
+- 写错会怎样：把模式选成 `GPIO_MODE_INPUT`（不带 IT）→ `EXTI` 那三条全没写，中断永不触发，而你还在回调里找 bug。
+
+### 第 3~4 句：`HAL_NVIC_SetPriority()` / `HAL_NVIC_EnableIRQ()`
+
+```c
+NVIC->IP[6]   = (uint8_t)(2U << 4);   /* EXTI0_IRQn = 6，抢占级 2 */
+NVIC->ISER[0] = (1UL << 6);           /* 使能 EXTI0 中断线 */
+```
+
+- 做什么：给这条中断定优先级、打开开关。
+- 寄存器：`NVIC->IP[6]`、`NVIC->ISER[0]`。
+- 为什么写在 `MspInit` 里：这两句由 CubeMX 生成在 `stm32f1xx_hal_msp.c` 的 `HAL_GPIO_EXTI_MspInit()`，跟着引脚配置一起走。
+- 写错会怎样：`IP` 忘了写（默认 0 = 最高）→ 按键抖动时把串口、定时器全饿死；`ISER` 忘了写 → `PR` 置 1 但 CPU 不理。
+
+### 第 5 句：`EXTI0_IRQHandler()`
+
+```c
+void EXTI0_IRQHandler(void) { HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_0); }
+```
+
+- 做什么：向量表 `0x58` 指向的那一行，只做转发。
+- 寄存器：本身不碰；进异常时硬件自动清 `NVIC->ISPR` 的 bit6。
+- 为什么函数体这么短：`stm32f1xx_it.c` 是生成文件，写多了会被覆盖；真正的逻辑在回调里。
+- 写错会怎样：名字写成 `Exti0_IRQHandler` → 链接到启动文件的弱符号 `Default_Handler`（死循环），一按键就"卡死"。
+
+### 第 6 句：`HAL_GPIO_EXTI_Callback()` —— 只置标志
+
+```c
+uint32_t now = HAL_GetTick();
+if (GPIO_Pin != KEY_Pin) return;                /* 只处理 PA0 这条线 */
+if (now - s_last < KEY_DEBOUNCE_MS) return;     /* 20ms 内的重入当抖动丢掉 */
+s_last  = now;
+s_event = 1;                                    /* 一个字节的写操作，几个周期 */
+```
+
+- 做什么：判来源、判时间、置标志，三步之内返回。
+- 寄存器：**一个都不碰**（除了 `HAL_GetTick()` 读内存）。真正碰硬件的 `PR` 已经在第 5 句的 HAL 函数里清掉了。
+- 为什么这么抠：ISR 里每多待 1μs，同级/低级中断就晚 1μs 响应；而且 `HAL_GPIO_TogglePin` 之类的函数不可重入。
+- 写错会怎样：`s_event` 不加 `volatile` → 主循环可能永远读不到 1；把 `now - s_last` 写成 `now > s_last + 20` → `uwTick` 溢出（49.7 天）后会漏一次按键。
+
+### 第 7 句：`Key_Task()` 里读引脚
+
+```c
+HAL_GPIO_ReadPin(KEY2_GPIO_Port, KEY2_Pin) == GPIO_PIN_SET    /* 读 GPIOB->IDR bit1 */
+```
+
+- 做什么：判断"松手了没有"。只配了下降沿，松手不产生中断，只能主动读。
+- 寄存器：`GPIOB->IDR`（只读，实时电平）。
+- 为什么不用 `ODR`：`ODR` 是"我输出什么"，输入引脚上它只反映上拉配置（本课写的是 1），读它永远是 1。
+- 写错会怎样：读成 `IDR` 但把上拉配成下拉 → 松手读到 0，`s_key2_down` 永远清不掉，长按只能触发一次后就再也不响应。
+
+### 第 8 句：`App_Task()` 里的快闪
+
+```c
+if (now - s_blink_tick >= 100U) { s_blink_tick = now; HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13); s_blink_left--; }
+```
+
+- 做什么：非阻塞地每 100ms 翻转一次，翻 6 次 = 闪 3 下。
+- 寄存器：`GPIOC->BSRR`（翻转最终落到这里）。
+- 为什么不用 `HAL_Delay(100)` 循环 6 次：那会堵死主循环 600ms，期间按 PA0 不响应、长按判定也停。
+- 写错会怎样：忘了 `s_blink_left--` → 灯一直闪不停；把 `>=` 写成 `==` → 主循环跨过 100ms 那一刻，快闪"卡住"。
+
+---
 
 ::: exercise 练习 1：为什么两个按键打架了
 有人把按键 1 接 PA0、按键 2 接 PB0，两个都配成 EXTI 下降沿。结果按 PA0 时，两个回调逻辑都跑了。为什么？

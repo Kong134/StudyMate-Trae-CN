@@ -27,6 +27,10 @@ duration: 80
 读完你能：说清"输入捕获"就是把定时器的计数值在边沿到来的一瞬间存下来；用捕获值算出外部信号的频率和高电平宽度；自己判断一个信号该用测频法还是测周法；用编码器模式读旋钮的正反转。
 :::
 
+::: note 这一课不需要配合视频
+原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。
+:::
+
 前两课定时器在"对外输出"：数到 CCR 就翻电平。这一课把方向反过来——**让外部信号来冻结定时器的计数值**，然后用这个数字反推时间。
 
 ---
@@ -51,6 +55,48 @@ duration: 80
 
 捕获是**纯硬件**动作，从边沿到锁存只有纳秒级、固定延迟，所以能测到微秒级。这就是"硬件自动化"的第二个例子（第一个是 s10 的 PWM）。
 :::
+
+### 底层原理（HAL 视角）：一个边沿进来，硬件走了哪几步
+
+PA0 上的信号进芯片后，先过"输入滤波"，再进捕获通道 1，最后落到 CCR1。中间每一步都由寄存器控制，CubeMX 只是替你把下面这张表填好。
+
+| 寄存器 | 管什么 | 本课的取值 | 配错的现象 |
+| --- | --- | --- | --- |
+| `TIM2->CCMR1` 的 `CC1S[1:0]` | 通道 1 的方向：输入还是输出 | `01` = IC1 接到 TI1（输入） | 留 `00` = 通道没接引脚，永远捕不到 |
+| `TIM2->CCMR1` 的 `IC1PSC[1:0]` | 捕获预分频：几个边沿才捕一次 | `00` = 每个边沿都捕 | 改成 `01` = 两个边沿只算一个，周期算成一半 |
+| `TIM2->CCMR1` 的 `IC1F[3:0]` | 数字滤波长度 | `0xF`（最长） | `0` = 毛刺当边沿；太大 = 窄脉冲被吃掉 |
+| `TIM2->CCER` 的 `CC1E` | 捕获通道使能 | `1` | `0` = 通道整体关闭，CCR1 永不更新 |
+| `TIM2->CCER` 的 `CC1P` | 抓哪个边沿 | `0` = 上升沿（`1` = 下降沿） | 抓错沿，两次捕获之间量的变成低电平宽度 |
+| `TIM2->CCR1` | 捕获结果，只读 | 边沿到来时由硬件写入 | 手动写它没意义，下一个边沿就被覆盖 |
+| `TIM2->DIER` 的 `CC1IE` | 捕获中断使能 | `1` | `0` = 中断不进，只能轮询 `SR` |
+| `TIM2->SR` 的 `CC1IF` | 捕获事件标志 | 硬件置 1 | 不清会反复进中断 |
+| `TIM2->PSC` / `ARR` | 计数节奏 / 量程 | 71 / 65535 | PSC 写 0 → 一格 13.9ns，16 位几毫秒就溢出 |
+
+还有一条容易忽略的规则：**`CC1S` 只能在 `CC1E = 0` 时改**。所以 `HAL_TIM_IC_ConfigChannel()` 内部是"先关 CC1E → 改 CCMR1 → 再开 CC1E"。自己按寄存器配时顺序反了，通道方向根本改不动，现象是"配了输入捕获，CCR1 一直是 0"。
+
+**一个上升沿到来，硬件依次做三件事**：
+
+1. 把当前 `CNT` 的值**原样复制**进 `CCR1`（就是一次拷贝，不做加法、不清零）；
+2. 把 `SR` 的 `CC1IF` 置 1；
+3. 如果 `DIER` 的 `CC1IE = 1`，向 NVIC 发中断请求。
+
+**CNT 不清零也能算周期**：捕获模式下 CNT 照常 0 → ARR → 回 0，捕获只是"抄一份"。所以两个边沿的捕获值相减，就是这段时间过了多少个计数——本课不需要配从模式 Reset（那是 PWMI 才要的）。
+
+**HAL 三句调用，落到寄存器上就是**：
+
+| HAL 调用 | 实际动作 |
+| --- | --- |
+| `HAL_TIM_IC_Start_IT(&htim2, TIM_CHANNEL_1)` | `CCER \|= CC1E` → `DIER \|= CC1IE` → `CR1 \|= CEN` |
+| `HAL_TIM_ReadCapturedValue(htim, TIM_CHANNEL_1)` | 读 `CCR1`；**读 CCR1 顺带清掉 `CC1IF`** |
+| `HAL_TIM_IC_CaptureCallback(htim)` | 不是寄存器动作：HAL 在 `TIM2_IRQHandler` → `HAL_TIM_IRQHandler` 里认出"这是 CC1 事件"，再把控制权交给你写的同名函数 |
+
+**首次捕获必须丢弃**：上电时 `s_last = 0`，第一个边沿捕获到的 `now` 是几万的大数，`now - s_last` 根本不是周期。本课靠"结果明显离谱"人工过滤；更严谨的做法是加一个 `s_first` 标志，第一次只记 `s_last`、不计算。
+
+**16 位计数器 + 无符号减法 = 天然抗回绕**：两次捕获之间跨过回绕点时，直接相减会得到几亿的大数，按 16 位截断（`& 0xFFFF`）后才是真实差值。前提是**两次捕获之间最多绕一圈**，这就是"1MHz 一格时最低只能测 15Hz"的来源：
+
+$$\frac{65536\ \text{个计数}}{1\text{MHz}} = 65.536\text{ms} \;\rightarrow\; \frac{1}{65.536\text{ms}} \approx 15.3\text{Hz}$$
+
+低于 15Hz，CNT 会绕两圈以上，掩码也救不回来：要么加大 PSC（格子变粗），要么在 `HAL_TIM_PeriodElapsedCallback` 里数溢出次数。
 
 ---
 
@@ -303,6 +349,112 @@ CNT/CCR 只有 16 位，但 `HAL_TIM_ReadCapturedValue()` 返回的是 `uint32_t
 
 这个技巧叫"无符号回绕减法 + 掩码"，定时器、DMA 计数器里到处都是，面试也常问。
 :::
+
+## 代码逐行讲：每个函数改了哪个寄存器
+
+先看总表（前 5 行是 §4 量周期的代码，后 3 行是 §6/§8 编码器与调光的代码）：
+
+| 函数 / 调用 | 做什么 | 碰哪个寄存器 | 写错会怎样 |
+| --- | --- | --- | --- |
+| `HAL_TIM_IC_Start_IT` | 开捕获 + 开中断 + 启动计数 | `CCER.CC1E`、`DIER.CC1IE`、`CR1.CEN` | 换成不带 IT 的 `Start`：CCR1 一直在更新，但没人去抄 → 串口一个字都不打印 |
+| `HAL_TIM_ReadCapturedValue` | 读走本次捕获值 | 读 `CCR1`（顺带清 `SR.CC1IF`） | 不读，`CC1IF` 一直挂着，中断反复进 |
+| `HAL_TIM_IC_CaptureCallback` | 算差值、置"有新数据"标志 | 不碰寄存器，只动 RAM | 在里面 `printf`，中断被拖到近百 μs，高频信号丢捕获 |
+| `Capture_TakePeriod` | 给主循环一份副本 | 不碰寄存器 | 忘了清 `s_ready`，同一次捕获被打印无数遍 |
+| `printf` | 把结果送出串口 | `USART1->DR`（HAL 先等 `SR.TXE`） | 没做 s12 的 `_write` 重定向，输出进黑洞 |
+| `HAL_TIM_Encoder_Start` | 开两路捕获 + 启动计数 | `CCER.CC1E/CC2E`、`CR1.CEN` | 只传 `TIM_CHANNEL_1`：B 相不参与，转速少一半、方向也判不出 |
+| `__HAL_TIM_GET_COUNTER` / `SET_COUNTER` | 读写 CNT | `TIM3->CNT` | 只 GET 不 SET，下次读到的是累计值，不是增量 |
+| `__HAL_TIM_SET_COMPARE` | 改占空比 | `TIM2->CCR1`（经预装载） | 关掉 OC Preload 后中途改写，会出现一个畸形周期 |
+
+### `Capture_Start()`：一句调用改三个位
+
+```c
+HAL_TIM_IC_Start_IT(&htim2, TIM_CHANNEL_1);
+```
+
+等价于：
+
+```c
+TIM2->CCER |= TIM_CCER_CC1E;   /* 通道 1 捕获使能 */
+TIM2->DIER |= TIM_DIER_CC1IE;  /* 捕获事件允许产生中断 */
+TIM2->CR1  |= TIM_CR1_CEN;     /* 计数器开始跑 */
+```
+
+- **为什么三个都要**：只开 `CC1E`，硬件会捕获但没人通知 CPU；只开 `CEN`，通道没使能，`CCR1` 永远是 0。
+- **写错会怎样**：用不带 IT 的 `HAL_TIM_IC_Start()`，现象是"程序不崩、串口没输出"，很容易误判成"捕获没工作"，其实是中断没开。
+- 重复调用会返回 `HAL_BUSY`，但已经配好的寄存器不受影响，不会把定时器弄坏。
+
+### `HAL_TIM_IC_CaptureCallback()`：只做三件事
+
+```c
+uint32_t now = HAL_TIM_ReadCapturedValue(htim, TIM_CHANNEL_1);
+g_capture_period = (now - s_last) & 0xFFFFU;
+s_last = now;  s_ready = 1;
+```
+
+- **进入路径**：`TIM2_IRQHandler` → `HAL_TIM_IRQHandler` → 读到 `SR.CC1IF = 1` → 清标志 → 把 `htim->Channel` 置成 `HAL_TIM_ACTIVE_CHANNEL_1` → 调用这个回调。所以回调里**不需要再清标志**。
+- **为什么先判 `Instance` 和 `Channel`**：这个回调名是全工程共用的，TIM3（编码器）的中断也会进这里；不判条件就会拿 TIM3 的寄存器当 TIM2 用，算出来的周期是垃圾值。
+- **读 `CCR1` 顺带清标志**：F1 的输入捕获里，读 `CCR1` 会自动清 `CC1IF`。如果既不读也不手动清，中断会一直重复进来，主循环被饿死。
+- **写错会怎样**：在回调里 `printf` 或做浮点运算，中断耗时变成几十上百 μs；信号周期小于这个数时，下一次捕获发生在"中断还没退出"的时候，`CC1IF` 被覆盖 → 丢一次捕获，算出来的周期直接翻倍。
+
+### `Capture_TakePeriod()`：交接棒
+
+```c
+if (!s_ready) return 0;
+s_ready = 0;              /* 先清标志，再取数据 */
+*period_us = g_capture_period;
+```
+
+- **不碰寄存器**，只做"中断 → 主循环"的数据交接。
+- **为什么要先清 `s_ready` 再取副本**：顺序反了，主循环刚读完、还没来得及清标志，中断又写了一个新周期，这个新值就被"顺手清掉"了——现象是**偶尔丢一个周期，频率显示跳一下**。
+- 函数内两次访问 `g_capture_period` 之间理论上仍可能被中断改，所以规范的写法是 `__disable_irq()` 包住两行，或者在主循环里连读两次比对。本课采样率低，先取副本够用。
+
+### `main()` 里那三句打印：和捕获无关，但会互相拖慢
+
+```c
+if (per != 0U) printf("period=%luus  f=%luHz\r\n", per, 1000000U / per);
+```
+
+- `printf` 最终走 `_write` → `HAL_UART_Transmit`：HAL 先等 `USART1->SR` 的 `TXE`，再往 `DR` 写一个字节，一个字节一个字节地推。
+- **为什么 `per != 0` 必须先判**：C 里除 0 是未定义行为；Cortex-M3 没有硬件除法指令，会调用库函数，结果不可依赖。
+- **为什么会"打印越多、捕获越少"**：打印在主循环里阻塞，主循环慢了不影响中断捕获本身，但 `s_ready` 只保留最新一次结果，中间那些周期就被覆盖了。要统计全部周期，得在回调里做计数或加重环形缓冲。
+
+### `Encoder_Start()` / `Encoder_ReadDelta()`：编码器模式的寄存器动作
+
+```c
+HAL_TIM_Encoder_Start(&htim3, TIM_CHANNEL_ALL);
+int16_t cnt = (int16_t)__HAL_TIM_GET_COUNTER(&htim3);
+__HAL_TIM_SET_COUNTER(&htim3, 0);
+```
+
+| 调用 | 实际动作 |
+| --- | --- |
+| `HAL_TIM_Encoder_Start(..., TIM_CHANNEL_ALL)` | `CCER \|= CC1E \| CC2E`，然后 `CR1 \|= CEN` |
+| `__HAL_TIM_GET_COUNTER` | 读 `TIM3->CNT`（16 位，一次 `LDRH` 读完，天然原子） |
+| `__HAL_TIM_SET_COUNTER(&htim3, 0)` | 写 `TIM3->CNT = 0` |
+
+- **编码器模式本身（`SMCR` 的 `SMS[2:0] = 011`，即"TI1 和 TI2 都计数"）是 `MX_TIM3_Init()` 里的 `HAL_TIM_Encoder_Init()` 写的，不是 `Start` 写的**。`Start` 只负责"开通道 + 开计数"。
+- **为什么用 `TIM_CHANNEL_ALL`**：`CC1E`/`CC2E` 少开一个，就少一相参与判向，4 倍频退化成 2 倍频甚至不计数。
+- **写错会怎样**：不加 `(int16_t)` 截断，`GET_COUNTER` 返回的是 `uint32_t`，反转时的 65535 会被当成"正向 65535 格"，转速直接爆表。
+- 读 CNT 后立刻写 0 是"读后清零"，这样每次拿到的都是**增量**；忘记清零则读到累计值，`Dimmer_Task` 会认为旋钮一直在转同一个方向。
+
+### `Dimmer_Apply()`：占空比最后落到 CCR1
+
+```c
+__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, (uint16_t)(g_duty_percent * 10U));
+```
+
+- 实际写的是 `TIM2->CCR1`。CubeMX 里勾了 **OC Preload = Enable**（`CCMR1.OC1PE = 1`），所以这个值先进"预装载寄存器"，等到下一次更新事件（计数器溢出）才真正生效。
+- **为什么要预装载**：不预装载时，如果恰好在计数到一半时改写 `CCR1`，这一周期会输出一个奇怪的占空比——示波器上看到**偶发的窄脉冲**。
+- ARR = 999 → 一周期 1000 个计数，所以 `duty * 10`；把 ARR 改成 9999 而这里忘了乘 100，现象是"占空比永远只有 1%"。
+
+### `Encoder_ButtonLongPressed()`：读的是 IDR
+
+```c
+HAL_GPIO_ReadPin(ENC_SW_GPIO_Port, ENC_SW_Pin) == GPIO_PIN_RESET
+```
+
+- `HAL_GPIO_ReadPin` 读的是 `GPIOB->IDR` 那一位。CubeMX 里配成 **Input + Pull-up**，所以没按时读到 1、按下读到 0（按键另一端接 GND）。
+- **写错会怎样**：漏了上拉（配成浮空输入），松开时引脚悬空，读数随机跳，长按会被误判成连续触发。
 
 ---
 

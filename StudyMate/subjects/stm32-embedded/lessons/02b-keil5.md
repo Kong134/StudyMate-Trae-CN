@@ -443,7 +443,7 @@ int main(void)
 
 ---
 
-### 3.7 逐行讲：delay 与 main 的每一句
+### 3.7 代码逐行讲：delay 与 main 的每一句
 
 **`#ifndef __DELAY_H / #define / #endif`**
 

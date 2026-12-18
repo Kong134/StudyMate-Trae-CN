@@ -23,7 +23,7 @@
     <span class="badge ghost">90 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 先分清三个概念</a></li><li><a href="#sec-2">2. Flash 分区：先画地图再动手</a></li><li><a href="#sec-3">3. 跳转：四件事，顺序不能错</a></li><li><a href="#sec-4">4. 升级流程：一次完整的 IAP</a></li><li><a href="#sec-5">5. 算一算</a></li><li><a href="#sec-6">6. 跳转失败的排查表</a></li><li><a href="#sec-7">7. 动手项目</a></li><li><a href="#sec-8">8. 本课小结</a></li><li><a href="#sec-9">9. 课程收尾</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 先分清三个概念</a></li><li><a href="#sec-2">2. Flash 分区：先画地图再动手</a></li><li><a href="#sec-3">3. 跳转：四件事，顺序不能错</a></li><li><a href="#sec-4">4. 升级流程：一次完整的 IAP</a></li><li><a href="#sec-5">5. 算一算</a></li><li><a href="#sec-6">6. 跳转失败的排查表</a></li><li><a href="#sec-7">7. 动手项目</a></li><li><a href="#sec-8">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-9">8. 本课小结</a></li><li><a href="#sec-10">9. 课程收尾</a></li></ol></nav>
   
 <section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><p><strong>Bootloader 工程</strong>：</p>
 <ul>
@@ -57,6 +57,9 @@
 <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：说清 Bootloader 和 App 在 Flash 里怎么分区；写出&quot;关中断 → 设栈顶 → 设向量表 → 跳转&quot;的跳转代码；让 App 在偏移地址上正常跑中断；用串口把新固件分包写进 Flash 并校验；知道跳转失败最常见的原因和救砖方法。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>一个装在现场的设备，固件有 bug 要修，你不可能每次都爬上去拆开、接 ST-Link。<strong>IAP（In-Application Programming）</strong> 就是让设备通过串口、CAN、4G 自己接收新固件并升级。</p>
 <p>这一课把前面学的 <strong>UART（s12）+ 内部 Flash（s16）</strong> 组合成一个真正有用的功能。</p>
@@ -433,6 +436,110 @@ void Error_Handler(void)
 <p>因为中断向量还指向 <code>0x08000000</code>，那里是 Bootloader 的向量表，App 的处理函数地址根本不在里面。</p>
 <p><strong>判断方法</strong>：在 App 的 <code>SysTick_Handler</code> 里打断点，如果永远不进，就是 VTOR 没设。</p>
 </section>
+<h3>底层原理（HAL 视角）</h3>
+<p><strong>① 分区：三个地址从哪来</strong></p>
+<table>
+<thead>
+<tr>
+<th>区域</th>
+<th>地址</th>
+<th>大小</th>
+<th>换算成页（1KB/页）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Bootloader</td>
+<td><code>0x0800_0000</code></td>
+<td>12KB</td>
+<td>页 0~11</td>
+</tr>
+<tr>
+<td>App</td>
+<td><code>0x0800_3000</code></td>
+<td>50KB（到 <code>0x0800_F7FF</code>）</td>
+<td>页 12~剩余</td>
+</tr>
+<tr>
+<td>升级请求页</td>
+<td><code>0x0800_F800</code></td>
+<td>1KB</td>
+<td>倒数第 2 页</td>
+</tr>
+<tr>
+<td>状态页</td>
+<td><code>0x0800_FC00</code></td>
+<td>1KB</td>
+<td>最后一页（页 63）</td>
+</tr>
+</tbody></table>
+<p><code>0x3000 = 12 × 1024</code>。这个数必须同时出现在<strong>三处</strong>，少一处就起不来：</p>
+<ol>
+<li>App 工程链接脚本的 <code>FLASH ORIGIN = 0x08003000;</code></li>
+<li>App 的向量表偏移 <code>SCB-&gt;VTOR = 0x08003000</code>（或 <code>VECT_TAB_OFFSET = 0x3000</code>）</li>
+<li>Bootloader 里 <code>#define APP_ADDR 0x08003000</code></li>
+</ol>
+<p><strong>② 跳转前：关中断 + 复位外设</strong></p>
+<pre><code class="language-c">__disable_irq();                 /* CPSID i：PRIMASK = 1，除 NMI/HardFault 全关 */
+HAL_RCC_DeInit();                /* RCC-&gt;CR/CFGR/APB1ENR/APB2ENR 回复位值：PLL、HSE 全关，SYSCLK 回 HSI */
+HAL_DeInit();                    /* HAL 的空钩子：声明&quot;Bootloader 这层到此结束&quot; */
+SysTick-&gt;CTRL = 0;               /* 停 tick，否则 App 还没配好就被 SysTick 中断打断 */
+SysTick-&gt;LOAD = 0; SysTick-&gt;VAL = 0;
+for (int i = 0; i &lt; 8; i++) {
+    NVIC-&gt;ICER[i] = 0xFFFFFFFFU; /* 写 1 关闭第 i 组 32 个外设中断 */
+    NVIC-&gt;ICPR[i] = 0xFFFFFFFFU; /* 写 1 清挂起位（和 EXTI-&gt;PR 一样是&quot;写 1 清&quot;） */
+}
+</code></pre>
+<p>为什么必须这么彻底：<code>__disable_irq()</code> 只关 CPU 的中断总开关，<strong>NVIC 里已挂起的标志还在</strong>。一旦 App 里 <code>__enable_irq()</code>，这些旧标志立刻按<strong>新的向量表</strong>去取处理函数——Bootloader 的串口中断号在 App 里可能是别的外设，直接跑飞。8 组是因为 Cortex-M3 最多 240 个外设中断，<code>ICER/ICPR</code> 每 32 个一条。</p>
+<p><strong>③ 设置 MSP：为什么必须最后做</strong></p>
+<p><code>__set_MSP(sp)</code> 编译成一条 <code>MSR MSP, r0</code>。执行完这一句，当前 C 函数的<strong>局部变量、返回地址全都不在原栈上了</strong>（栈已经换成 App 的），所以：</p>
+<ul>
+<li>这之后<strong>不能再调用普通函数</strong>（普通函数一进门就压栈、返回时要弹出，栈已经换了）；</li>
+<li>所以 <code>__enable_irq()</code>（<code>CPSIE i</code>）和跳转都必须是不依赖栈的 intrinsic / 直接 <code>blx</code>；</li>
+<li>所以 <code>SCB-&gt;VTOR = ...</code> 必须放在 <code>__set_MSP()</code> <strong>之前</strong>。</li>
+</ul>
+<p><strong>④ 函数指针跳转：一条 <code>BLX</code></strong></p>
+<pre><code class="language-c">typedef void (*pFunction)(void);
+uint32_t pc = *(volatile uint32_t *)(app_addr + 4U);   /* 向量表第 2 个字 = Reset_Handler */
+((pFunction)pc)();                                     /* 编译成 BLX R3（Thumb）*/
+</code></pre>
+<p>向量表第一个字是<strong>栈顶值</strong>（给它 <code>MSP</code>），第二个字才是<strong>复位向量</strong>——这就是 <code>app_addr</code> 和 <code>app_addr + 4</code> 的区别，搞反了就是&quot;跳到一个地址值当栈顶&quot;。</p>
+<p>Cortex-M 只用 Thumb 指令，向量里的地址<strong>天然是奇数</strong>（bit0 = 1 表示 Thumb 状态）。x86 思维里&quot;函数指针要 <code>|1</code>&quot;是 ARM7 时代的事，Cortex-M 不需要手动加，加了反而多余。</p>
+<p><strong>⑤ <code>VECT_TAB_OFFSET</code> 与 <code>SCB-&gt;VTOR</code></strong></p>
+<p><code>SCB-&gt;VTOR</code> 在 <code>0xE000_ED08</code>，有效位是 <code>[31:7]</code>，也就是说<strong>偏移必须 128 字节对齐</strong>（<code>0x3000</code> 显然满足）。CubeMX 生成的 <code>system_stm32f1xx.c</code> 里有：</p>
+<pre><code class="language-c">/* SystemInit() 里 */
+SCB-&gt;VTOR = FLASH_BASE | VECT_TAB_OFFSET;   /* FLASH_BASE = 0x08000000 */
+</code></pre>
+<p>所以两条路二选一：改 <code>#define VECT_TAB_OFFSET 0x3000U</code>（跟着库走），或在 <code>main()</code> 第一行写 <code>SCB-&gt;VTOR = 0x08003000U</code>（本课选这条，看得见）。<strong>两处都改也不会错，但只改一处时必须是最先执行的那一处</strong>——晚于任何一次中断，都会先跑错一次向量。</p>
+<p><strong>⑥ BOOT0/BOOT1 与串口下载</strong></p>
+<table>
+<thead>
+<tr>
+<th>BOOT1</th>
+<th>BOOT0</th>
+<th>复位后从哪启动</th>
+<th>映射到 <code>0x0000_0000</code> 的是</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>x</td>
+<td>0</td>
+<td><strong>主 Flash <code>0x0800_0000</code></strong></td>
+<td>Flash（你自己的程序）</td>
+</tr>
+<tr>
+<td>0</td>
+<td>1</td>
+<td><strong>系统存储器（ST Boot ROM）</strong></td>
+<td>ST 出厂的串口下载程序</td>
+</tr>
+<tr>
+<td>1</td>
+<td>1</td>
+<td>内部 SRAM</td>
+<td>SRAM（调试用，掉电即失）</td>
+</tr>
+</tbody></table>
+<p>两个引脚在<strong>复位上升沿被采样</strong>，然后决定 <code>0x0000_0000</code> 别名到哪块存储。所以把 BOOT0 拉高再复位，CPU 根本不看你的 Flash，跑的是 ST 的 Boot ROM——它用 <strong>USART1（PA9/PA10）</strong> 等串口等下载命令，这就是&quot;救砖&quot;的物理基础。Boot ROM 自己用内部 HSI 8MHz，和你工程里的时钟配置无关。</p>
 <hr>
 <h2 id="sec-4">4. 升级流程：一次完整的 IAP</h2>
 <p>以&quot;串口接收新固件&quot;为例，最朴素的单区方案：</p>
@@ -1778,7 +1885,226 @@ void Error_Handler(void)
 <p><strong>哪些没写、默认值是多少</strong>：两个工程的 <code>usart.c</code> 都是 115200-8-N-1；App 工程<strong>不要开</strong> USART 的 RXNE 中断（否则 <code>HAL_UART_Receive</code> 轮询和中断抢同一个 DR）；Bootloader 的链接脚本默认 <code>LENGTH = 64K</code>，编译后必须用 Build Analyzer 确认不超过 12KB，否则会覆盖 0x08003000 起的 App；<code>system_stm32f1xx.c</code> 在 Bootloader 里 <code>VECT_TAB_OFFSET = 0x0</code>，在 App 里可以是 <code>0x3000</code>（或按本课在 <code>main()</code> 里设 VTOR，二者只取其一）；启动文件、<code>Drivers/</code>、<code>stm32f1xx_hal_msp.c</code> 全部由 CubeMX 生成。</p>
 </section>
 <hr>
-<h2 id="sec-8">8. 本课小结</h2>
+<h2 id="sec-8">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>先看总表（顺序就是 Bootloader 上电后实际执行的顺序），再逐条拆：</p>
+<table>
+<thead>
+<tr>
+<th>调用</th>
+<th>实际动作</th>
+<th>碰的寄存器/地址</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>BSP_ReqCheck()</code></td>
+<td>读请求页第一个字，比对 <code>&#39;UPGR&#39;</code></td>
+<td>地址 <code>0x0800F800</code>（普通读）</td>
+</tr>
+<tr>
+<td><code>IAP_Begin()</code></td>
+<td>写指针复位到 <code>APP_ADDR</code>，计数清零</td>
+<td>无（两个静态变量）</td>
+</tr>
+<tr>
+<td><code>BSP_UartGetByte()</code> → <code>HAL_UART_Receive()</code></td>
+<td>轮询 <code>RXNE</code> 后读 <code>DR</code></td>
+<td><code>USART1-&gt;SR</code> bit5、<code>USART1-&gt;DR</code></td>
+</tr>
+<tr>
+<td><code>ErasePage()</code> → <code>HAL_FLASHEx_Erase()</code></td>
+<td><code>CR.PER</code> → <code>AR</code> → <code>CR.STRT</code> → 等 <code>SR.BSY</code></td>
+<td><code>FLASH-&gt;CR/AR/SR</code></td>
+</tr>
+<tr>
+<td><code>WritePacketData()</code> → <code>HAL_FLASH_Program()</code></td>
+<td><code>CR.PG=1</code> → 写半字 → 等 <code>BSY</code> → 清 <code>PG</code></td>
+<td><code>FLASH-&gt;CR/SR</code> + 目标地址</td>
+</tr>
+<tr>
+<td><code>Crc32()</code> / <code>Crc16Update()</code></td>
+<td>纯软件移位异或</td>
+<td>无</td>
+</tr>
+<tr>
+<td><code>Boot_VerifyAndFinish()</code></td>
+<td>读向量表 8 字节 + 整区 CRC32 + 写状态页</td>
+<td>地址 <code>0x08003000</code>、<code>0x0800FC00</code></td>
+</tr>
+<tr>
+<td><code>BSP_ParamSave()</code> / <code>BSP_ReqClear()</code></td>
+<td>擦状态页/请求页 + 半字写</td>
+<td><code>FLASH-&gt;KEYR/CR/AR/SR</code></td>
+</tr>
+<tr>
+<td><code>BSP_UartSendByte()</code></td>
+<td>等 <code>TXE</code> 后写 <code>DR</code></td>
+<td><code>USART1-&gt;SR</code> bit7、<code>USART1-&gt;DR</code></td>
+</tr>
+<tr>
+<td><code>JumpToApp()</code></td>
+<td>关中断、复位 RCC/外设、设 VTOR、设 MSP、<code>BLX</code></td>
+<td><code>PRIMASK</code>、<code>RCC-&gt;CR/CFGR</code>、<code>NVIC-&gt;ICER/ICPR</code>、<code>SCB-&gt;VTOR</code>、<code>MSP</code></td>
+</tr>
+<tr>
+<td><code>SCB-&gt;VTOR = APP_VECT_TAB</code>（App 侧）</td>
+<td>向量表搬到 <code>0x08003000</code></td>
+<td><code>SCB-&gt;VTOR</code>（<code>0xE000ED08</code>）</td>
+</tr>
+<tr>
+<td><code>NVIC_SystemReset()</code>（App 侧）</td>
+<td>置 <code>SYSRESETREQ</code>，等复位</td>
+<td><code>SCB-&gt;AIRCR</code> bit2</td>
+</tr>
+<tr>
+<td><code>App_UpgradeTick()</code></td>
+<td>10ms 轮询收 1 字节，拼成命令行</td>
+<td><code>USART1-&gt;SR/DR</code></td>
+</tr>
+</tbody></table>
+<h3>第 1 句：<code>BSP_ReqCheck()</code> —— 升级请求只是个魔数</h3>
+<pre><code class="language-c">uint32_t v;
+memcpy(&amp;v, (const void *)0x0800F800U, sizeof(v));
+return (v == 0x55504752U) ? 1U : 0U;      /* &#39;UPGR&#39; */
+</code></pre>
+<ul>
+<li>做什么：读请求页第一个 32 位字，等于 <code>&#39;UPGR&#39;</code> 就认为&quot;App 要求升级&quot;。</li>
+<li>寄存器：不碰外设，内部 Flash 可以直接当内存读（<code>0x0800F800</code> 是普通地址）。</li>
+<li>为什么用魔数而不是标志位：Flash 擦除后是 <code>0xFFFFFFFF</code>，任何&quot;非全 1&quot;的值都能当标记，魔数只是更好认。</li>
+<li>写错会怎样：请求页地址和 App 的 <code>REQ_ADDR</code> 不一致 → App 写了请求，Bootloader 读不到，现象是&quot;发 upgrade 后重启又进 App&quot;。</li>
+</ul>
+<h3>第 2 句：<code>IAP_ReceiveAll()</code> 里的 <code>ReadExact</code></h3>
+<pre><code class="language-c">for (uint16_t i = 0; i &lt; len; i++) {
+    if (BSP_UartGetByte(&amp;buf[i], timeout_ms) == 0U) { return 0; }
+}
+/* BSP_UartGetByte → HAL_UART_Receive(&amp;huart1, b, 1, timeout) → 等 SR.RXNE → 读 DR */
+</code></pre>
+<ul>
+<li>做什么：阻塞式逐字节收，每个字节有独立超时。</li>
+<li>寄存器：<code>USART1-&gt;SR</code> 的 <code>RXNE</code>(bit5)，<code>USART1-&gt;DR</code>（<strong>读 <code>DR</code> 自动清 <code>RXNE</code></strong>）。</li>
+<li>为什么 Bootloader 用阻塞收：升级模式下除了收包没别的事，阻塞最简单，也不用开中断和环形缓冲。</li>
+<li>写错会怎样：超时给 1000ms 却要求&quot;5 秒内没帧头就 NAK&quot; → 状态机卡在 <code>ReadExact</code> 里，现象是&quot;发错一个字节就再也不响应&quot;。</li>
+</ul>
+<h3>第 3 句：<code>ErasePage()</code> → <code>HAL_FLASHEx_Erase()</code></h3>
+<pre><code class="language-c">er.TypeErase   = FLASH_TYPEERASE_PAGES;
+er.PageAddress = addr;        /* 必须页首，1KB 对齐 */
+er.NbPages     = 1;
+HAL_FLASH_Unlock();           /* KEYR：0x45670123 → 0xCDEF89AB */
+HAL_FLASHEx_Erase(&amp;er, &amp;page_err);   /* CR.PER → AR → CR.STRT → 等 SR.BSY */
+HAL_FLASH_Lock();
+</code></pre>
+<ul>
+<li>做什么：擦掉一页，把它变回全 <code>0xFF</code>。</li>
+<li>寄存器：<code>FLASH-&gt;KEYR</code>、<code>CR</code>（<code>PER</code>/<code>STRT</code>/<code>LOCK</code>）、<code>AR</code>、<code>SR</code>（<code>BSY</code>/<code>PGERR</code>/<code>WRPRTERR</code>）。</li>
+<li>为什么每页单独解锁/上锁：<code>HAL_FLASHEx_Erase</code> 之后再次编程需要重新解锁窗口，本课把它包成独立函数，谁都别指望&quot;一次解锁干到底&quot;。</li>
+<li>写错会怎样：<code>PageAddress</code> 传了页中间地址 → 硬件按页首截断或直接报错，现象是&quot;擦完还是旧数据&quot;或&quot;擦错页把 App 开头擦掉&quot;。</li>
+</ul>
+<h3>第 4 句：<code>WritePacketData()</code> 的半字拼装</h3>
+<pre><code class="language-c">for (uint16_t i = 0; i &lt; len; i += 2U) {
+    uint16_t half = data[i];
+    half |= (i + 1U &lt; len) ? (uint16_t)(data[i + 1U] &lt;&lt; 8) : 0xFF00U;  /* 奇数长度补 0xFF */
+    HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, addr + i, half);
+}
+</code></pre>
+<ul>
+<li>做什么：把字节流按小端拼成 16 位半字，逐个写进 Flash。</li>
+<li>寄存器：<code>FLASH-&gt;CR</code> 的 <code>PG</code>(bit0)、<code>SR</code> 的 <code>BSY</code>(bit0)/<code>PGERR</code>(bit2)。</li>
+<li>为什么奇数长度补 <code>0xFF</code>：Flash 擦除态是 <code>0xFF</code>，补 <code>0xFF</code> 等于&quot;这一字节不写&quot;，保持原样。</li>
+<li>写错会怎样：按字节 <code>i++</code> 调 <code>HAL_FLASH_Program</code> → 每次都写坏相邻字节（半字编程会覆盖 2 字节），校验必然失败。</li>
+</ul>
+<h3>第 5 句：<code>IAP_WritePacket()</code> 的&quot;页首才擦&quot;</h3>
+<pre><code class="language-c">if ((s_write_addr + len) &gt; APP_END_ADDR) { return 0; }   /* 不许写穿到请求页 */
+if ((s_write_addr % PAGE_SIZE) == 0U) { ErasePage(s_write_addr); }
+WritePacketData(s_write_addr, data, len);
+s_write_addr += (uint32_t)((len + 1U) &amp; ~1U);            /* 半字对齐 */
+</code></pre>
+<ul>
+<li>做什么：每页只擦一次，然后按半字写；写指针按 2 字节对齐前进。</li>
+<li>寄存器：间接用 <code>FLASH-&gt;CR/AR/SR</code>（在 <code>ErasePage</code>/<code>WritePacketData</code> 里）。</li>
+<li>为什么 512 字节一包正好是半页：页 1KB = 两包，<code>addr % 1024 == 0</code> 恰好落在页首。</li>
+<li>写错会怎样：重传同一包时地址回到页中间，不会再擦 → 第二次写是&quot;旧值 &amp; 新值&quot;，结果乱码（就是 4.2 那条警告）。</li>
+</ul>
+<h3>第 6 句：<code>Boot_VerifyAndFinish()</code> 的三道体检</h3>
+<pre><code class="language-c">if (fw_size &lt; 8U || fw_size &gt; (0x0800F800U - APP_ADDR)) { return 0; }   /* 长度 */
+sp = *(volatile uint32_t *)APP_ADDR;                                    /* 栈顶 */
+pc = *(volatile uint32_t *)(APP_ADDR + 4U);                             /* 复位向量 */
+if ((sp &amp; 0x2FFE0000U) != 0x20000000U) { return 0; }                    /* 栈顶必须在 SRAM */
+if (pc &lt; APP_ADDR || pc &gt;= 0x0800F800U) { return 0; }                   /* PC 必须在 App 区 */
+crc = Crc32((const uint8_t *)APP_ADDR, fw_size);                        /* 整区 CRC32 */
+if (crc != expected_crc) { return 0; }
+</code></pre>
+<ul>
+<li>做什么：长度、向量表、整区 CRC 三重校验，全过才写状态页。</li>
+<li>寄存器：不碰外设，读的是 Flash 地址（<code>0x08003000</code> 起）。</li>
+<li>为什么栈顶用 <code>0x2FFE0000</code> 掩码：它检查&quot;高 15 位是不是 <code>0x20000</code>&quot;，等价于&quot;落在 <code>0x2000_0000~0x2001_FFFF</code>&quot;，容得下 20KB SRAM 的顶。</li>
+<li>写错会怎样：只检查前 8 字节不查 CRC → 写了一半的 App 向量表往往正好完整，跳过去执行 <code>0xFFFFFFFF</code> 直接 HardFault，而且每次上电都砖。</li>
+</ul>
+<h3>第 7 句：<code>BSP_ParamSave()</code> / <code>BSP_ReqClear()</code></h3>
+<pre><code class="language-c">tmp.crc16 = Crc16((const uint8_t *)&amp;tmp, offsetof(BootParam_t, crc16));
+ErasePage(BOOT_PARAM_ADDR);                       /* 0x0800FC00 */
+for (i = 0; i &lt; (sizeof(BootParam_t)+1U)/2U; i++) {
+    HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, BOOT_PARAM_ADDR + i*2U, src[i]);
+}
+</code></pre>
+<ul>
+<li>做什么：整页擦 → 半字写状态（<code>magic</code>、<code>app_valid</code>、版本、长度、CRC32）。</li>
+<li>寄存器：<code>FLASH-&gt;KEYR/CR/AR/SR</code>。</li>
+<li>为什么结构体自带 <code>crc16</code>：擦除后写到一半断电，<code>magic</code> 可能已经对、后面是旧的，只有覆盖整段的 CRC 能发现半成品。</li>
+<li>写错会怎样：请求页和状态页共用一页 → App 写升级请求时把&quot;App 有效&quot;标志一起擦掉，重启后 Bootloader 判定无 App。</li>
+</ul>
+<h3>第 8 句：<code>JumpToApp()</code> 的十行</h3>
+<pre><code class="language-c">uint32_t sp = *(volatile uint32_t *)app_addr;          /* 第 1 个字：栈顶 */
+uint32_t pc = *(volatile uint32_t *)(app_addr + 4U);   /* 第 2 个字：复位向量 */
+if ((sp &amp; 0x2FFE0000U) != 0x20000000U) { return; }     /* 空片/没烧好就别跳 */
+__disable_irq();                                        /* CPSID i */
+HAL_RCC_DeInit();                                       /* 时钟回 HSI，PLL/HSE 全关 */
+HAL_DeInit();
+SysTick-&gt;CTRL = 0; SysTick-&gt;LOAD = 0; SysTick-&gt;VAL = 0;
+for (i = 0; i &lt; 8; i++) { NVIC-&gt;ICER[i] = 0xFFFFFFFFU; NVIC-&gt;ICPR[i] = 0xFFFFFFFFU; }
+SCB-&gt;VTOR = app_addr;                                   /* 向量表指到 App */
+__set_MSP(sp);                                          /* MSR MSP, r0：换栈，之后不能再调函数 */
+__enable_irq();                                         /* CPSIE i */
+((pFunction)pc)();                                      /* BLX R3 */
+</code></pre>
+<ul>
+<li>做什么：用软件手工模拟一次复位，把 CPU 交给 App。</li>
+<li>寄存器：<code>PRIMASK</code>、<code>RCC-&gt;CR/CFGR</code>、<code>SysTick-&gt;CTRL/LOAD/VAL</code>、<code>NVIC-&gt;ICER/ICPR</code>、<code>SCB-&gt;VTOR</code>、<code>MSP</code>。</li>
+<li>为什么 <code>SCB-&gt;VTOR</code> 在 <code>__set_MSP</code> 之前：换栈之后连一次普通函数调用都不该有，凡是&quot;还要用当前栈&quot;的事情都必须排在前面。</li>
+<li>写错会怎样：漏 <code>SCB-&gt;VTOR</code> → App 里一切中断（SysTick、串口）跳到 Bootloader 的向量表，<code>HAL_Delay</code> 卡死、串口一收就 HardFault；漏 <code>HAL_RCC_DeInit()</code> → App 重新配 PLL 时 <code>HSE</code> 已是开的，<code>HAL_RCC_OscConfig</code> 可能返回 <code>HAL_ERROR</code> 卡在 <code>Error_Handler</code>。</li>
+</ul>
+<h3>第 9 句：App 侧的 <code>SCB-&gt;VTOR = APP_VECT_TAB</code></h3>
+<pre><code class="language-c">int main(void)
+{
+  SCB-&gt;VTOR = 0x08003000U;    /* 必须在 HAL_Init() 之前，晚于任何中断都会错一次 */
+  HAL_Init();
+  ...
+}
+</code></pre>
+<ul>
+<li>做什么：告诉 CPU&quot;向量表不在 0x08000000，在 0x08003000&quot;。</li>
+<li>寄存器：<code>SCB-&gt;VTOR</code>（<code>0xE000_ED08</code>），低 7 位保留（128 字节对齐）。</li>
+<li>为什么第一行就设：<code>HAL_Init()</code> 里就会配 SysTick 并使能中断，晚一行就已经跳错一次。</li>
+<li>写错会怎样：设了 <code>0x08000000</code>（或干脆不设）→ 每次中断都进 Bootloader 的处理函数，现象就是 §3.1 末尾那条警告。</li>
+</ul>
+<h3>第 10 句：<code>NVIC_SystemReset()</code></h3>
+<pre><code class="language-c">SCB-&gt;AIRCR = (0x5FAU &lt;&lt; 16) | SCB_AIRCR_SYSRESETREQ_Msk;   /* 写 0x05FA0004 */
+</code></pre>
+<ul>
+<li>做什么：请求一次系统复位，芯片从头跑，回到 Bootloader。</li>
+<li>寄存器：<code>SCB-&gt;AIRCR</code>，高 16 位 <code>0x5FA</code> 是写入密钥（写错不生效），bit2 <code>SYSRESETREQ</code>。</li>
+<li>为什么不用 <code>HAL_NVIC_SystemReset</code> 之外的办法：跳回 <code>main</code> 不会重置外设和时钟，软复位才是&quot;真的重新上电&quot;。</li>
+<li>写错会怎样：忘了 <code>0x5FA</code> 密钥 → 复位请求被硬件忽略，现象是&quot;发了 upgrade 但没重启，Bootloader 也没进升级&quot;。</li>
+</ul>
+<h3>第 11 句：<code>App_UpgradeTick()</code> 的 10ms 轮询</h3>
+<pre><code class="language-c">if (HAL_UART_Receive(&amp;huart1, &amp;c, 1U, 10U) != HAL_OK) { return; }
+</code></pre>
+<ul>
+<li>做什么：每圈最多花 10ms 看有没有一个字节，没有就返回，不阻塞业务。</li>
+<li>寄存器：<code>USART1-&gt;SR</code> 的 <code>RXNE</code>、<code>USART1-&gt;DR</code>。</li>
+<li>为什么 App 用轮询、Bootloader 用阻塞：App 还要跑采集/显示，不能开花 10ms 以上；Bootloader 在升级模式下只干这一件事。</li>
+<li>写错会怎样：App 里也开了 <code>RXNEIE</code> → 中断和轮询抢同一个 <code>DR</code>，字节随机丢，现象是&quot;命令时灵时不灵&quot;。</li>
+</ul>
+<hr>
+<h2 id="sec-9">8. 本课小结</h2>
 <ul>
 <li><strong>Bootloader + App 两段程序</strong>：上电先跑 Bootloader，它决定升级还是跳转。</li>
 <li>分区要提前规划：<strong>Bootloader 预留按预计大小 ×2</strong>；App 上限 = 总容量 − Bootloader − 请求页 − 状态页。</li>
@@ -1801,7 +2127,7 @@ void Error_Handler(void)
 </ul>
 </section>
 <hr>
-<h2 id="sec-9">9. 课程收尾</h2>
+<h2 id="sec-10">9. 课程收尾</h2>
 <p>到这里，<code>s1 ~ s20</code> 全部走完。回头看这条线：</p>
 <table>
 <thead>

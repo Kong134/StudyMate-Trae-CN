@@ -27,7 +27,11 @@ duration: 60
 ## 这一课要解决的问题
 
 ::: goal
-读完你能：说清 SysTick 的三个寄存器怎么工作；解释 `HAL_Delay` 的实现和两个致命缺陷；用"时间戳差值法"写出同时跑三个周期任务的非阻塞框架；知道 49 天溢出的坑怎么绕。
+读完你能：说清 SysTick 的四个寄存器怎么工作；解释 `HAL_Delay` 的实现和两个致命缺陷；用"时间戳差值法"写出同时跑三个周期任务的非阻塞框架；知道 49 天溢出的坑怎么绕。
+:::
+
+::: note 这一课不需要配合视频
+原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。
 :::
 
 前面的代码里，`HAL_Delay(500)` 已经用了三次，但它是**阻塞**的。这一课把这件事解决掉，顺便把"中断"的门推开一条缝。
@@ -36,13 +40,14 @@ duration: 60
 
 ## 1. SysTick 是什么
 
-SysTick 是 **Cortex-M3 内核自带**的定时器，不属于任何厂商的外设。它只有三个寄存器：
+SysTick 是 **Cortex-M3 内核自带**的定时器，不属于任何厂商的外设。它有四个寄存器，排在一起，从 `0xE000_E010` 开始：
 
 | 寄存器 | 作用 |
 | --- | --- |
 | `LOAD` | 重装值。计数器从多少开始倒数 |
 | `VAL` | 当前值。每来一个时钟减 1 |
 | `CTRL` | 控制：使能、时钟源选择、中断使能 |
+| `CALIB` | 只读校准值（`TENMS`）。F103 上通常读回 0，本课不用，认识它就行 |
 
 工作方式：`VAL` 从 `LOAD` 开始**递减**到 0 → 产生一次中断 → 自动重装 `LOAD` → 继续。
 
@@ -93,6 +98,65 @@ SysTick 是 **Cortex-M3 内核自带**的定时器，不属于任何厂商的外
 
 这个"+1"在定时器和 SysTick 里到处都是，是计算题最常见的失分点。记住：**寄存器值 = 想要的计数次数 − 1**；LOAD/ARR 都要减 1。
 :::
+
+### 底层原理（HAL 视角）
+
+SysTick 的四个寄存器是连着的，基地址 `0xE000_E010`，在内核私有外设区，**不走 APB 总线**（所以开不开 RCC 时钟都和它无关）：
+
+| 寄存器 | 地址 | 位域 | 一句话 |
+| --- | --- | --- | --- |
+| `CTRL` | `0xE000_E010` | bit0 `ENABLE`、bit1 `TICKINT`、bit2 `CLKSOURCE`、bit16 `COUNTFLAG`（只读） | 开不开、要不要中断、用哪个时钟 |
+| `LOAD` | `0xE000_E014` | 只有低 24 位有效（`RELOAD`） | 从多少开始倒数 |
+| `VAL` | `0xE000_E018` | 低 24 位 | 现在数到几；**写任意值 = 清零** |
+| `CALIB` | `0xE000_E01C` | bit23:0 `TENMS`、bit30 `SKEW`、bit31 `NOREF` | 只读校准值，F103 上通常读回 0，本课不用 |
+
+`CTRL` 里真正要管的就三位：
+
+| 位 | 名字 | 置 1 的意思 | 写错会怎样 |
+| --- | --- | --- | --- |
+| bit0 | `ENABLE` | 计数器开始跑 | 不置 1：`VAL` 永远是 0，`uwTick` 不涨，`HAL_Delay` 死等 |
+| bit1 | `TICKINT` | 数到 0 时产生中断 | 不置 1：计数器照跑、`VAL` 照样回绕，但 `SysTick_Handler` 一次都不进 |
+| bit2 | `CLKSOURCE` | 用内核时钟 `HCLK` = 72MHz；清 0 改用 `HCLK/8` = 9MHz | 配成 0 而 `LOAD` 还按 72MHz 算：一个 tick 变 8ms，`HAL_Delay(500)` 要等 4 秒 |
+
+**为什么 `LOAD` 要填「次数 − 1」**：计数器从 `LOAD` 数到 0 是**闭区间**，`LOAD`、`LOAD−1`、…、1、0 一共 `LOAD+1` 个数。要 72000 个 72MHz 周期（= 1ms），就填 71999；填 72000 会变成 72001 次，慢 0.0014%。
+
+**为什么单次最多只能定时 233ms**：`LOAD` 只有 24 位，最大 `0x00FF_FFFF` = 16777215，共 16777216 个周期：
+
+$$T_{max} = \frac{16\,777\,216}{72\,000\,000} \approx 0.233\text{ s}$$
+
+所以 SysTick 天生做不了"一次等 1 秒"——`HAL_Delay(1000)` 是靠**累计 1000 次 1ms 中断**实现的。同理，想做 500ms 的"一次定时"，只能让中断记数（`if (++n >= 500)`），不能改 `LOAD`。
+
+`HAL_Init()` 里那几行配置，写成寄存器就是：
+
+```c
+/* HAL_SYSTICK_Config(SystemCoreClock / 1000) 的等价代码 */
+SysTick->LOAD = 72000 - 1;                    /* 0xE000_E014：72000 个周期 = 1ms */
+SysTick->VAL  = 0;                            /* 0xE000_E018：清零，顺手清 COUNTFLAG */
+SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk    /* bit2 = 1，用 72MHz HCLK */
+              | SysTick_CTRL_TICKINT_Msk      /* bit1 = 1，数到 0 进中断 */
+              | SysTick_CTRL_ENABLE_Msk;      /* bit0 = 1，开始倒数 */
+
+SCB->SHP[11] = (uint8_t)(15U << 4);           /* SysTick_IRQn = -1，优先级落在 SHPR3 的 bit31:24 */
+```
+
+SysTick 的优先级**不在 `NVIC->IP[]` 里**：`SysTick_IRQn` 是内核异常号 **−1**，`HAL_NVIC_SetPriority()` 遇到负数会改去写 `SCB->SHP[11]`（`SHPR3` 的 bit31:24，字节地址 `0xE000_ED23`）。`SVCall`、`PendSV` 同理。所以查"为什么 SysTick 优先级没生效"时，别在 `NVIC` 区找。
+
+`uwTick` 这条链只有三个环节，而且**没有第二个寄存器要碰**：
+
+```text
+SysTick 数到 0（硬件置 COUNTFLAG、NVIC 挂起）
+  → SysTick_Handler()      /* Core/Src/stm32f1xx_it.c；进异常时挂起位由硬件自动清 */
+      → HAL_IncTick()      /* Drivers/.../stm32f1xx_hal.c：uwTick += uwTickFreq */
+          → uwTick         /* volatile uint32_t，开机以来的毫秒数 */
+              → HAL_GetTick()   /* 就一句 return uwTick; */
+                  → HAL_Delay() /* 忙等：反复比较 (HAL_GetTick() - tickstart) < wait */
+```
+
+- `HAL_IncTick()` 是 `__weak` 函数，允许你重写（比如顺便喂狗）。重写时**必须保留 `uwTick += uwTickFreq;`**，丢了它全工程的 `HAL_GetTick()` 都停在 0。
+- `uwTickFreq` 默认是 `HAL_TICK_FREQ_1KHZ`（值 1），所以"1 个 tick = 1ms"。`HAL_InitTick()` 的重装值 = `SystemCoreClock / (1000 / uwTickFreq)`；主频改了而没重算，延时就会整体按比例偏。
+- **中断里不用清标志**：SysTick 的 `COUNTFLAG` 只在读 `CTRL` 时有意义，中断挂起位在进入异常时由硬件清掉。这一点和 EXTI 的 `PR`（必须手写 1 清，s8 讲）正好相反，是最容易混的一处。
+
+为什么 `HAL_Init()` 必须写在 `SystemClock_Config()` 前面：`HAL_Init()` 这一次按复位后的 8MHz 算出 `LOAD = 7999`；紧接着 `SystemClock_Config()` 里的 `HAL_RCC_ClockConfig()` **结尾会再调一次 `HAL_InitTick()`**，按新的 72MHz 重算成 71999。所以这个顺序是写死的。反过来说，如果你绕过 HAL、直接改 RCC 寄存器把主频抬上去，`LOAD` 仍停在按 8MHz 算的 7999——一个 tick 只剩 `8000/72MHz ≈ 111μs`，`HAL_Delay(1000)` 会只等约 111ms，所有时间相关的逻辑快 9 倍。
 
 ---
 
@@ -991,6 +1055,149 @@ void Error_Handler(void)
 
 **验收对照**：Live Expressions 里同时放 `g_beat`、`uwTick`、`GPIOA->IDR` 的第 0 位；按住按键时第 0 位变 0，松手瞬间 `g_beat` 归零，而闪灯节奏完全不受影响。
 :::
+
+## 代码逐行讲：每个函数改了哪个寄存器
+
+先看总表（顺序就是上电后实际执行的顺序），再逐条拆：
+
+| 调用 | 实际动作 | 碰的寄存器/地址 |
+| --- | --- | --- |
+| `HAL_Init()` | 设优先级分组 + 配 1ms 时基 + 设 SysTick 优先级 | `SCB->AIRCR`、`SysTick->LOAD/VAL/CTRL`、`SCB->SHP[11]` |
+| `HAL_GetTick()` | `return uwTick;` | 不碰硬件（读 SRAM 里的全局变量） |
+| `HAL_Delay(n)` | 忙等 `HAL_GetTick()` 的差值够 n | 同上，一个寄存器都不碰 |
+| `HAL_IncTick()` | `uwTick += uwTickFreq;` | 无 |
+| `SystemClock_Config()` | HSE + PLL×9、总线分频、Flash 等待 | `RCC->CR`、`RCC->CFGR`、`FLASH->ACR` |
+| `__HAL_RCC_GPIOC_CLK_ENABLE()` | APB2ENR 的 bit4 置 1 | `RCC->APB2ENR` |
+| `HAL_GPIO_Init()` | 按模式写 CRL/CRH 那 4 位 | `GPIOC->CRL`、`GPIOA->CRL` |
+| `HAL_GPIO_WritePin()` | 置位写 BSRR 低位，复位写 BRR | `GPIOC->BSRR` / `BRR` |
+| `HAL_GPIO_TogglePin()` | 读 ODR 再写 BSRR | `GPIOC->ODR`、`BSRR` |
+| `HAL_GPIO_ReadPin()` | 读 IDR 的第 n 位 | `GPIOA->IDR` |
+| `App_Sched_Init/Add/Run` | 只读写 `s_tasks[]` 这个数组 | 不碰硬件 |
+
+### 第 1 句：`HAL_Init()` —— 三件事，全在内核寄存器里
+
+```c
+HAL_NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_4);   /* SCB->AIRCR：4 位全给抢占级 */
+HAL_InitTick(TICK_INT_PRIORITY);                      /* 见下一条 */
+```
+
+- 做什么：定优先级分组、把 SysTick 配成 1ms 中断、把它的优先级压到最低（15）。
+- 寄存器：`SCB->AIRCR`（写它要带 `0x05FA` 钥匙）、`SysTick` 的三个、`SCB->SHP[11]`。
+- 为什么：全工程的 `HAL_GetTick()` / `HAL_Delay()` 都靠这一个中断推进；分组决定后续所有 `HAL_NVIC_SetPriority` 怎么解释那个字节。
+- 写错会怎样：整句注释掉 → `uwTick` 恒为 0，`HAL_Delay` 死等，时间戳框架永远不触发（灯一次都不闪）。
+
+### 第 2 句：`HAL_InitTick()` → `HAL_SYSTICK_Config()`
+
+```c
+HAL_SYSTICK_Config(SystemCoreClock / (1000U / uwTickFreq));   /* 72 000 000 / 1000 = 72000 */
+HAL_NVIC_SetPriority(SysTick_IRQn, 15, 0);
+```
+
+- 做什么：`HAL_SYSTICK_Config(72000)` 内部依次写 `LOAD = 72000 - 1`、`VAL = 0`、`CTRL = CLKSOURCE|TICKINT|ENABLE`。
+- 寄存器：`SysTick->LOAD/VAL/CTRL`；第二句写 `SCB->SHP[11]`（`SysTick_IRQn` 是 **−1**，属于内核异常，不落在 `NVIC->IP[]` 里）。
+- 为什么用 `SystemCoreClock` 而不是写死 72000：这个变量由 `SystemClock_Config()` 更新；写死的话，万一你以后把主频降到 36MHz，tick 就变成 2ms。
+- 写错会怎样：把 72000 直接当 `LOAD` 填进去 → 一个周期 72001 个时钟，慢 0.0014%（示波器看不出，做秒表一天差 1 秒多）。把优先级改成 0 → SysTick 每毫秒抢占一切中断，串口开始丢字节。
+
+### 第 3 句：`HAL_GetTick()`
+
+```c
+__weak uint32_t HAL_GetTick(void) { return uwTick; }
+```
+
+- 做什么：返回开机以来的毫秒数。就一句。
+- 寄存器：**没有**。`uwTick` 是 `stm32f1xx_hal.c` 里的 `volatile uint32_t` 全局变量。
+- 为什么这么便宜：它只读一次内存（约几个周期），所以 `if (now - last >= 500)` 这种判断放进主循环一点都不心疼。
+- 写错会怎样：自己另定义一个 `uint32_t tick;` 手工累加而忘了在中断里加 → 差值永远为 0，任务是"永不触发"；或者加了但没写 `volatile`，`while (HAL_GetTick() - t < 500);` 可能被编译器优化成死循环。
+
+### 第 4 句：`HAL_Delay()`
+
+```c
+uint32_t tickstart = HAL_GetTick();
+uint32_t wait      = Delay + (uint32_t)uwTickFreq;
+while ((HAL_GetTick() - tickstart) < wait) { /* 空转 */ }
+```
+
+- 做什么：把"现在"记下来，然后死循环读 `uwTick` 直到差值够。
+- 寄存器：**没有**。这是纯软件等待，硬件只负责每 1ms 让 `uwTick` 加 1。
+- 为什么不能用 `for (i = 0; i < 100000; i++);`：编译器可能直接删掉空循环，且循环次数和主频、优化等级强绑定。
+- 写错会怎样：在优先级高于 15 的中断里调用 → SysTick 抢不进来，`uwTick` 不动，死锁（本课 §3 缺陷二）。
+
+### 第 5 句：`SysTick_Handler()` → `HAL_IncTick()`
+
+```c
+void SysTick_Handler(void) { HAL_IncTick(); }          /* stm32f1xx_it.c，CubeMX 生成 */
+void HAL_IncTick(void)     { uwTick += (uint32_t)uwTickFreq; }
+```
+
+- 做什么：每 1ms 让 `uwTick` 加 1。
+- 寄存器：**不需要清任何标志**。SysTick 的 `COUNTFLAG` 不用管，NVIC 的挂起位在进入异常时由硬件清掉。
+- 为什么单独一层 `HAL_IncTick`：它是 `__weak` 的，方便你在不改生成代码的前提下重写（例如顺便喂独立看门狗）。
+- 写错会怎样：把这个函数体改成空 → `uwTick` 不涨，`HAL_Delay`、本课所有任务、s8 的 20ms 消抖窗口全部失效（消抖判断变成"永远超过 20ms"，等于没消抖）。
+
+### 第 6 句：`SystemClock_Config()` —— 谁把 8MHz 变成 72MHz
+
+| 语句 | 寄存器动作 |
+| --- | --- |
+| `RCC_OscInitStruct.HSEState = RCC_HSE_ON` | `RCC->CR` 的 bit16 `HSEON` 置 1，然后等 bit17 `HSERDY` |
+| `PLL.PLLMUL = RCC_PLL_MUL9` | `RCC->CFGR` 的 bit21:18 `PLLMUL = 0111`（×9） |
+| `PLL.PLLSource = HSE` | `RCC->CFGR` bit16 `PLLSRC = 1` |
+| `AHBCLKDivider = DIV1` / `APB1 = DIV2` / `APB2 = DIV1` | `RCC->CFGR` 的 `HPRE`(bit7:4)、`PPRE1`(bit10:8)、`PPRE2`(bit13:11) |
+| `SYSCLKSource = PLLCLK` | `RCC->CFGR` bit1:0 `SW = 10`，等 bit3:2 `SWS` 跟上 |
+| `FLASH_LATENCY_2` | `FLASH->ACR` 的 bit2:0 `LATENCY = 010`（72MHz 需要 2 个等待周期） |
+
+- 为什么 `APB1 = DIV2` 不影响定时器：`PCLK1 = 36MHz`，但 APB1 分频 ≠ 1 时定时器时钟会 ×2，TIM2/3/4 仍是 72MHz（s9 细讲）。SysTick 用的是 `HCLK`，和 APB1 无关，始终 72MHz。
+- 写错会怎样：`FLASH_LATENCY` 给少了 → 高频下取指出错，表现为随机 HardFault；把顺序写成先切 `SW` 再开 PLL → 切换失败，`HAL_RCC_ClockConfig` 返回错误，进 `Error_Handler()` 死循环。
+
+### 第 7~8 句：`MX_GPIO_Init()` 里那几条
+
+```c
+__HAL_RCC_GPIOA_CLK_ENABLE();       /* RCC->APB2ENR |= (1<<2) */
+__HAL_RCC_GPIOC_CLK_ENABLE();       /* RCC->APB2ENR |= (1<<4) */
+HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);  /* GPIOC->BSRR = 1<<13：先写电平 */
+HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);               /* GPIOC->CRH 的 bit23:20 ← 0b0010 */
+```
+
+- 为什么先 `WritePin` 再 `Init`：`ODR` 的初值决定引脚一变成输出就输出什么电平。反过来的话，配置完成的瞬间会输出复位值（低），PC13 是低电平点亮，灯会闪一下。
+- `GPIO_MODE_OUTPUT_PP` + `GPIO_SPEED_FREQ_LOW` → `CRH` 里那 4 位 `MODE=10`（2MHz）、`CNF=00`（推挽）。
+- 写错会怎样：漏掉 `__HAL_RCC_GPIOC_CLK_ENABLE()` → 写 `CRH` 无效、读 `IDR` 恒 0，灯怎么都不亮。
+
+### 第 9 句：`Key_Scan()` 里的两句
+
+```c
+if (HAL_GetTick() - last_scan < KEY_SCAN_MS) return KEY_NONE;   /* 只读内存，不阻塞 */
+raw = (HAL_GPIO_ReadPin(KEY_GPIO_Port, KEY_Pin) == GPIO_PIN_SET) ? 1 : 0;  /* 读 GPIOA->IDR bit0 */
+```
+
+- 做什么：10ms 才采一次样，采到的是 `IDR` 的实时电平。
+- 寄存器：`GPIOA->IDR`（只读）。注意**不是** `ODR`——读错了拿到的是"自己输出什么"，输入模式下没意义。
+- 为什么用时间戳而不是 `HAL_Delay(10)`：`HAL_Delay` 会让整个主循环停 10ms，闪灯和计数都被拖慢；时间戳只多一次内存读。
+- 写错会怎样：把 `KEY_SCAN_MS` 设成 0 → 每圈主循环都采样，抖动会被当成多次按键（消抖的"连续 2 次确认"就失效了）。
+
+### 第 10 句：`App_Sched_Add()` / `App_Sched_Run()`
+
+```c
+s_tasks[s_count].last = HAL_GetTick();                   /* 登记时刻 = 计时起点 */
+if (HAL_GetTick() - s_tasks[i].last >= s_tasks[i].period)  /* 到点了吗 */
+{ s_tasks[i].last = HAL_GetTick(); s_tasks[i].task(); }     /* 先记时间，再干活 */
+```
+
+- 寄存器：**没有**。整个调度器只是 SRAM 里一个 8 元素的数组 + 一次函数指针调用。
+- 为什么这样写不阻塞：没有到点的任务时，循环体只有一次减法和一次比较，几个时钟周期就过。
+- 写错会怎样：把 `last` 改成 `+= period` 之前没想清楚 → 任务超时后会连续补跑；把 `>=` 写成 `==` → 主循环跨过那一刻就永远等不到，任务"卡死"。
+
+### 第 11 句：`HAL_GPIO_TogglePin()`
+
+```c
+/* HAL 内部：读 ODR，按位取反，写 BSRR */
+GPIOC->BSRR = (uint32_t)(~GPIOC->ODR & GPIO_PIN_13) | (uint32_t)(GPIOC->ODR & GPIO_PIN_13) << 16;
+```
+
+- 做什么：一条语句里同时"置位"和"复位"，只动目标那一位。
+- 寄存器：读 `GPIOC->ODR`，写 `GPIOC->BSRR`。
+- 为什么不用 `ODR ^= (1<<13)`：那是读—改—写三步，如果中断里也在改同一个端口，可能丢操作；BSRR 是单次写、硬件保证原子。
+- 写错会怎样：手动写成 `GPIOC->ODR ^= 1;` 却算错了位号 → 翻转的是别的脚，现象是"灯不闪，另一个引脚在闪"。
+
+---
 
 ::: exercise 练习 1：算 LOAD
 系统 72MHz，想让 SysTick 每 1ms 中断一次，`LOAD` 应该填多少？如果想让它是 10μs 一次呢？

@@ -28,6 +28,10 @@ duration: 90
 读完你能：说清一帧串口数据由哪几位组成；由波特率算出每一位的时间、判断误差是否可接受；用中断 + 环形缓冲区收不定长数据；把 `printf` 重定向到串口，让板子能"说话"；知道为什么接收不能只用 `HAL_UART_Receive_IT`。
 :::
 
+::: note 这一课不需要配合视频
+原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。
+:::
+
 前 11 课，板子的输出只有 LED 和波形。这一课给它一张嘴和一对耳朵——**串口**。它是最古老、最简单、也最不可能被淘汰的通信方式：调试要靠它，模块（GPS、蓝牙、WiFi、指纹）大半也靠它。
 
 ---
@@ -112,6 +116,44 @@ CubeMX 会自动算好 BRR，但面试会让你手算，而且"为什么我的�
 
 **排查顺序**：先确认两边波特率一致 → 再确认 TX 接对方 RX（交叉）→ 再确认共地 → 最后才怀疑代码。
 :::
+
+### 底层原理（HAL 视角）：USART1 内部就那么几个寄存器
+
+USART1 挂在 **APB2** 上，本课配置下 `PCLK2 = 72MHz`；USART2/3 挂 APB1，只有 36MHz。**时钟源搞错，波特率就整体差一倍**，这是"乱码"的第一大原因。
+
+| 寄存器 | 管什么 | 本课的取值 | 配错的现象 |
+| --- | --- | --- | --- |
+| `USART1->BRR` | 波特率分频（整数 12 位 + 小数 4 位） | `0x271` = 115200 | 差几倍 → 全乱码；差 2%~10% → 偶尔能认出字符 |
+| `USART1->CR1` 的 `UE` | 串口总使能 | `1` | `0` = 整个外设关着，TX 引脚不动、收不到任何东西 |
+| `USART1->CR1` 的 `TE` / `RE` | 发送 / 接收使能 | 都是 `1` | 只开 TE：能打印不能收；只开 RE：收得到但一个字发不出 |
+| `USART1->CR1` 的 `RXNEIE` | 收到一个字节就中断 | 本课由 HAL 打开 | 不开 → 只能轮询 `SR.RXNE`，主循环一走神就丢字节 |
+| `USART1->CR1` 的 `M`、`CR2.STOP` | 字长、停止位 | `M=0`（8 位）、`STOP=00`（1 位） | 设成 9 位或 2 位停止位 → 对方按 8N1 解，全错 |
+| `USART1->SR` 的 `TXE` | 发送数据寄存器空（可以写下一个字节） | 由硬件置 1 | 不等 TXE 就写 `DR` → 覆盖上一个字节，输出缺字 |
+| `USART1->SR` 的 `TC` | 整帧发完（移位寄存器也空了） | 由硬件置 1 | 提前关串口/复位 → 最后一个字节只发了一半 |
+| `USART1->SR` 的 `RXNE` | 收到一个字节，`DR` 里有新数据 | 读 `DR` 后自动清 | 不读 `DR`，下一字节进来就触发 `ORE` |
+| `USART1->SR` 的 `ORE` | 溢出：上一字节还没读，新的又来了 | 应该始终是 0 | 置 1 说明丢字节；本课靠 `HAL_UART_IRQHandler` 清它 |
+| `USART1->DR` | 发送/接收共用的数据口 | — | 写它 = 发一个字节；读它 = 取一个字节（同时清 `RXNE`） |
+| `USART1->CR1` 的 `IDLEIE` | 总线空闲中断 | `1`（本课的 `__HAL_UART_ENABLE_IT`） | 不开 → 不定长接收永远等不到"一包结束" |
+| `USART1->CR3` 的 `DMAR` | 接收走 DMA | `1` | `0` → `Receive_DMA` 实际退化成中断逐字节收 |
+
+**BRR 是"整数 + 小数"编码**：`USARTDIV = PCLK / (16 × baud) = 72M / (16 × 115200) = 39.0625`。整数 39 写进 `BRR[15:4]`，小数 `0.0625 × 16 = 1` 写进 `BRR[3:0]`：
+
+$$BRR = (39 \ll 4)\ |\ 1 = 0x271$$
+
+**8N1 的位序和一位有多宽**：一帧 = 起始位（低）+ D0…D7（**低位在前**）+ 停止位（高）。115200 波特率下一位 `1/115200 ≈ 8.68μs`，一帧 10 位 ≈ 86.8μs。接收方在**每一位的中点**采样（F1 的 USART 固定 16 倍过采样，取第 8/9/10 个采样时钟投票），所以两边累计误差不到半个位宽就能通信——这就是"波特率差一点还能通，差多了全乱码"的量化解释。
+
+**`HAL_UART_Receive_IT` 和 `HAL_UART_RxCpltCallback` 到底做了什么**：
+
+- `HAL_UART_Receive_IT(&huart1, buf, 10)` 把"缓冲区指针、要收几个"记在句柄里，开 `CR1.RXNEIE`，然后立刻返回；
+- 之后每收到一个字节，硬件置 `RXNE` → 进 `USART1_IRQHandler` → `HAL_UART_IRQHandler` 读 `DR` 存进缓冲区、计数减 1；
+- **收到第 10 个字节**（计数归零）才调用 `HAL_UART_RxCpltCallback`。
+- 所以它是**定长**的：短包永远等不到回调，长包只拿到前 10 个。想用中断做不定长，只能在回调里再挂一次（每字节一次中断）。
+
+**`printf` 重定向和 MicroLIB**：`printf` 只负责把参数格式化成字符串，最后调"写一个字符/一串字符"的底层函数——GCC/newlib 是 `_write`，Keil C 库是 `fputc`。所以：
+
+- CubeIDE（GCC）：实现 `int _write(int file, char *ptr, int len)`，内部调 `HAL_UART_Transmit`；
+- Keil（ARMCC）：实现 `int fputc(int ch, FILE *f)`，并且**要勾 Options → Target → Use MicroLIB**，否则标准库的 `fputc` 走半主机（semihosting），不接调试器就跑不下去；
+- 两个都写也能编译，但只有一个在起作用，换工具链时最容易在这里迷路。
 
 ---
 
@@ -856,6 +898,96 @@ void USART1_IRQHandler(void)
 - `stm32f1xx_it.c` 只留一行调用：CubeMX 重新生成工程时，USER CODE 段不会被覆盖，业务逻辑也不会丢。
 :::
 :::
+
+## 代码逐行讲：每个函数改了哪个寄存器
+
+先看总表：
+
+| 函数 / 调用 | 做什么 | 碰哪个寄存器 | 写错会怎样 |
+| --- | --- | --- | --- |
+| `BSP_UART_Init` | 开空闲中断 + 挂 DMA 接收 | `CR1.IDLEIE = 1`、`CR3.DMAR = 1`、DMA 的 `CCR/CNDTR/CPAR/CMAR` | 漏 `MX_DMA_Init`（DMA 时钟没开）→ `HAL_ERROR`，一个字节也收不到 |
+| `BSP_UART_IdleHandler` | 包尾算出长度、搬走、重挂 | 读 `SR` + 读 `DR`（清 IDLE）、读 DMA `CNDTR` | 不清 IDLE → 中断连续触发，主循环饿死 |
+| `HAL_UART_DMAStop` | 停 DMA，冻结计数器 | `DMA_CCR.EN = 0` | 不停就读 `CNDTR`，长度可能差一两个字节 |
+| `BSP_UART_Push` | 中断里只搬字节 | 不碰寄存器，只动 RAM | 在中断里解析/打印 → 高波特率下丢字节 |
+| `BSP_UART_GetByte` | 主循环取一个字节 | 不碰寄存器 | `head`/`tail` 不加 `volatile` → 永远读到旧值 |
+| `_write` | `printf` 的底层出口 | `SR.TXE` 等待 + 写 `DR` | 返回 0 → `printf` 认为写失败，输出不全 |
+| `App_LedSet` | 控 PC13 | `GPIOC->BSRR` | 极性搞错：写 1 反而灭（PC13 低电平点亮） |
+| `App_PwmSet` | 改占空比 | `TIM2->CCR1` | 乘错倍数（`duty*10`）→ 占空比差 100 倍 |
+| `HAL_TIM_PWM_Start` | 开 PWM 输出 | `CCER.CC1E`、`CR1.CEN` | 忘了 Start，`CCR1` 改了但引脚不动 |
+
+### `BSP_UART_Init()`：两个"打开"，一个"挂上"
+
+```c
+__HAL_UART_ENABLE_IT(huart, UART_IT_IDLE);                 /* CR1.IDLEIE = 1 */
+HAL_UART_Receive_DMA(huart, s_rx_buf, UART_RX_BUF_SIZE);   /* CR3.DMAR = 1 + DMA 配置 */
+```
+
+- **`__HAL_UART_ENABLE_IT(..., UART_IT_IDLE)`**：只把 `CR1` 的 `IDLEIE` 置 1。它不开任何 DMA，也不影响收发。
+- **`HAL_UART_Receive_DMA`** 内部做三件事：把 `huart->hdmarx` 的源地址设成 `&USART1->DR`、目的地址设成 `s_rx_buf`、`CNDTR` 设成 128；然后把 DMA 通道的 `CCR.EN` 置 1，最后把 `USART1->CR3` 的 `DMAR` 置 1。
+- **顺序很关键**：DMA 通道得先配好、`USART1` 的 `DMAR` 才能开。CubeMX 生成的 `MX_DMA_Init()` 必须排在 `MX_USART1_UART_Init()` 之前，就是为了先开 DMA1 时钟。
+- **写错会怎样**：`__HAL_UART_ENABLE_IT` 传成 `UART_IT_RXNE`，那就变成"每字节进一次中断"，而 `BSP_UART_IdleHandler` 里判断的是 `IDLE` 标志，永远进不了 if → 一个字节都不进环形缓冲。
+
+### `BSP_UART_IdleHandler()`：一包数据的收尾
+
+```c
+if (__HAL_UART_GET_FLAG(huart, UART_FLAG_IDLE) == RESET) return;
+__HAL_UART_CLEAR_IDLEFLAG(huart);
+HAL_UART_DMAStop(huart);
+s_last_len = UART_RX_BUF_SIZE - __HAL_DMA_GET_COUNTER(huart->hdmarx);
+```
+
+- **`__HAL_UART_GET_FLAG(..., UART_FLAG_IDLE)`**：读 `USART1->SR` 的 `IDLE` 位（bit 4）。F1 上清 `IDLE` 的唯一办法是"先读 `SR` 再读 `DR`"，`__HAL_UART_CLEAR_IDLEFLAG` 就是这两句读操作的组合——所以它是一次**没有副作用的读**，不会把真数据读走（DMA 已经把数据搬进 RAM 了）。
+- **`HAL_UART_DMAStop`**：把 DMA 通道的 `CCR.EN` 清 0。停掉之后 `CNDTR` 才不再变，长度才是准的。
+- **`CNDTR` 是"剩余"，不是"已收"**：`总数 − 剩余` 才是这一包的字节数。写反了会得到一个一百多的假长度，`BSP_UART_Push` 会把缓冲区里的旧数据全塞进去，现象是**回显里夹着一堆上一次的乱码**。
+- **为什么读完要立刻 `HAL_UART_Receive_DMA`**：重挂会把 `CNDTR` 重新装成 128、`CCR.EN` 重新置 1。不重挂，下一包没人接，现象是"只有第一包能收到"。
+- **写错会怎样**：把 `HAL_UART_IRQHandler(&huart1)` 从 `USART1_IRQHandler` 里删掉，`ORE`（溢出）标志没人清，HAL 认为串口还在忙，之后所有 `Receive_DMA` 都返回 `HAL_BUSY`。
+
+### `BSP_UART_Push()` / `BSP_UART_GetByte()`：只动 RAM，不碰外设
+
+```c
+uint16_t next = (uint16_t)((s_head + 1U) & (UART_RING_SIZE - 1U));
+if (next != s_tail) { s_ring[s_head] = data[i]; s_head = next; }
+```
+
+- 这两个函数**一行寄存器都不碰**，纯粹是内存操作——这就是"中断里执行时间恒定"的原因：搬运成本与数据量无关（每次进中断只搬这一包的几十个字节）。
+- **`& (SIZE - 1)` 的前提**：`UART_RING_SIZE` 必须是 2 的幂。写成 200 时 `199 & 199` 不会回到 0，下标越跑越大，数组被写坏 → 随机死机。
+- **为什么不用关中断**：中断只改 `s_head`、主循环只改 `s_tail`，`uint16_t` 的写在 Cortex-M3 上是一条 `STRH`，原子完成。一旦有两个中断都写 `head`，就必须加 `__disable_irq()`。
+- **写错会怎样**：`s_head`/`s_tail` 漏 `volatile`，编译器会把 `if (s_head == s_tail)` 优化成一次读取的结果，主循环永远认为"没数据"，现象是**串口明明收到了、程序就是不理**。
+
+### `_write()`：printf 的最后一步
+
+```c
+HAL_UART_Transmit(&huart1, (uint8_t *)ptr, (uint16_t)len, HAL_MAX_DELAY);
+return len;
+```
+
+- `HAL_UART_Transmit` 的寄存器动作：每写一个字节，先循环查 `USART1->SR` 的 `TXE`，为 1 才写 `USART1->DR`；全部写完后再等 `TC`（如果需要）才返回。
+- **必须 `return len`**：newlib 用返回值判断"这次写了多少"，返回 0 或负数，`printf` 会认为写失败，后续字符可能不再输出。
+- **为什么用阻塞发送**：`_write` 可能被 `printf` 连续调用多次（一次格式化输出会被拆成几段），用 `_IT`/`_DMA` 版本时第二次调用直接返回 `HAL_BUSY`，现象是**输出缺行**。
+- **代价**：115200 下打印 50 个字符约 4.3ms，这段时间 CPU 全在等 `TXE`。所以**绝对不能在中断里 `printf`**。
+
+### `App_LedSet()` / `App_PwmSet()`：顺手复习 s3/s10
+
+```c
+HAL_GPIO_WritePin(LED_GPIO_PORT, LED_PIN, on ? GPIO_PIN_RESET : GPIO_PIN_SET);
+__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, (uint32_t)duty * 10U);
+```
+
+- `HAL_GPIO_WritePin` 写的是 `GPIOC->BSRR` 的低 16 位（置 1）或高 16 位（清 0），一条写指令完成，不影响同端口其它脚。
+- **PC13 是低电平点亮**，所以 `on` 对应 `GPIO_PIN_RESET`。写成 `GPIO_PIN_SET` 的现象是"命令反了：发 led on 反而灭"。
+- `__HAL_TIM_SET_COMPARE` 写 `TIM2->CCR1`；ARR = 999 → 1000 个计数，所以 `duty * 10`。写成 `duty` 的现象是"pwm 50 只输出 5%"。
+- `HAL_TIM_PWM_Start` 把 `CCER.CC1E` 和 `CR1.CEN` 置 1；漏了它，`CCR1` 改了但引脚一直是低。
+
+### `App_CmdPoll()`：解析不碰硬件
+
+```c
+uint16_t len = BSP_UART_GetLine(line, sizeof(line));
+if (strcmp(line, "led on") == 0) { ... }
+```
+
+- 取行、比较字符串、`atoi` 全是纯软件；只有 `App_LedSet`/`App_PwmSet`/`printf` 会碰寄存器。
+- **`atoi(&line[4])` 前先 `strncmp(line, "pwm ", 4)`**：不判前缀就直接取第 5 个字符，输入 `led on` 时会解析出 0 并静默改掉占空比——这类"参数没生效"的 bug 最难查。
+- `NVIC_SystemReset()` 不碰 USART 寄存器，它写的是内核的 `AIRCR.SYSRESETREQ`；所以前面必须 `HAL_Delay(20)` 等最后一个字节真的发完。
 
 ---
 

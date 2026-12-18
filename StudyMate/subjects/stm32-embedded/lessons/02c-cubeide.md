@@ -11,6 +11,10 @@ duration: 110
 读完并动手做完，你能：在 CubeIDE 里建一个 F103C8T6 工程；配好引脚和时钟；新建 `Hardware\`、`App\` 下的文件并让它们参与编译；编译、下载、打断点看变量；按公司的规范组织一个工程；遇到"文件加了却编译不到""改了 .ioc 代码没了""下载报错"能自己解决。
 :::
 
+::: note 这一课不需要配合视频
+建工程、配引脚与时钟、新建文件、配 Include paths、编译下载调试、`.ioc` 重生成规则，本课全部写到；生成的 `MX_GPIO_Init()` 每一句在改哪个寄存器，也在第 7 节逐行拆开。看不懂的地方直接在本课里找，不用去对视频。
+:::
+
 先看四个现象：
 
 - 新建了 `led.c`，编译却说 `Undefined symbol LED_Init`。
@@ -141,6 +145,46 @@ stm32_led\
 1. **断点打不上、或者显示成灰色**：这一行被优化掉了，或者根本没进调试模式（还在运行模式）。改优化等级为 `-O0`，再用虫子图标启动调试。
 2. **断点停了，但变量显示 `<optimized out>`**：变量被优化掉了。给这个变量加 `volatile`，或临时把优化改成 `-O0`。
 :::
+
+---
+
+## 6.1 代码逐行讲：CubeMX 生成的初始化到底做了什么
+
+你在 `.ioc` 里点的每一脚，最后都会变成 `Core\Src\gpio.c` 里的 `MX_GPIO_Init()`。以 PC13 输出为例，展开成寄存器动作就是：
+
+| 生成的调用 | 实际动作 | 对应寄存器 |
+| --- | --- | --- |
+| `__HAL_RCC_GPIOC_CLK_ENABLE()` | GPIOC 时钟位置 1 | `RCC->APB2ENR` bit4 |
+| `HAL_GPIO_Init(GPIOC, &GPIO_InitStruct)` | 算出 PC13 在 CRH 的 bit20~23，写入模式 | `GPIOC->CRH` |
+| `HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET)` | 置位或复位 | `GPIOC->BSRR` / `BRR` |
+
+`GPIO_InitStruct` 四个字段，和寄存器是硬对应：
+
+```c
+GPIO_InitStruct.Pin   = GPIO_PIN_13;      /* 哪一脚 */
+GPIO_InitStruct.Mode  = GPIO_MODE_OUTPUT_PP;  /* CNF=00 推挽 */
+GPIO_InitStruct.Pull  = GPIO_NOPULL;      /* 输出模式下无意义 */
+GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;  /* MODE=10 → 2MHz */
+HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
+```
+
+三个容易被忽略的点：
+
+1. **`Mode` 决定 CNF/MODE**：`OUTPUT_PP` = 推挽（0x3/0x2），`OUTPUT_OD` = 开漏（0x7/0x6），`INPUT` + `Pull` 决定上拉/下拉还是浮空。
+2. **`Speed` 不是信号频率**：它是输出级翻转斜率档位（Low 2MHz / Medium 10MHz / High 50MHz），点灯用 Low 就够。
+3. **`HAL_GPIO_WritePin` 写的是 BSRR/BRR**，不是 `ODR |=`，所以不会影响同端口其他引脚。
+
+`main.c` 的调用顺序也是固定的，顺序错了会出问题：
+
+```c
+HAL_Init();              /* 1. 复位外设、配 SysTick、设 NVIC 分组 */
+SystemClock_Config();    /* 2. 配 72MHz，之后才有正确的延时和串口 */
+MX_GPIO_Init();          /* 3. 配引脚（时钟已在里面开） */
+/* USER CODE BEGIN 2 */
+LED_Init();              /* 4. 你的驱动 */
+```
+
+若把 `MX_GPIO_Init()` 写在 `SystemClock_Config()` 之前，GPIO 本身还能配（GPIO 不依赖 72MHz），但任何依赖系统时钟的初始化（串口、定时器）都会算错。
 
 ---
 

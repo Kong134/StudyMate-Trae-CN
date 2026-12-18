@@ -36,6 +36,10 @@ duration: 60
 读完你能：用独立看门狗让程序"跑飞了能自己回来"；由 LSI 频率和分频算出超时时间；说清睡眠/停机/待机三种低功耗模式的差别和唤醒源；把一组配置参数写进 Flash，断电不丢，并知道擦写 Flash 时最容易踩的坑。
 :::
 
+::: note 这一课不需要配合视频
+原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。
+:::
+
 一个能演示的工程和一个能交付的产品之间，差的是三件事：**死机了怎么办、电池能用多久、设置怎么记住**。这一课一次讲完。
 
 ---
@@ -616,6 +620,109 @@ void Param_Save(const Param_t *p)
 
 真要频繁、可靠地存参数，用外部 EEPROM（如 AT24C02）或 FRAM。内部 Flash 适合"**偶尔写一次**"的配置。
 :::
+
+### 底层原理（HAL 视角）
+
+**① IWDG：四个寄存器 + 一个独立时钟**
+
+IWDG 基地址 `0x4000_3000`，整只狗只有四个寄存器：
+
+| 寄存器 | 偏移 | 内容 | 一句话 |
+| --- | --- | --- | --- |
+| `KR` | `0x00` | 键寄存器 | 写 `0xCCCC` 启动、写 `0xAAAA` 喂狗、写 `0x5555` 允许改 `PR`/`RLR` |
+| `PR` | `0x04` | `PR[2:0]` 预分频 | 分频 = `4 × 2^PR` → 4/8/16/32/64/128/256 |
+| `RLR` | `0x08` | `RLR[11:0]` 重装值 | 0~4095，喂狗时计数器重装成这个值 |
+| `SR` | `0x0C` | `PVU`(bit0)、`RVU`(bit1) | 只读；为 1 表示 `PR`/`RLR` 还在同步，尚未生效 |
+
+超时公式就是这三者与 LSI 的关系：
+
+$$T_{IWDG} = \frac{4 \times 2^{PR} \times RLR}{f_{LSI}} = \frac{\text{预分频} \times \text{重装值}}{40000}\ (\text{LSI}=40\text{kHz})$$
+
+本课 `PR=4`（64 分频）、`RLR=1250`，代入就是 $64 \times 1250 / 40000 = 2.0\text{s}$。
+
+手写一遍启动流程（`HAL_IWDG_Init()` 干的就是这六句）：
+
+```c
+IWDG->KR  = 0x5555;        /* 解 PR/RLR 的写保护；不写这两句后面写了也不生效 */
+IWDG->PR  = 4;             /* PR=100 → 4 × 2^4 = 64 分频 = 625Hz */
+IWDG->RLR = 1250;          /* 625Hz 数 1250 次 = 2 秒 */
+while (IWDG->SR & 0x3U) { }/* 等 PVU/RVU 归 0，值真正进了计数器 */
+IWDG->KR  = 0xAAAA;        /* 重装计数器（第一次喂狗） */
+IWDG->KR  = 0xCCCC;        /* 启动：LSI 被强制打开，此后只有复位能停 */
+```
+
+| HAL 调用 | 实际展开成 |
+| --- | --- |
+| `HAL_IWDG_Init(&hiwdg)` | `KR=0x5555` → 写 `PR` → 写 `RLR` → 等 `SR` → `KR=0xAAAA` → `KR=0xCCCC` |
+| `HAL_IWDG_Refresh(&hiwdg)` | 只写一句 `IWDG->KR = 0xAAAA` |
+| `__HAL_DBGMCU_FREEZE_IWDG()` | `DBGMCU->CR \|= (1 << 8)`（`DBG_IWDG_STOP`） |
+
+两个容易忽略的点：
+
+- **LSI 是 RC 振荡器**，标称 40kHz，实测 30~60kHz，所以你算的 2 秒可能是 1.33~2.67 秒。它和主时钟无关，HSE/PLL 全挂它也照跑——这正是"独立"二字的意思。
+- **启动后 `KR` 又自动上锁**，想再改 `PR`/`RLR` 必须重新写 `0x5555`。所以"运行中改超时"要按"解锁 → 改 → 等 `SR` → 喂狗"重来一遍。
+
+**② WWDG：递减计数器 + 一个窗口**
+
+| 寄存器 | 偏移 | 内容 | 作用 |
+| --- | --- | --- | --- |
+| `CR` | `0x00` | `T[6:0]`、`WDGA`(bit7) | `WDGA=1` 启动；`T[6:0]` 是当前计数值，**写 `CR` 就是喂狗** |
+| `CFR` | `0x04` | `W[6:0]`、`WDGTB`(bit8:7) | `W[6:0]` 是窗口上限；`WDGTB` 是 4096 之上的再分频（1/2/4/8） |
+
+工作方式：使能后计数器从 `0x7F` 往下数，一个计数周期是 `4096 × 2^WDGTB / PCLK1`（PCLK1 = 36MHz）；数到 **`0x3F`**（`T6` 由 1 变 0）立刻复位。喂狗时把 `T[6:0]` 写回大值，但如果写的时候 `T[6:0] > W[6:0]`（说明**喂早了**），同样立即复位。
+
+$$\text{最大超时} = \frac{4096 \times 2^{WDGTB} \times (T[5:0]+1)}{36\text{MHz}},\qquad \text{允许喂狗的时刻：}T[6:0] \le W[6:0]$$
+
+所以 WWDG 抓的是"**跑太快/跳过步骤**"，IWDG 抓的是"**卡住不动**"。WWDG 由 PCLK1 驱动，主时钟坏了它也不跑，防不了时钟故障。
+
+**③ 低功耗三级：到底关了哪些时钟**
+
+| 模式 | 寄存器动作 | 关掉谁 | 谁还活着 | 唤醒源 | 醒来后 |
+| --- | --- | --- | --- | --- | --- |
+| **Sleep** | `SCB->SCR` 的 `SLEEPDEEP=0`，执行 `WFI` | 只停到 CPU 的 HCLK | 所有外设时钟、PLL、SRAM | **任意中断** | 从 `WFI` 下一句继续 |
+| **Stop** | `PWR->CR` 的 `LPDS=1`、`PDDS=0`、`CWUF=1`；`SCB->SCR` 的 `SLEEPDEEP=1`；`WFI` | HSE、PLL、HSI（系统时钟），APB 外设全停 | SRAM、寄存器、LSI（IWDG）、LSE（RTC） | **EXTI 线**（含 RTC 闹钟） | 时钟被硬件切回 **HSI 8MHz**，要重配 PLL |
+| **Standby** | `PWR->CR` 的 `PDDS=1`、`CWUF=1`（要用 PA0 唤醒再加 `EWUP=1`）；`SLEEPDEEP=1`；`WFI` | 1.8V 域整体断电，SRAM/寄存器全丢 | 只有备份域（BKP 寄存器、RTC）和 LSI | **WKUP 引脚上升沿 / RTC 闹钟 / IWDG 复位** | 等于**复位**，从 `0x08000000` 重跑 |
+
+HAL 的三个入口分别对应上表：`HAL_PWR_EnterSLEEPMode()`、`HAL_PWR_EnterSTOPMode()`、`HAL_PWR_EnterSTANDBYMode()`。
+
+**看门狗和这三种模式的关系（本课最重要的一条）**：STM32F1 的 IWDG 挂在 **VDD 域 + LSI**，Sleep、Stop、Standby **三种模式下都继续计数**，Standby 也不会停——数到头就是一次复位唤醒。另外 F1 **没有** `IWDG_STOP` 选项字节（那是 F4/L4 才有的机制），`DBGMCU->CR` 的 bit8 只在"调试器把内核停住"时生效，Stop/Standby 里帮不上忙。所以"2 秒狗 + 进 Stop 等按键"必须靠"分段唤醒喂狗"或"接受复位"来收敛（见 2.2 的 note）。
+
+**④ Flash：解锁 KEY1/KEY2、1KB 页擦除、半字编程**
+
+`FLASH` 基地址 `0x4002_2000`，本课用到的五个寄存器：
+
+| 寄存器 | 偏移 | 关键位 | 作用 |
+| --- | --- | --- | --- |
+| `ACR` | `0x00` | `LATENCY[2:0]` | 72MHz 必须 `010`（2 个等待周期），配错就是取指出错、直接跑飞 |
+| `KEYR` | `0x04` | 只写 | 解锁：先 `0x45670123`，再 `0xCDEF89AB` |
+| `SR` | `0x0C` | `BSY`(bit0)、`PGERR`(bit2)、`WRPRTERR`(bit4)、`EOP`(bit5) | 擦写进行中 `BSY=1`；错误位决定 HAL 返回 `HAL_ERROR` |
+| `CR` | `0x10` | `PG`(bit0)、`PER`(bit1)、`STRT`(bit6)、`LOCK`(bit7) | 编程/页擦/启动/上锁 |
+| `AR` | `0x14` | 地址 | 页擦除的页首地址（1KB 对齐） |
+
+```c
+FLASH->KEYR = 0x45670123;                  /* KEY1 */
+FLASH->KEYR = 0xCDEF89AB;                  /* KEY2：顺序反了或数值错，FPEC 锁到下次复位 */
+
+FLASH->CR |= FLASH_CR_PER;                 /* bit1：本次是页擦除 */
+FLASH->AR  = 0x0800FC00U;                  /* 页首地址，必须 1KB 对齐 */
+FLASH->CR |= FLASH_CR_STRT;                /* bit6：开始擦 */
+while (FLASH->SR & FLASH_SR_BSY) { }       /* 一页约 20~40ms，等它 */
+FLASH->CR &= ~FLASH_CR_PER;
+
+FLASH->CR |= FLASH_CR_PG;                  /* bit0：本次是编程 */
+*(volatile uint16_t *)0x0800FC00U = 0xA55AU;/* 一条 16 位写指令就触发编程 */
+while (FLASH->SR & FLASH_SR_BSY) { }        /* 每个半字约 50μs */
+FLASH->CR &= ~FLASH_CR_PG;
+```
+
+| HAL 调用 | 实际动作 |
+| --- | --- |
+| `HAL_FLASH_Unlock()` | `KEYR` 连写 `0x45670123`、`0xCDEF89AB` |
+| `HAL_FLASHEx_Erase(&er, &err)` | `CR.PER=1` → `AR=PageAddress` → `CR.STRT=1` → 等 `BSY` → 清 `PER`；`PageAddress` 不是页首就报错 |
+| `HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, addr, data)` | `CR.PG=1` → 写 16 位半字 → 等 `BSY` → 清 `PG`；`PGERR=1` 时返回 `HAL_ERROR` |
+| `HAL_FLASH_Lock()` | `CR.LOCK=1`，此后任何擦写都被硬件拒绝 |
+
+**为什么只能半字**：F1 的 FPEC 硬件一次只接受 16 位写，"按字节写"在芯片里根本不存在，`memcpy` 到 Flash 地址也不会触发编程（那只是普通 RAM 写语义，读回来还是 `0xFF`）。地址还必须 2 字节对齐。
 
 ---
 
@@ -1378,6 +1485,187 @@ void Error_Handler(void)
 
 **做验收 4/5 之前**：IWDG 在 Stop 里仍在计数，2 秒内不按键就会被复位。要么把唤醒周期压到 1 秒以内、醒来立刻喂狗；要么把 IWDG 预分频改成 128、重装值改成 2500（约 8 秒）留出按键时间。F103 没有 `IWDG_STOP` 选项字节，Stop 模式下不能靠它冻结看门狗。
 :::
+
+---
+
+## 代码逐行讲：每个函数改了哪个寄存器
+
+先看总表（顺序就是上电后实际执行的顺序），再逐条拆：
+
+| 调用 | 实际动作 | 碰的寄存器 |
+| --- | --- | --- |
+| `HAL_Init()` | 设 NVIC 分组、`SysTick` 1ms 时基、`HAL_InitTick` | `SCB->AIRCR`、`SysTick->LOAD/CTRL` |
+| `MX_IWDG_Init()` → `HAL_IWDG_Init()` | `KR=0x5555` → `PR` → `RLR` → 等 `SR` → `KR=0xAAAA` → `KR=0xCCCC` | `IWDG->KR/PR/RLR/SR` |
+| `__HAL_DBGMCU_FREEZE_IWDG()` | `DBGMCU->CR` bit8 置 1 | `DBGMCU->CR` |
+| `HAL_IWDG_Refresh(&hiwdg)` | 写键寄存器 `0xAAAA` | `IWDG->KR` |
+| `BSP_IwdgMarkDone()` / `BSP_IwdgPoll()` | 纯 RAM 位运算，凑齐 0b111 才喂狗 | 无（只碰 `s_done_mask`） |
+| `__WFI()` | 一条 `WFI` 指令，`SLEEPDEEP=0` 即 Sleep | `SCB->SCR`（保持 0） |
+| `HAL_SuspendTick()` | 清 `SysTick->CTRL` 的 `TICKINT`(bit1) | `SysTick->CTRL` |
+| `HAL_PWR_EnterSTOPMode()` | `PWR->CR` 置 `LPDS`、清 `PDDS`、清 `CWUF`；`SCR` 置 `SLEEPDEEP`；`WFI` | `PWR->CR`、`SCB->SCR` |
+| `SystemClock_Config()` | 重开 HSE、重配 PLL、切 SYSCLK、设 `FLASH->ACR` 等待周期 | `RCC->CR/CFGR`、`FLASH->ACR` |
+| `HAL_ResumeTick()` | `SysTick->CTRL` 的 `TICKINT` 置回 1 | `SysTick->CTRL` |
+| `HAL_FLASH_Unlock()` | `KEYR` 连写 `0x45670123`、`0xCDEF89AB` | `FLASH->KEYR` |
+| `HAL_FLASHEx_Erase()` | `CR.PER` → `AR` → `CR.STRT` → 等 `SR.BSY` | `FLASH->CR/AR/SR` |
+| `HAL_FLASH_Program(HALFWORD)` | `CR.PG=1` → 写半字 → 等 `BSY` → 清 `PG` | `FLASH->CR/SR` + 目标地址 |
+| `HAL_FLASH_Lock()` | `CR.LOCK` 置 1 | `FLASH->CR` |
+| `HAL_GetTick()` / `HAL_Delay()` | 读/等 `uwTick`（由 `SysTick_Handler` 里的 `HAL_IncTick()` 累加） | 无（变量 `uwTick`） |
+
+### 第 1 句：`HAL_Init()` 里的 SysTick
+
+```c
+HAL_InitTick(TICK_INT_PRIORITY);   /* 内部：SysTick->LOAD = 72000-1; CTRL = 0x7 */
+```
+
+- 做什么：把 SysTick 配成 1ms 一次，`HAL_Delay`/`HAL_GetTick` 全靠它。
+- 寄存器：`SysTick->LOAD`（72MHz/1000 - 1 = 71999）、`SysTick->VAL`、`SysTick->CTRL`（`CLKSOURCE=1`、`TICKINT=1`、`ENABLE=1`）。
+- 写错会怎样：`SystemCoreClock` 不是 72000 时，`HAL_Delay(1000)` 就不是 1 秒——本课 `HAL_Delay(10)` 的一圈节奏会整体偏移。
+
+### 第 2 句：`MX_IWDG_Init()` 的两个参数
+
+```c
+hiwdg.Instance        = IWDG;                  /* 只决定往 0x40003000 写 */
+hiwdg.Init.Prescaler  = IWDG_PRESCALER_64;     /* → PR = 4（4 × 2^4 = 64）*/
+hiwdg.Init.Reload     = 1250;                  /* → RLR = 1250 */
+```
+
+- 做什么：填结构体，本身不碰硬件。
+- 寄存器：无。真正写寄存器的是下一句 `HAL_IWDG_Init(&hiwdg)`。
+- 为什么 `Prescaler` 写成 `IWDG_PRESCALER_64` 而不是 64：库宏的值就是 `PR` 那三位的编码（`0x4`），写成 64 会被当成 `PR=64` 越界。
+- 写错会怎样：`Reload` 填 4096 → 被截成 12 位（`0`），狗一启动立刻咬；填 0 → 同样立刻复位。
+
+### 第 3 句：`HAL_IWDG_Init(&hiwdg)` 的六步
+
+```c
+IWDG->KR  = 0x5555;          /* 1. 解锁 PR/RLR */
+IWDG->PR  = IWDG_PRESCALER_64;   /* 2. 64 分频 */
+IWDG->RLR = 1250;            /* 3. 重装值 */
+while (IWDG->SR & 0x3U) { }  /* 4. 等 PVU/RVU 清零 */
+IWDG->KR  = 0xAAAA;          /* 5. 重装（喂一次） */
+IWDG->KR  = 0xCCCC;          /* 6. 启动，LSI 被强制使能 */
+```
+
+- 做什么：配置 + 启动，六句顺序不能换。
+- 寄存器：`KR`、`PR`、`RLR`、`SR`。
+- 为什么第 4 步要等：`PR`/`RLR` 是"影子寄存器"，写完要等内部同步完成（`PVU`/`RVU` 归 0）才算生效；不等就可能用旧分频开始数。
+- 写错会怎样：漏了第 1 步 → `PR`/`RLR` 写不进去，狗按复位值（4 分频、4095）跑，约 0.4 秒就咬。漏了第 6 步 → 狗根本没启动，程序跑飞也没人管。
+
+### 第 4 句：`__HAL_DBGMCU_FREEZE_IWDG()`
+
+```c
+DBGMCU->CR |= (1UL << 8);    /* DBG_IWDG_STOP：内核被调试器停住时，IWDG 也停 */
+```
+
+- 做什么：让单步调试时不被打断。
+- 寄存器：`DBGMCU->CR`（`0xE004_2004`），bit8。
+- 为什么只在这一处写：它不影响正常运行、不占 RAM，只在"调试器 halt 内核"时生效。
+- 写错会怎样：不写 → 断点停 2 秒芯片复位，你会以为代码跑飞了。
+
+### 第 5 句：`HAL_IWDG_Refresh()` 与"三任务凑齐才喂"
+
+```c
+IWDG->KR = 0xAAAA;                    /* 就这一句 */
+if (s_done_mask == 0b111) {           /* 三个任务都跑完一圈 */
+    HAL_IWDG_Refresh(&hiwdg);
+    s_done_mask = 0;
+}
+```
+
+- 做什么：把 12 位计数器重装回 1250，从 2 秒重新倒计时。
+- 寄存器：`IWDG->KR`（只写，读回 0）。
+- 为什么先判标志再喂：喂狗代表"系统健康"，不判标志就退化成"主循环还转"——某个任务卡死也照样喂。
+- 写错会怎样：把 `HAL_IWDG_Refresh()` 放进 `SysTick_Handler` 或定时器中断 → 主循环死了中断还在喂，狗形同虚设。
+
+### 第 6 句：`__WFI()`（Sleep）
+
+```c
+__WFI();   /* 编译成一条 WFI 指令；SLEEPDEEP=0 → 只停 CPU 时钟 */
+```
+
+- 做什么：停到下一个中断到来，醒来执行下一句。
+- 寄存器：`SCB->SCR` 的 `SLEEPDEEP`（这里是 0）、`SCB->SLEEPONEXIT`（0）。
+- 为什么不碰任何 `PWR` 寄存器：Sleep 不清任何时钟，只是让 CPU 不取指。
+- 写错会怎样：忘了中断源还在（比如关了 SysTick），就永远睡下去，只能复位。
+
+### 第 7 句：`HAL_SuspendTick()` —— 进 Stop 前必做
+
+```c
+SysTick->CTRL &= ~SysTick_CTRL_TICKINT_Msk;   /* bit1：关 SysTick 中断 */
+```
+
+- 做什么：关掉 1ms 中断，否则刚 `WFI` 就被它叫醒。
+- 寄存器：`SysTick->CTRL` 的 bit1。
+- 为什么不直接关 SysTick：`HAL_GetTick()` 还指望它恢复后继续走，只关中断、不关计数器最省事。
+- 写错会怎样：电流停在 20mA 下不去（本该 20μA），现象是"低功耗一点没生效"。
+
+### 第 8 句：`HAL_PWR_EnterSTOPMode()`
+
+```c
+PWR->CR |= PWR_CR_LPDS;        /* 1.8V 域用低压稳压器，SRAM 保住 */
+PWR->CR &= ~PWR_CR_PDDS;       /* 选 Stop 而不是 Standby */
+PWR->CR |= PWR_CR_CWUF;        /* 清唤醒标志，避免一进门就"已唤醒" */
+SCB->SCR |= SCB_SCR_SLEEPDEEP_Msk;   /* 进入深度睡眠 */
+__WFI();                             /* 睡下，等 EXTI */
+SCB->SCR &= ~SCB_SCR_SLEEPDEEP_Msk;  /* 醒来清掉，别影响下次 Sleep */
+```
+
+- 做什么：配置 Stop 并睡下，醒来后清深度睡眠位。
+- 寄存器：`PWR->CR`（`LPDS` bit0、`PDDS` bit1、`CWUF` bit2）、`SCB->SCR` 的 `SLEEPDEEP`(bit2)。
+- 为什么 `PWR` 时钟要先开：`__HAL_RCC_PWR_CLK_ENABLE()` 在 CubeMX 的 `HAL_PWR_MspInit()` 里；没开时钟写 `PWR->CR` 全无效。
+- 写错会怎样：`PDDS` 没清 → 进的是 Standby，醒来等于复位、RAM 全丢，现象是"按键一按系统重启、变量清零"。
+
+### 第 9 句：唤醒后的 `SystemClock_Config()` + `HAL_ResumeTick()`
+
+```c
+SystemClock_Config();   /* RCC->CR 开 HSE → 等 HSERDY → 配 PLL → 等 PLLRDY → 切 SW */
+HAL_ResumeTick();       /* SysTick->CTRL |= TICKINT */
+```
+
+- 做什么：把系统时钟从 HSI 8MHz 拉回 PLL 72MHz，再恢复 1ms 时基。
+- 寄存器：`RCC->CR`（`HSEON`/`HSERDY`/`PLLON`/`PLLRDY`）、`RCC->CFGR`（`PLLMUL`、`SW`/`SWS`、`PPRE1/2`）、`FLASH->ACR`（`LATENCY=2`）、`SysTick->CTRL`。
+- 为什么不能省：Stop 醒来硬件只把时钟切回 HSI 8MHz，串口波特率按 8MHz 算会差 9 倍。
+- 写错会怎样：不重配 → 串口满屏乱码、定时全慢 9 倍；顺序颠倒（先开外设再配时钟）→ 前几个字节仍是乱码。
+
+### 第 10~12 句：`HAL_FLASH_Unlock` / `HAL_FLASHEx_Erase` / `HAL_FLASH_Program`
+
+```c
+HAL_FLASH_Unlock();                    /* FLASH->KEYR = 0x45670123 → 0xCDEF89AB */
+
+er.TypeErase   = FLASH_TYPEERASE_PAGES;
+er.PageAddress = 0x0800FC00U;          /* 必须是页首（1KB 对齐）*/
+er.NbPages     = 1;
+HAL_FLASHEx_Erase(&er, &page_err);     /* CR.PER → AR → CR.STRT → 等 SR.BSY */
+
+for (i = 0; i < (sizeof(Param_t)+1U)/2U; i++) {
+    HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, 0x0800FC00U + i*2U, src[i]);
+}
+```
+
+- 做什么：解锁 → 擦整页变 `0xFF` → 按半字把结构体写进去。
+- 寄存器：`FLASH->KEYR`、`CR`（`PER`/`PG`/`STRT`/`LOCK`）、`AR`、`SR`（`BSY`/`PGERR`）。
+- 为什么按半字遍历：F1 的 FPEC 一次只吃 16 位；`(sizeof+1)/2` 是向上取整，防止奇数长度漏掉最后半个字。
+- 写错会怎样：没解锁 → 每次 `HAL_FLASH_Program` 返回 `HAL_ERROR`，"保存成功"其实是假的；没擦就写 → 旧值 & 新值，读出来是乱码；`PageAddress` 不是页首 → 擦除报错或擦错页。
+
+### 第 13 句：`HAL_FLASH_Lock()`
+
+```c
+FLASH->CR |= FLASH_CR_LOCK;   /* 置 bit7：重新上锁 */
+```
+
+- 做什么：关掉 FPEC 的写权限，防止跑飞的指针改程序区。
+- 寄存器：`FLASH->CR` 的 bit7。
+- 为什么每处擦写后都要调：本课在每条失败分支里都先 `HAL_FLASH_Lock()` 再 return；漏掉的话，钥匙一直插在锁上。
+
+### 第 14 句：`HAL_GetTick()` / `HAL_Delay()` 在本课的作用
+
+```c
+if ((HAL_GetTick() - s_last_sample_ms) < g_param.sample_ms) { return; }   /* 非阻塞节奏 */
+HAL_Delay(10);                                                            /* 阻塞 10ms */
+```
+
+- 做什么：前者做"到点才执行"，后者只用来让主循环慢一点。
+- 寄存器：不碰寄存器，读的是 `SysTick_Handler` → `HAL_IncTick()` 累加出来的全局变量 `uwTick`。
+- 为什么用减法而不是比较大小：`HAL_GetTick()` 是 `uint32_t`，49 天会溢出；`now - last` 的减法在溢出时仍然正确。
+- 写错会怎样：写成 `if (HAL_GetTick() < s_last + 1000)`，溢出那一下会误判；在 Stop 里用 `HAL_Delay` 会直接卡死（SysTick 已停）。
 
 ---
 

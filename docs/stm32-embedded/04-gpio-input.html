@@ -23,7 +23,7 @@
     <span class="badge ghost">70 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 浮空输入为什么会乱跳</a></li><li><a href="#sec-2">2. 按键电路：为什么几乎总是&amp;quot;上拉 + 接地&amp;quot;</a></li><li><a href="#sec-3">3. 按键抖动：机械开关不会&amp;quot;干净地&amp;quot;闭合</a></li><li><a href="#sec-4">4. HAL 怎么写输入</a></li><li><a href="#sec-5">5. 区分短按、长按</a></li><li><a href="#sec-6">6. 动手项目</a></li><li><a href="#sec-7">附：PPT 原图对照</a></li><li><a href="#sec-8">7. 本课小结</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 浮空输入为什么会乱跳</a></li><li><a href="#sec-2">2. 按键电路：为什么几乎总是&amp;quot;上拉 + 接地&amp;quot;</a></li><li><a href="#sec-3">3. 按键抖动：机械开关不会&amp;quot;干净地&amp;quot;闭合</a></li><li><a href="#sec-4">4. HAL 怎么写输入</a></li><li><a href="#sec-5">5. 区分短按、长按</a></li><li><a href="#sec-6">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-7">6. 动手项目</a></li><li><a href="#sec-8">附：PPT 原图对照</a></li><li><a href="#sec-9">7. 本课小结</a></li></ol></nav>
   
 <section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
 <li><code>Core/Inc/main.h</code>（引脚标号宏，不手写）</li>
@@ -42,6 +42,9 @@
 <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：说清浮空输入为什么会乱跳；根据外部电路正确选择上拉或下拉；写出一个 20ms 消抖的按键程序；区分&quot;按住&quot;和&quot;按了一下&quot;。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>上一课是把电平送出去，这一课是读电平进来。听起来更简单，但坑更多——因为<strong>输入端的电平不是你能控制的</strong>。</p>
 <hr>
@@ -66,6 +69,106 @@
 <p>40kΩ 这个值决定了它的&quot;力气&quot;很小：你用一个 1kΩ 的开关接地，分压后引脚是 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>3.3</mn><mo>×</mo><mfrac><mn>1</mn><mn>41</mn></mfrac><mo>≈</mo><mn>0.08</mn><mtext>V</mtext></mrow><annotation encoding="application/x-tex">3.3 \times \frac{1}{41} \approx 0.08\text{V}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">3.3</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.1901em;vertical-align:-0.345em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8451em;"><span style="top:-2.655em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">41</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.394em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">1</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.345em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">0.08</span><span class="mord text"><span class="mord">V</span></span></span></span></span>，稳稳是低电平。但如果外部有强干扰，40kΩ 拉不住，还是会抖。</p>
 <p>所以内部上下拉适合<strong>短距离、干净环境</strong>；长线、工业环境要用外部 4.7k~10kΩ。</p>
 </section>
+<h3>底层原理：IDR、四种输入编码、上拉下拉由 ODR 决定</h3>
+<p><strong>① 一个电平要走完的四级电路</strong></p>
+<p>引脚 → <strong>ESD 保护二极管</strong>（钳住超范围电压）→ <strong>上下拉电阻</strong>（可选接通）→ <strong>施密特触发器</strong>（整形）→ 锁进 <code>IDR</code>。</p>
+<p>施密特触发器是输入部分最关键的器件：它有两个阈值（上升要超过约 0.7×VDD 才认 1，下降要低于约 0.3×VDD 才认 0），中间的差值叫<strong>迟滞</strong>。有了迟滞，缓慢爬升或带小毛刺的波形在输出端也只会变成干净的 0/1 跳变——不会在阈值附近来回抖出一串脉冲。</p>
+<p><strong>② 输入模式的 4 位编码</strong></p>
+<p>输入模式下，<code>MODE</code> 两位必须是 <code>00</code>，具体种类由 <code>CNF</code> 决定：</p>
+<table>
+<thead>
+<tr>
+<th>配置</th>
+<th>CNF</th>
+<th>MODE</th>
+<th>4 位值</th>
+<th>现象 / 说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>模拟输入</td>
+<td><code>00</code></td>
+<td><code>00</code></td>
+<td><code>0x0</code></td>
+<td>数字通路断开，读 IDR 恒为 0</td>
+</tr>
+<tr>
+<td>浮空输入</td>
+<td><code>01</code></td>
+<td><code>00</code></td>
+<td><code>0x4</code></td>
+<td>悬空时读数乱跳</td>
+</tr>
+<tr>
+<td>上拉/下拉输入</td>
+<td><code>10</code></td>
+<td><code>00</code></td>
+<td><code>0x8</code></td>
+<td>读数由内部电阻决定</td>
+</tr>
+<tr>
+<td>保留</td>
+<td><code>11</code></td>
+<td><code>00</code></td>
+<td><code>0xC</code></td>
+<td>不要用</td>
+</tr>
+</tbody></table>
+<p><strong>③ &quot;上拉还是下拉&quot;由 ODR 决定</strong></p>
+<p>这是 F1 最容易被忽略的一点：F103 <strong>没有</strong>独立的上下拉寄存器（F4 才有 <code>PUPDR</code>）。输入模式下，<code>ODR</code> 那一位不再是&quot;输出电平&quot;，而是<strong>上下拉选择开关</strong>：</p>
+<table>
+<thead>
+<tr>
+<th><code>CRL/CRH</code> 里的 CNF</th>
+<th><code>ODR</code> 对应位</th>
+<th>实际接通</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>10</code>（上拉/下拉）</td>
+<td><code>1</code></td>
+<td>约 40kΩ 上拉到 VDD，悬空读到 <strong>1</strong></td>
+</tr>
+<tr>
+<td><code>10</code>（上拉/下拉）</td>
+<td><code>0</code></td>
+<td>约 40kΩ 下拉到 GND，悬空读到 <strong>0</strong></td>
+</tr>
+</tbody></table>
+<p>所以 <code>HAL_GPIO_Init()</code> 在输入模式下会<strong>写两个地方</strong>：<code>CRL/CRH</code> 定模式，<code>ODR</code> 那一位定上/下拉。反过来也成立：如果你的代码在后面无意中改了 <code>GPIOA-&gt;ODR</code> 的第 0 位，上拉会<strong>悄悄变成下拉</strong>，按键逻辑整体反转，而整个程序编译零警告。</p>
+<p><strong>④ 抖动的电气本质</strong></p>
+<p>按键是两片金属弹片。按下瞬间它们会<strong>多次碰撞</strong>，每次碰撞都让接触电阻在&quot;几欧&quot;和&quot;开路&quot;之间跳几次；引线电容（几十 pF）加上 40kΩ 上拉构成 RC 回路，每次通断都要充放电，于是引脚上出现一串上升/下降沿。</p>
+<p>施密特触发器把这串边沿整理成<strong>干净的数字方波</strong>——但边沿的<strong>个数一个不少</strong>。CPU 在 5~20ms 内就会读到几十次&quot;变了&quot;。所以消抖不是&quot;修电平&quot;，而是<strong>在时间上过滤过密的边沿</strong>：等 20ms 让机械部分安静下来，再看此刻的电平。</p>
+<p><strong>⑤ <code>HAL_GPIO_ReadPin()</code> 读的是 IDR</strong></p>
+<pre><code class="language-c">GPIO_PinState HAL_GPIO_ReadPin(GPIO_TypeDef *GPIOx, uint16_t GPIO_Pin)
+{
+  if ((GPIOx-&gt;IDR &amp; GPIO_Pin) != 0U)
+    return GPIO_PIN_SET;      /* 引脚上是高 */
+  else
+    return GPIO_PIN_RESET;    /* 引脚上是低 */
+}
+</code></pre>
+<p><strong>它只做一件事</strong>：把 <code>IDR</code> 的某一位搬出来。所以&quot;松开读到 1&quot;不是这个函数的功劳，是内部 40kΩ 上拉在撑着；如果上拉没使能，同一个函数会返回随机值。</p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>在本课的输入脚上管什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GPIOA-&gt;CRL</code> bit0~3 = <code>0x8</code></td>
+<td>PA0 是&quot;上拉/下拉输入&quot;</td>
+</tr>
+<tr>
+<td><code>GPIOA-&gt;ODR</code> bit0 = <code>1</code></td>
+<td>选<strong>上拉</strong>（= 0 则选下拉）</td>
+</tr>
+<tr>
+<td><code>GPIOA-&gt;IDR</code> bit0</td>
+<td>读到引脚实际电平，<code>ReadPin</code> 读的就是它</td>
+</tr>
+</tbody></table>
 <hr>
 <h2 id="sec-2">2. 按键电路：为什么几乎总是&quot;上拉 + 接地&quot;</h2>
 <p>最常见的按键接法只有两种。先看图，再按图下面的接线表一根一根接。</p>
@@ -657,7 +760,123 @@ void Error_Handler(void)
 <p>为什么用枚举返回值、不用全局 <code>flag</code>：全局标志要&quot;置位—检查—清零&quot;三步，漏了清零就重复触发；返回值只在本次调用有效，想漏都漏不掉。代价只是一次函数调用、几十个周期，对 10ms 的节奏毫无影响。</p>
 <p>哪些没写：<code>KEY_LONG_MS 1000</code>、<code>KEY_SCAN_MS 10</code> 是&quot;产品手感&quot;参数，不是芯片要求，改小更灵敏、改大更迟钝；PA0 上拉和 PC13 推挽输出仍由 <code>MX_GPIO_Init()</code> 生成，这里不重复写。</p>
 <hr>
-<h2 id="sec-6">6. 动手项目</h2>
+<h2 id="sec-6">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>本课所有代码碰硬件的调用就这些，先看总表：</p>
+<table>
+<thead>
+<tr>
+<th>代码里的调用</th>
+<th>一句话动作</th>
+<th>碰到的寄存器</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>__HAL_RCC_GPIOA_CLK_ENABLE()</code> / <code>__HAL_RCC_GPIOC_CLK_ENABLE()</code></td>
+<td>APB2ENR 的 bit2 / bit4 置 1</td>
+<td><code>RCC-&gt;APB2ENR</code></td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_Init(GPIOC, &amp;s)</code>（PC13 推挽）</td>
+<td>CRH 的 bit20~23 写 <code>0b0010</code></td>
+<td><code>GPIOC-&gt;CRH</code></td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_Init(GPIOA, &amp;s)</code>（PA0 输入上拉）</td>
+<td>CRL 的 bit0~3 写 <code>0b1000</code>，并把 <code>ODR</code> bit0 置 1</td>
+<td><code>GPIOA-&gt;CRL</code>、<code>GPIOA-&gt;ODR</code></td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_ReadPin(KEY_GPIO_Port, KEY_Pin)</code></td>
+<td>读 <code>IDR</code> 的 bit0</td>
+<td><code>GPIOA-&gt;IDR</code></td>
+</tr>
+<tr>
+<td><code>HAL_GetTick()</code></td>
+<td>读全局变量 <code>uwTick</code>（SysTick 中断里每 1ms +1）</td>
+<td>SysTick（<code>0xE000_E010</code>）</td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13)</code></td>
+<td>读 ODR → 一次写 BSRR 翻转 bit13</td>
+<td><code>GPIOC-&gt;ODR</code>、<code>GPIOC-&gt;BSRR</code></td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, ...)</code></td>
+<td>BSRR 置高 / BRR 拉低</td>
+<td><code>GPIOC-&gt;BSRR</code>、<code>GPIOC-&gt;BRR</code></td>
+</tr>
+<tr>
+<td><code>Key_Scan()</code> 里那三个 <code>static</code></td>
+<td>纯软件状态，存在 SRAM，<strong>不碰寄存器</strong></td>
+<td>无</td>
+</tr>
+</tbody></table>
+<h3>第 1 句：两次开时钟</h3>
+<pre><code class="language-c">RCC-&gt;APB2ENR |= (1U &lt;&lt; 2);   /* GPIOA */
+RCC-&gt;APB2ENR |= (1U &lt;&lt; 4);   /* GPIOC */
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：本课要同时用 PA0（读按键）和 PC13（点灯），两个端口的时钟都得开。</li>
+<li><strong>对应寄存器</strong>：<code>RCC-&gt;APB2ENR</code> 的 bit2、bit4。</li>
+<li><strong>为什么这么写</strong>：一次 <code>|=</code> 只开一位，互不影响；也可以写成一句 <code>RCC-&gt;APB2ENR |= (1U &lt;&lt; 2) | (1U &lt;&lt; 4);</code>。</li>
+<li><strong>写错会怎样</strong>：只开 GPIOA 忘了 GPIOC，现象是&quot;按键有反应、灯不亮&quot;——读引脚正常、写引脚无效，很容易误判成 PC13 烧了。</li>
+</ul>
+<h3>第 2 句：<code>HAL_GPIO_Init(GPIOC, ...)</code> 配输出</h3>
+<pre><code class="language-c">GPIOC-&gt;CRH = (GPIOC-&gt;CRH &amp; ~(0xFU &lt;&lt; 20)) | (0x2U &lt;&lt; 20);   /* PC13 = 推挽 2MHz */
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：PC13 是第 13 号脚，落在 <code>CRH</code>，位移 <code>(13-8)*4 = 20</code>。</li>
+<li><strong>对应寄存器</strong>：<code>GPIOC-&gt;CRH</code> 的 bit20~23。</li>
+<li><strong>为什么这么写</strong>：先清 4 位再写，别动 PC8~PC12、PC14、PC15 的配置——PC14/PC15 是 LSE 晶振脚，被改掉会连带影响 RTC。</li>
+<li><strong>写错会怎样</strong>：写成 <code>0x8</code>（上拉输入），<code>HAL_GPIO_WritePin</code> 写 BSRR 只改 ODR 位、不改引脚，灯永远不亮。</li>
+</ul>
+<h3>第 3 句：<code>HAL_GPIO_Init(GPIOA, ...)</code> 配输入上拉——<strong>这句写两个寄存器</strong></h3>
+<pre><code class="language-c">GPIOA-&gt;CRL = (GPIOA-&gt;CRL &amp; ~0xFU) | 0x8U;   /* PA0 = 上拉/下拉输入 */
+GPIOA-&gt;BSRR = (1U &lt;&lt; 0);                    /* ODR bit0 = 1 → 选上拉（写 BRR 就是下拉） */
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：第一行决定&quot;是输入、带上/下拉&quot;，第二行决定&quot;到底是上拉还是下拉&quot;。</li>
+<li><strong>对应寄存器</strong>：<code>GPIOA-&gt;CRL</code> 的 bit0~3（<code>0x8</code>），以及 <code>GPIOA-&gt;ODR</code> 的 bit0。HAL 内部做的就是把这一位置 1。</li>
+<li><strong>为什么这么写</strong>：F103 没有独立的上下拉寄存器，只能借 ODR 那一位当开关（见本课&quot;底层原理&quot;第 ③ 点）。</li>
+<li><strong>写错会怎样</strong>：只写了 CRL 没设 ODR，引脚处于<strong>下拉</strong>状态（ODR 复位值是 0），按键松开读到 0、按下也读到 0，现象是&quot;按键一直处于按下状态&quot;——这是最像&quot;代码没错但按键失灵&quot;的一种。</li>
+</ul>
+<h3>第 4 句：<code>HAL_GPIO_ReadPin()</code></h3>
+<pre><code class="language-c">uint8_t raw = (HAL_GPIO_ReadPin(KEY_GPIO_Port, KEY_Pin) == GPIO_PIN_SET) ? 1 : 0;
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：读 <code>IDR</code> 的 bit0，把&quot;电平&quot;翻成&quot;1/0&quot;存进 <code>raw</code>。</li>
+<li><strong>对应寄存器</strong>：<code>GPIOA-&gt;IDR</code> 的 bit0（只读）。</li>
+<li><strong>为什么这么写</strong>：直接读 <code>IDR</code> 也行，但掩码一旦写错（写成 <code>GPIO_PIN_1</code>）就读到隔壁脚，现象是&quot;按下去没反应、手靠近反而触发&quot;；<code>KEY_Pin</code> 是 CubeMX 按 User Label 生成的宏，不会错。</li>
+<li><strong>写错会怎样</strong>：把 <code>== GPIO_PIN_SET</code> 的判断反了，整个按键逻辑反过来：一按就&quot;松开&quot;、一松就&quot;按下&quot;，表现为上电就触发一次。</li>
+</ul>
+<h3>第 5 句：<code>HAL_GetTick()</code> 与那三个 <code>static</code></h3>
+<pre><code class="language-c">if (HAL_GetTick() - last_scan &lt; KEY_SCAN_MS) return KEY_NONE;
+last_scan = HAL_GetTick();
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：用&quot;时间戳差值&quot;判断&quot;距上次采样够不够 10ms&quot;。</li>
+<li><strong>对应寄存器</strong>：只读内存里的 <code>uwTick</code>（SysTick 中断每 1ms 加 1），不碰外设。</li>
+<li><strong>为什么这么写</strong>：无符号减法在 49 天溢出时结果依然正确；写成 <code>HAL_GetTick() &gt; last_scan + 10</code> 会在溢出那一刻突然失效。</li>
+<li><strong>写错会怎样</strong>：<code>last_scan</code> 忘了更新，<code>Key_Scan()</code> 每次进来都判定&quot;到点了&quot;，10ms 周期消失，等于退化成主循环速度采样，抖动照样能进来。</li>
+</ul>
+<h3>第 6、7 句：<code>HAL_GPIO_TogglePin()</code> 与 <code>HAL_GPIO_WritePin()</code></h3>
+<pre><code class="language-c">GPIOx-&gt;BSRR = ((GPIOx-&gt;ODR &amp; GPIO_Pin) &lt;&lt; 16U) | (~GPIOx-&gt;ODR &amp; GPIO_Pin);  /* Toggle 的核心 */
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：读一次 ODR，把&quot;当前为 1 的位&quot;搬到 BSRR 高半区（复位）、&quot;当前为 0 的位&quot;留在低半区（置位），一次写完成翻转。</li>
+<li><strong>对应寄存器</strong>：<code>GPIOC-&gt;ODR</code> + <code>GPIOC-&gt;BSRR</code>；<code>WritePin</code> 只用 <code>BSRR</code>/<code>BRR</code>，不读 ODR。</li>
+<li><strong>为什么这么写</strong>：BSRR 单次写是原子操作，不怕中断插进来改同一个端口的别的脚。</li>
+<li><strong>写错会怎样</strong>：用 <code>ODR ^=</code> 手工翻转，点灯看不出问题；一旦中断里也在改 PC13 之外的同端口引脚，就会偶发&quot;某脚莫名翻转&quot;。</li>
+</ul>
+
+<section class="callout note"><h3 class="callout-title">调试时的&quot;三看&quot;</h3><ol>
+<li><strong>看 IDR</strong>：<code>GPIOA-&gt;IDR</code> 的 bit0 是否是 1。松开应为 1，按下为 0。不是这个值 → 先查接线和上拉，别查代码。</li>
+<li><strong>看 ODR</strong>：<code>GPIOA-&gt;ODR</code> 的 bit0 应为 1（这就是&quot;上拉&quot;那个开关）。是 0 说明上下拉被配成了下拉。</li>
+<li><strong>看 CRL</strong>：低 4 位应为 <code>0x8</code>。是 <code>0x4</code> 说明配成了浮空，读数会乱跳。</li>
+</ol>
+</section>
+<hr>
+<h2 id="sec-7">6. 动手项目</h2>
 
 <section class="callout project"><h3 class="callout-title">动手项目</h3><p><strong>单键控制 LED：短按切换，长按慢闪</strong></p>
 <p>用 PA0 上的按键控制 PC13 的 LED：</p>
@@ -1056,12 +1275,12 @@ void Error_Handler(void)
 <p>极端快速连点（间隔 &lt; 40ms）本来也不是人手的正常操作，工程上可以不管。要更灵敏就把采样周期降到 5ms。</p>
 </div></details></section>
 <hr>
-<h2 id="sec-7">附：PPT 原图对照</h2>
+<h2 id="sec-8">附：PPT 原图对照</h2>
 <p><img src="../assets/ppt/022.png" alt="PPT · 浮空/上拉/下拉输入"></p>
 <p><em>PPT 第 22 页：三种输入模式。看图中的两个开关和上下拉电阻，对照正文第 1 节&quot;浮空为什么会乱跳&quot;会更直观。</em></p>
 <p><img src="../assets/ppt/029.png" alt="PPT · 按键简介"></p>
 <p><em>PPT 第 29 页：按键与抖动。正文第 3 节的抖动波形就是这页内容的展开。</em></p>
-<h2 id="sec-8">7. 本课小结</h2>
+<h2 id="sec-9">7. 本课小结</h2>
 <ul>
 <li>浮空输入 = 电平不确定，必须靠上拉/下拉给出默认值。</li>
 <li><strong>上拉配接地按键，下拉配接电源按键</strong>，这是最基础的配对规则。</li>

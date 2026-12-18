@@ -26,6 +26,10 @@ duration: 70
 读完你能：画出 CNT 与 CCR 比较产生 PWM 的波形；由目标频率和占空比算出 PSC/ARR/CCR；做出一个平滑的呼吸灯；说清 50Hz 舵机和 20kHz 电机各需要什么参数、为什么不能直接接 IO。
 :::
 
+::: note 这一课不需要配合视频
+原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。
+:::
+
 上一课定时器"数到 ARR 就报告一声"。这一课让它"数到 CCR 就翻个身"——同一个计数器，多个比较值，就能输出方波。
 
 ---
@@ -119,6 +123,87 @@ void MX_TIM2_Init(void)
 开预装载后，`__HAL_TIM_SET_COMPARE()` 写的值会在下个周期生效，波形平滑；不开则立即生效，可能在一个周期中间产生毛刺。
 
 **调 PWM 一律开预装载**。
+:::
+
+### 底层原理（HAL 视角）
+
+输出一路 PWM，除了 s9 那套时基寄存器，只多写"一个模式寄存器 + 一个使能寄存器 + 一个比较值"。以 TIM2 通道 1 为例：
+
+| 寄存器 | 偏移 | 位 | 本课的值 | 含义 |
+| --- | --- | --- | --- | --- |
+| `CCMR1` | `0x18` | bit1:0 `CC1S` | `00` | 通道 1 做**输出**（不是输入捕获） |
+| | | bit3 `OC1PE` | `1` | `CCR1` 预装载：新值等下一个更新事件才生效 |
+| | | bit6:4 `OC1M` | `110` | **PWM 模式 1**（`111` 是模式 2） |
+| `CCER` | `0x20` | bit0 `CC1E` | `1` | 通道 1 输出使能（不置 1 引脚不输出） |
+| | | bit1 `CC1P` | `1` | 极性：`0` = 高有效，`1` = 低有效（本课共阳极 LED 用低） |
+| `CCR1` | `0x34` | 16 位 | `0~1000` | 比较值，决定有效电平的宽度 |
+| `CNT` | `0x24` | 16 位 | `0~999` | 每个计数周期都在和 `CCR1` 比 |
+
+`OC1M = 110` 就是"PWM 模式 1"的编码。和本课相关的两个取值：
+
+| `OC1M` | 模式 | `CNT < CCR1` 时输出 |
+| --- | --- | --- |
+| `110` | PWM 模式 1 | 有效电平 |
+| `111` | PWM 模式 2 | 无效电平 |
+
+（其余取值：`000` 冻结、`001` 匹配时置有效、`010` 匹配时置无效、`011` 翻转、`100` 强制无效、`101` 强制有效——这些是"输出比较"的其它玩法，s11 之外用不到。）
+
+**波形是"比"出来的，不是"数"出来的**：`CNT` 从 0 数到 `ARR` 的每个计数周期里，硬件都在做一次比较：
+
+```text
+CNT :  0   1   2  ... 499 | 500 ... 999 | 0   1  ...
+CCR1:        500          |
+输出:  └──── 有效电平 ─────┘└─ 无效电平 ─┘        → 占空比 = 500/1000 = 50%
+```
+
+`CCR1` 越大，有效电平那一段越长。因为 `CNT` 取 `0~ARR` 共 `ARR+1` 个值，所以**分母是 `ARR+1`**：`CCR1 = ARR+1` 时整周期都是有效电平（100%），`CCR1 = 0` 时恒为无效（0%）。写成 999（= ARR）就永远到不了 100%——这正是呼吸灯里用 1000 而不是 999 的原因。
+
+三个寄存器各写一句，就是"输出一路 1kHz、50% 的 PWM"：
+
+```c
+TIM2->PSC  = 71;                     /* 72MHz / 72 = 1MHz，一个计数 1μs */
+TIM2->ARR  = 999;                    /* 1MHz / 1000 = 1kHz */
+TIM2->CCR1 = 500;                    /* 500/1000 = 50% */
+
+TIM2->CCMR1 = (TIM2->CCMR1 & ~(TIM_CCMR1_OC1M | TIM_CCMR1_CC1S))
+            | (0x6UL << 4)           /* OC1M = 110：PWM 模式 1 */
+            | TIM_CCMR1_OC1PE;       /* OC1PE = 1：CCR1 预装载 */
+TIM2->CCER |= TIM_CCER_CC1E          /* 打开通道 1 输出 */
+            | TIM_CCER_CC1P;         /* 极性低：有效电平是低电平 */
+TIM2->CR1  |= TIM_CR1_CEN;           /* 开始计数 */
+```
+
+**`HAL_TIM_PWM_Start()` 只改两个位**：
+
+```c
+void HAL_TIM_PWM_Start(TIM_HandleTypeDef *htim, uint32_t Channel)
+{
+  /* 通道 1：TIM_CCxChannelCmd() 里只有这一句 */
+  htim->Instance->CCER |= TIM_CCER_CC1E;    /* bit0：打开通道输出 */
+  __HAL_TIM_ENABLE(htim);                   /* CR1 bit0：CEN = 1，启动计数 */
+}
+```
+
+它**不写** `CCMR1`、**不写** `CCR1`——模式、极性、初始占空比都是 `MX_TIM2_Init()` 里的 `HAL_TIM_PWM_ConfigChannel()` 配好的（`CCMR1` 的 `OC1M/OC1PE`、`CCER` 的 `CC1P`、`CCR1 = Pulse`）。
+
+**`__HAL_TIM_SET_COMPARE()` 也只改一个寄存器**：
+
+```c
+#define __HAL_TIM_SET_COMPARE(__HANDLE__, __CHANNEL__, __COMPARE__)                 \
+  (*(__IO uint32_t *)(&((__HANDLE__)->Instance->CCR1) + ((__CHANNEL__) >> 2U))       \
+   = (__COMPARE__))
+
+/* 展开到 TIM2 通道 1，就是一句： */
+TIM2->CCR1 = duty;
+```
+
+因为 `OC1PE = 1`，这句写进去的是**预装载寄存器**，真正的影子寄存器要等 `CNT` 回到 0（更新事件）才被改写——所以你在周期中间改占空比，当前这个周期不会被打断，波形没有毛刺。把 `OCPreload` 改 `DISABLE`，写进去立刻生效，可能出现"半个脉冲"。
+
+::: warn 改了 CCR 波形不变，按这个顺序查
+1. **引脚没配成 `TIM2_CH1`**（配成了普通 `GPIO_Output`）：`CC1E` 打开了也没有内部连线，量 PA0 一直是 0V 或 3.3V；
+2. **`HAL_TIM_PWM_Start()` 没调**：`CEN = 0` 或 `CC1E = 0`，`CNT` 不跑或输出没打开，改 `CCR` 没人比；
+3. **极性配反**（`CC1P`）：不是没生效，而是 `CCR` 越大反而越暗；
+4. **`CCR` 超过 `ARR+1`**：占空比封顶 100%，再大的数看不出变化。
 :::
 
 ---
@@ -742,6 +827,155 @@ void Error_Handler(void)
 
 **哪些没写**：`MX_TIM2_Init()`、`HAL_TIM_PWM_MspInit()`、`HAL_TIM_MspPostInit()`、`MX_GPIO_Init()` 全部由 CubeMX 生成。`htim2` 定义在 `tim.c`、声明在 `tim.h`，`main.c` 和 `breath.c` 都只 include 头文件，不要再定义一次。
 :::
+
+## 代码逐行讲：每个函数改了哪个寄存器
+
+先看总表（顺序就是上电后实际执行的顺序），再逐条拆：
+
+| 调用 | 实际动作 | 碰的寄存器/地址 |
+| --- | --- | --- |
+| `__HAL_RCC_TIM2_CLK_ENABLE()` | `RCC->APB1ENR` bit0 置 1 | `RCC->APB1ENR` |
+| `HAL_TIM_Base_Init()` / `HAL_TIM_PWM_Init()` | 写 `CR1`、`ARR`、`PSC`、`EGR` | `TIM2->CR1/ARR/PSC/EGR` |
+| `HAL_TIM_ConfigClockSource()` | 选内部时钟：清 `SMCR` 的 `SMS/TS/ECE` | `TIM2->SMCR` |
+| `HAL_TIMEx_MasterConfigSynchronization()` | `CR2` 的 `MMS = 000`、`SMCR` 的 `MSM = 0` | `TIM2->CR2`、`SMCR` |
+| `HAL_TIM_PWM_ConfigChannel()` | 写 `CCMR1`（模式/预装载）、`CCER`（极性）、`CCR1`（初值） | `TIM2->CCMR1/CCER/CCR1` |
+| `HAL_TIM_MspPostInit()` | 把 PA0 配成复用推挽 | `GPIOA->CRL` 的 bit3:0 |
+| `HAL_TIM_PWM_Start()` | `CCER |= CC1E`，`CR1 |= CEN` | `TIM2->CCER`、`TIM2->CR1` |
+| `__HAL_TIM_SET_COMPARE()` | 写比较值 | `TIM2->CCR1` |
+| `HAL_GPIO_ReadPin()` | 读按键电平 | `GPIOA->IDR` |
+| `HAL_GetTick()` | 返回 `uwTick` | 不碰硬件 |
+
+### 第 1 句：`MX_TIM2_Init()` 的结构体们
+
+```c
+htim2.Instance               = TIM2;
+htim2.Init.Prescaler         = 71;                               /* → PSC：1MHz */
+htim2.Init.Period            = 999;                              /* → ARR：1kHz */
+htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;    /* → CR1 的 ARPE = 1 */
+
+sConfigOC.OCMode     = TIM_OCMODE_PWM1;                          /* → CCMR1 的 OC1M = 110 */
+sConfigOC.Pulse      = 0;                                        /* → CCR1 = 0 */
+sConfigOC.OCPolarity = TIM_OCPOLARITY_LOW;                       /* → CCER 的 CC1P = 1 */
+sConfigOC.OCPreload  = TIM_OC_PRELOAD_ENABLE;                    /* → CCMR1 的 OC1PE = 1 */
+sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;                       /* → CCMR1 的 OC1FE = 0 */
+```
+
+- 做什么：把"频率、模式、极性、初值"填进两个结构体，**本身不碰硬件**。
+- 寄存器：无。下一句开始的三个 `HAL_TIM_*` 调用才真正写寄存器。
+- 为什么分两个结构体：`TIM_Base_InitTypeDef` 管时基（PSC/ARR/方向），`TIM_OC_InitTypeDef` 管通道（模式/极性/CCR）。一个定时器有 4 个通道，时基只有一份。
+- 写错会怎样：`Pulse` 填 1000（超过 ARR+1 的一半）→ 上电就是 100% 全亮，"呼吸"从最亮开始；`OCFastMode` 打开 → 绕过预装载，改 `CCR` 会出毛刺。
+
+### 第 2 句：`HAL_TIM_Base_Init()` 和 `HAL_TIM_PWM_Init()` 都在写时基
+
+```c
+/* 两个函数内部都调 TIM_Base_SetConfig()，写入的是同一组寄存器 */
+TIM2->CR1 = (TIM2->CR1 & ~(TIM_CR1_DIR | TIM_CR1_CMS)) | 0;      /* 向上计数 */
+TIM2->ARR = 999;
+TIM2->PSC = 71;
+TIM2->CR1 = (TIM2->CR1 & ~TIM_CR1_ARPE) | TIM_CR1_ARPE;          /* ARPE = 1 */
+TIM2->EGR = TIM_EGR_UG;                                          /* 立刻装载 */
+```
+
+- 做什么：把时基参数写进寄存器，并用 `UG` 让它立即生效。
+- 寄存器：`CR1`、`ARR`、`PSC`、`EGR`。
+- 为什么写两遍不算错：两个 HAL 函数都调同一个 `TIM_Base_SetConfig()`，写的内容完全一样，后一次覆盖前一次，结果不变。CubeMX 生成两份是历史原因。
+- 写错会怎样：`PSC` 写成 72（而不是 71）→ 实际 73 分频，频率变成 986Hz，占空比和"CCR = 微秒数"的对应关系全部失准。
+
+### 第 3 句：`HAL_TIM_PWM_ConfigChannel(&htim2, &sConfigOC, TIM_CHANNEL_1)`
+
+```c
+/* 通道 1 的关键动作 */
+TIM2->CCMR1 = (TIM2->CCMR1 & ~(TIM_CCMR1_OC1M | TIM_CCMR1_CC1S))
+            | (0x6UL << 4)            /* OC1M = 110：PWM 模式 1 */
+            | TIM_CCMR1_OC1PE;        /* OC1PE = 1：CCR1 预装载 */
+TIM2->CCER  = (TIM2->CCER & ~TIM_CCER_CC1P) | TIM_CCER_CC1P;   /* 极性低：有效电平为低 */
+TIM2->CCR1  = 0;                                               /* Pulse = 0 */
+```
+
+- 做什么：一句调用把"这个通道怎么输出"全部配好。
+- 寄存器：`CCMR1`（`CC1S`/`OC1M`/`OC1PE`/`OC1FE`）、`CCER`（`CC1P`）、`CCR1`。
+- 为什么 `CC1S = 00`：这一位选"这个通道是输出还是输入捕获"。做 PWM 必须是输出；s11 做输入捕获时会把它改成 `01`。
+- 写错会怎样：`OCMode` 选成 `TIM_OCMODE_TIMING`（冻结）→ `CNT < CCR` 也不会改电平，PA0 一直是同一电平；极性选成 `HIGH` → 共阳极 LED 变成"CCR 越大越暗"。
+
+### 第 4 句：`HAL_TIM_MspPostInit(&htim2)`
+
+```c
+GPIO_InitStruct.Pin        = GPIO_PIN_0;
+GPIO_InitStruct.Mode       = GPIO_MODE_AF_PP;      /* 复用推挽 */
+GPIO_InitStruct.Speed      = GPIO_SPEED_FREQ_LOW;
+HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);            /* GPIOA->CRL 的 bit3:0 ← 0b1010 */
+```
+
+- 做什么：把 PA0 从"普通 GPIO"切成"由 TIM2 驱动"，并且开 GPIOA 时钟。
+- 寄存器：`RCC->APB2ENR` bit2、`GPIOA->CRL` 的 bit3:0（`CNF=10` 复用推挽、`MODE=10` 输出 2MHz）。
+- 为什么叫 PostInit：它必须在通道配置之后调用——先知道"这个脚要做复用"，才知道配成哪种复用。
+- 写错会怎样：CubeMX 里 PA0 选成 `GPIO_Output` → 这个函数不会生成 `GPIO_MODE_AF_PP`，引脚被 CPU 手动控制，TIM2 的波形根本出不来（改 `CCR` 时 PA0 一动不动）。
+
+### 第 5 句：`HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_1)`
+
+```c
+TIM2->CCER |= TIM_CCER_CC1E;    /* bit0 = 1：通道 1 输出使能 */
+TIM2->CR1  |= TIM_CR1_CEN;      /* bit0 = 1：计数器开始跑 */
+```
+
+- 做什么：打开通道输出、启动计数。两句，就这么多。
+- 寄存器：`CCER` 的 bit0、`CR1` 的 bit0。
+- 为什么不用 `_IT` 版本：PWM 是纯硬件波形，一次都不需要 CPU 参与，开中断纯属浪费（每秒 1000 次中断换不来任何东西）。
+- 写错会怎样：只写了 `MX_TIM2_Init()` 忘了 `Start` → 寄存器都配好了，但 `CEN=0`、`CC1E=0`，PA0 是低电平，灯不亮；用了 `HAL_TIM_PWM_Start_IT()` → 功能一样，只是白白每秒进 1000 次中断。
+
+### 第 6 句：`__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, duty)`
+
+```c
+TIM2->CCR1 = duty;     /* 一句赋值，没有别的动作 */
+```
+
+- 做什么：改占空比。通道号决定写 `CCR1` 还是 `CCR2/3/4`。
+- 寄存器：`CCR1`（通道 1）。
+- 为什么开了 `OC1PE` 也不会"迟一个周期"看起来卡：预装载的值在**下一个更新事件**（最多 1ms 后）生效，1kHz 下肉眼完全无感，但波形上是干净的。
+- 写错会怎样：通道号写错（`TIM_CHANNEL_2`）→ 改的是 `CCR2`，PA0 是通道 1，纹丝不动；`duty` 超过 1000 → 恒为 100%，看着像"呼吸灯卡在最亮"。
+
+### 第 7 句：`Key_Scan()` 里的轮询消抖
+
+```c
+uint8_t level = (HAL_GPIO_ReadPin(KEY_GPIO_Port, KEY_Pin) == GPIO_PIN_SET) ? 1 : 0;   /* GPIOA->IDR bit1 */
+if (level != s_last)          { s_last = level; s_tick = now; }                       /* 还在抖：重新计时 */
+else if (now - s_tick >= KEY_SCAN_MS && s_stable != level) { s_stable = level; ... }  /* 稳定 10ms：接受 */
+```
+
+- 做什么：只有"电平连续 10ms 不变"才认，抖动期一律不算。
+- 寄存器：`GPIOA->IDR`（只读）。
+- 为什么不用 EXTI：PA1 是 `TIM2_CH2`，虽然本课没用这个通道，但按键用轮询能彻底避开"引脚复用 + EXTI 线"的所有冲突；而且 10ms 内响应对人手足够。
+- 写错会怎样：把 `KEY_SCAN_MS` 设成 0 → 每次进函数都认为"已稳定"，一次按下报出好几次事件，模式在呼吸/常亮之间疯狂切换。
+
+### 第 8 句：`Breath_Task()` 里的推进
+
+```c
+if (now - s_last < 5U) return;                       /* 5ms 一拍，没到点立刻返回 */
+s_duty += s_step;
+if (s_duty >= (int32_t)BREATH_ARR) { s_duty = BREATH_ARR; s_step = -BREATH_STEP; }   /* 到顶换向 */
+if (s_duty <= 0)                   { s_duty = 0;          s_step =  BREATH_STEP; }   /* 到底换向 */
+__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, (uint16_t)s_duty);                       /* 写 CCR1 */
+```
+
+- 做什么：每 5ms 把占空比推进一步，到 0 或 1000 就反向。
+- 寄存器：只写 `CCR1`，其余时间不碰硬件。
+- 为什么 `s_duty` 用 `int32_t`：中间要算负数（`s_step` 为负），用 `uint16_t` 会在 0 附近回绕成 65535，灯会突然全亮。
+- 写错会怎样：把 `if (now - s_last < 5U) return;` 写成 `HAL_Delay(5)` → 主循环被堵死，按键响应变慢；把两个 `if` 写成 `else if` → 到顶那一拍换不了方向，灯卡在最亮。
+
+### 第 9 句：`Breath_ToggleMode()`
+
+```c
+s_mode = BREATH_MODE_STEADY;
+s_duty = BREATH_ARR / 2;                                    /* 500 → 50% */
+__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, (uint16_t)s_duty);
+```
+
+- 做什么：一次写好固定的 50% 占空比，同时把状态切成"常亮"。
+- 寄存器：`CCR1`。
+- 为什么切回呼吸时不重置 `s_duty` 为 0：从当前亮度继续往上走，视觉上不会"突然跳一下"。
+- 写错会怎样：常亮写 `CCR = 1000` → 变成 100% 全亮（`CCR ≥ ARR+1` 时恒为有效电平），万用表量 PA0 是 0V（极性低），看起来像"灯不亮"。
+
+---
 
 ::: exercise 练习 1：算一组参数
 要 20kHz PWM，占空比 30%，ARR 取 999（1000 级分辨率）。PSC 和 CCR 各是多少？

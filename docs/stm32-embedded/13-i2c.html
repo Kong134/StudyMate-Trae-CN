@@ -23,7 +23,7 @@
     <span class="badge ghost">90 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 为什么必须是开漏：回到 s3 的&amp;quot;两个开关&amp;quot;</a></li><li><a href="#sec-2">2. 三个必须认得的时序</a></li><li><a href="#sec-3">3. 地址：7 位地址 + 1 位读写</a></li><li><a href="#sec-4">4. 一次写操作长什么样</a></li><li><a href="#sec-5">5. OLED：I2C 上最常见的负载</a></li><li><a href="#sec-6">6. 软件 I2C 的核心就是四行</a></li><li><a href="#sec-7">7. 算一算</a></li><li><a href="#sec-8">8. 动手项目</a></li><li><a href="#sec-9">9. 本课小结</a></li><li><a href="#sec-10">10. 下一课预告</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 为什么必须是开漏：回到 s3 的&amp;quot;两个开关&amp;quot;</a></li><li><a href="#sec-2">2. 三个必须认得的时序</a></li><li><a href="#sec-3">3. 地址：7 位地址 + 1 位读写</a></li><li><a href="#sec-4">4. 一次写操作长什么样</a></li><li><a href="#sec-5">5. OLED：I2C 上最常见的负载</a></li><li><a href="#sec-6">6. 软件 I2C 的核心就是四行</a></li><li><a href="#sec-7">7. 算一算</a></li><li><a href="#sec-8">8. 动手项目</a></li><li><a href="#sec-9">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-10">9. 本课小结</a></li><li><a href="#sec-11">10. 下一课预告</a></li></ol></nav>
   
 <section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
 <li><code>Core/Src/main.c</code>（调用初始化与主循环）</li>
@@ -46,6 +46,9 @@
 <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：说清 I2C 为什么必须用开漏加外部上拉；看懂起始、应答、停止三个关键时序；自己拼出&quot;设备地址 + 寄存器地址 + 数据&quot;的写序列；用 I2C 驱动一块 0.96 寸 OLED 显示数字；知道软件 I2C 和硬件 I2C 什么时候各用哪个。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>串口是&quot;一根线对一个设备&quot;。现实里更常见的是<strong>一根线挂好几个芯片</strong>——一个温湿度传感器、一个 OLED、一个 EEPROM，全接在同样的两根线上。这就是 I2C。</p>
 <p>它只有两根线：</p>
@@ -100,7 +103,10 @@
 <li><strong>上拉太大（100kΩ）</strong>：上升沿变缓，100kHz 下勉强能通，400kHz 下直接失败。示波器上看上升沿是个&quot;斜坡&quot;而不是&quot;台阶&quot;。</li>
 <li><strong>上拉太小（1kΩ）</strong>：电流大、低电平抬不起来（低于 0.4V 的 Vil 要求），也通不了。</li>
 </ul>
-<p><strong>标准值：100kHz 用 4.7kΩ，400kHz 用 2.2kΩ，短线可以用 10kΩ。</strong></p>
+<p><strong>标准值：100kHz 用 4.7kΩ（Standard-mode，标准模式），400kHz 用 2.2kΩ（Fast-mode，快速模式）；短线可以用 10kΩ。</strong></p>
+<blockquote>
+<p>注意别把速度等级搞混：<strong>100kHz 属标准模式（Standard-mode），400kHz 属快速模式（Fast-mode）</strong>，两者对上升沿时间的要求不同（1000ns vs 300ns），所以 400kHz 必须把上拉减到 2.2kΩ 左右。本课 OLED 跑 100kHz，属标准模式。</p>
+</blockquote>
 </section>
 <h3>1.1 接线：OLED 四根线怎么接</h3>
 <table>
@@ -195,6 +201,196 @@
 <p>如果数据位也能在 SCL 高电平期间随便跳，硬件就分不清&quot;这是数据&quot;还是&quot;这是起始/停止&quot;。规定&quot;高电平期间 SDA 必须稳定&quot;，起始和停止才有唯一的识别特征。</p>
 <p>所以时序图里你永远看到：SCL 低 → SDA 变化 → SCL 变高（采样）→ SCL 变低 → 再变化。</p>
 </section>
+<h3>底层原理（HAL 视角）：电气、时序、寄存器三层</h3>
+<p><strong>第一层是电气</strong>。SDA/SCL 两端都是开漏（只有下管），外面各接一个上拉到 3.3V。于是线上电平等于&quot;所有设备输出相与&quot;，叫&quot;线与&quot;：只要有一个设备拉低，线上就是 0；没人拉低，上拉电阻把它抬到 1。这就是为什么 I2C 允许多个设备共用两根线——大家只会&quot;拉低&quot;或&quot;放手&quot;，永远不会有&quot;一个送 3.3V、一个送 GND&quot;的短路。</p>
+<p><strong>第二层是时序</strong>。所有规则都围绕一句话：<strong>SCL 高电平期间，SDA 必须稳定</strong>。</p>
+<table>
+<thead>
+<tr>
+<th>动作</th>
+<th>SCL</th>
+<th>SDA</th>
+<th>谁驱动</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>起始 S</td>
+<td>高</td>
+<td>由高变低</td>
+<td>主机</td>
+</tr>
+<tr>
+<td>数据位</td>
+<td>低时变化、高时采样</td>
+<td>每一位</td>
+<td>发送方</td>
+</tr>
+<tr>
+<td>应答 ACK（第 9 拍）</td>
+<td>第 9 个高电平</td>
+<td>接收方<strong>拉低</strong></td>
+<td>接收方</td>
+</tr>
+<tr>
+<td>非应答 NACK</td>
+<td>第 9 个高电平</td>
+<td>接收方<strong>放手</strong>（被上拉拉高）</td>
+<td>接收方</td>
+</tr>
+<tr>
+<td>停止 P</td>
+<td>高</td>
+<td>由低变高</td>
+<td>主机</td>
+</tr>
+</tbody></table>
+<p>&quot;第 9 拍&quot;是指：每发 8 位数据后，第 9 个时钟专门留给接收方表态。<strong>主机发、从机答</strong>；<strong>主机读、主机答</strong>（读最后一个字节时主机必须回 NACK，等于告诉从机&quot;别再发了&quot;）。</p>
+<p><strong>第三层是地址和数据的分工</strong>。第一帧永远是&quot;7 位地址左移一位 + 读写位&quot;：</p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>发送字节</mtext><mo>=</mo><mo stretchy="false">(</mo><mtext>addr</mtext><mo>≪</mo><mn>1</mn><mo stretchy="false">)</mo><mtext> </mtext><mi mathvariant="normal">∣</mi><mtext> </mtext><mi>R</mi><mi mathvariant="normal">/</mi><mi>W</mi></mrow><annotation encoding="application/x-tex">\text{发送字节} = (\text{addr} \ll 1)\ |\ R/W</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord text"><span class="mord cjk_fallback">发送字节</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">(</span><span class="mord text"><span class="mord">addr</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≪</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">1</span><span class="mclose">)</span><span class="mspace"> </span><span class="mord">∣</span><span class="mspace"> </span><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="mord">/</span><span class="mord mathnormal" style="margin-right:0.13889em;">W</span></span></span></span></span></p>
+<p>SSD1306 的 7 位地址是 <code>0x3C</code>，写方向 <code>0x3C &lt;&lt; 1 | 0 = 0x78</code>，读方向 <code>0x79</code>。<strong>HAL 的 <code>DevAddress</code> 参数要的就是这个已经左移过的 8 位值</strong>，HAL 内部不再移位——直接把 <code>0x3C</code> 传进去就是&quot;地址差一位&quot;，从机不认，返回 NACK。</p>
+<p>SSD1306 又不是&quot;寄存器型&quot;从机，它用<strong>控制字节</strong>区分后面是命令还是显存数据：</p>
+<table>
+<thead>
+<tr>
+<th>控制字节</th>
+<th>后面跟的内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>0x00</code></td>
+<td>命令流（如 <code>0xAE</code>）</td>
+</tr>
+<tr>
+<td><code>0x40</code></td>
+<td>显存数据（一字节 = 一列 8 个像素）</td>
+</tr>
+</tbody></table>
+<p>初始化序列里几条关键命令，每一句都有&quot;漏了就白屏&quot;的后果：</p>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>作用</th>
+<th>漏掉的后果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>0xAE</code></td>
+<td>关显示（改配置前必须先关）</td>
+<td>初始化过程中屏幕上出现随机噪点</td>
+</tr>
+<tr>
+<td><code>0xD5 0x80</code></td>
+<td>时钟分频 / 振荡频率</td>
+<td>刷新率异常，或干脆不亮</td>
+</tr>
+<tr>
+<td><code>0x8D 0x14</code></td>
+<td><strong>开电荷泵</strong>（内部产生 7.5V 驱动 OLED）</td>
+<td><strong>通信全对、屏全黑</strong>，最经典的坑</td>
+</tr>
+<tr>
+<td><code>0x20 0x02</code></td>
+<td>页寻址模式</td>
+<td>与 <code>0xB0/0x00/0x10</code> 不配套，写进去的点位置全乱</td>
+</tr>
+<tr>
+<td><code>0xA1</code> / <code>0xC8</code></td>
+<td>段重映射 / COM 反向扫描</td>
+<td>图像左右或上下镜像</td>
+</tr>
+<tr>
+<td><code>0xAF</code></td>
+<td>开显示</td>
+<td>前面全配好了，屏还是不亮</td>
+</tr>
+</tbody></table>
+<p><strong><code>HAL_I2C_Master_Transmit</code> 和 <code>HAL_I2C_Mem_Write</code> 的区别，是&quot;要不要自动插寄存器地址&quot;</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>发出的字节序列</th>
+<th>适合谁</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HAL_I2C_Master_Transmit(hi2c, DevAddr8, buf, len, to)</code></td>
+<td><code>S | DevAddr8+W | ACK | buf[0] | ACK | … | P</code></td>
+<td>SSD1306 这类<strong>用控制字节区分命令/数据</strong>的从机</td>
+</tr>
+<tr>
+<td><code>HAL_I2C_Mem_Write(hi2c, DevAddr8, MemAddr, Size, buf, len, to)</code></td>
+<td><code>S | DevAddr8+W | ACK | MemAddr | ACK | buf… | P</code></td>
+<td>MPU6050/24C02 这类<strong>有寄存器地址</strong>的从机</td>
+</tr>
+<tr>
+<td><code>HAL_I2C_Mem_Read(hi2c, DevAddr8, MemAddr, Size, buf, len, to)</code></td>
+<td><code>S | +W | MemAddr | ACK | **Sr** | +R | 读… | NACK | P</code></td>
+<td>读寄存器，中间的 Sr 是重复起始</td>
+</tr>
+</tbody></table>
+<p><code>Mem_Write</code> 只是&quot;帮你把寄存器地址当第一个数据字节发出去&quot;，<code>Mem_Read</code> 多做了&quot;写地址 → 重复起始 → 读&quot;这三步。<strong>自己用 <code>Transmit</code> + <code>Receive</code> 拼读操作是不行的</strong>：两次调用之间 HAL 会插入停止信号 P，从机的地址指针被清掉，读回来是 0xFF。</p>
+<p><strong>硬件 I2C 外设（<code>I2C1</code>）在寄存器层面对应的是</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>管什么</th>
+<th>本课的取值</th>
+<th>配错的现象</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>I2C1-&gt;CR2</code> 的 <code>FREQ</code></td>
+<td>告诉外设 APB1 频率（MHz）</td>
+<td>36</td>
+<td>填错 → <code>CCR</code>/<code>TRISE</code> 算出的时序全偏，400kHz 下最容易挂</td>
+</tr>
+<tr>
+<td><code>I2C1-&gt;CCR</code></td>
+<td>SCL 分频</td>
+<td>CubeMX 按 100kHz 算</td>
+<td>频率不对 → 从机采样错位</td>
+</tr>
+<tr>
+<td><code>I2C1-&gt;TRISE</code></td>
+<td>允许的最大上升沿时间</td>
+<td>标准模式 1000ns 对应的计数值</td>
+<td>太小 → 上升沿被判成总线错误（<code>SR1.BERR</code>）</td>
+</tr>
+<tr>
+<td><code>I2C1-&gt;CR1</code> 的 <code>PE</code></td>
+<td>外设使能</td>
+<td>1</td>
+<td>0 → 所有传输返回 <code>HAL_ERROR</code></td>
+</tr>
+<tr>
+<td><code>I2C1-&gt;CR1</code> 的 <code>START</code>/<code>STOP</code></td>
+<td>产生起始/停止</td>
+<td>由 HAL 置位</td>
+<td>手写时忘记等 <code>SR1.SB</code> → 重现 F103 的 BUSY 死锁</td>
+</tr>
+<tr>
+<td><code>I2C1-&gt;CR1</code> 的 <code>ACK</code></td>
+<td>收到字节后是否回 ACK</td>
+<td>1（读最后一字节前置 0）</td>
+<td>一直 ACK → 从机无限发数据，总线卡住</td>
+</tr>
+<tr>
+<td><code>I2C1-&gt;SR1</code> 的 <code>SB/ADDR/RXNE/TXE/AF</code></td>
+<td>事件与错误标志</td>
+<td>由 HAL 轮询</td>
+<td>不查 <code>AF</code>（NACK）→ 出错后没有任何提示</td>
+</tr>
+<tr>
+<td><code>I2C1-&gt;DR</code></td>
+<td>数据口，读写共用</td>
+<td>—</td>
+<td>读太慢 → <code>SR1.OVR</code> 溢出</td>
+</tr>
+</tbody></table>
+<p>所以&quot;硬件 I2C 为什么会卡 BUSY&quot;就有解释了：<code>SR2.BUSY</code> 是硬件根据&quot;总线上还有没有时钟活动&quot;给的判断，从机在传输中途掉电、SCL 被拉死时，BUSY 会一直为 1，而 <code>CR1.PE=0</code>（软复位）也未必能救回来——这才是 F103 那个勘误的实质，也是本课主推软件 I2C 的原因。</p>
 <hr>
 <h2 id="sec-3">3. 地址：7 位地址 + 1 位读写</h2>
 <p>I2C 的从机地址是 <strong>7 位</strong>。第一帧发的是&quot;地址左移一位，最低位放读写方向&quot;：</p>
@@ -1181,8 +1377,180 @@ void Error_Handler(void)
 <li>全程没有中断里碰 I2C：中断里做 I2C 传输一旦总线被拉死，整个系统会跟着卡住。</li>
 </ul>
 </section></section>
+<h2 id="sec-9">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>先看总表（硬件 I2C 这条路）：</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>做什么</th>
+<th>碰哪个寄存器</th>
+<th>写错会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>OLED_WriteCmd</code></td>
+<td>发&quot;控制字节 0x00 + 一条命令&quot;</td>
+<td><code>I2C1-&gt;DR</code>（HAL 依次置 <code>CR1.START</code>、等 <code>SR1.SB/ADDR/TXE</code>、写 <code>DR</code>、置 <code>CR1.STOP</code>）</td>
+<td>少了 <code>0x00</code>，芯片把命令当显存数据画到屏上</td>
+</tr>
+<tr>
+<td><code>OLED_WriteData</code></td>
+<td>发&quot;控制字节 0x40 + N 列显存&quot;</td>
+<td>同上，长度 N+1</td>
+<td>用了 <code>0x00</code>，数据被当命令执行，屏幕乱</td>
+</tr>
+<tr>
+<td><code>OLED_SetPos</code></td>
+<td>页地址 + 列地址低/高 4 位</td>
+<td>同上，4 字节</td>
+<td>列高 4 位没 <code>| 0x10</code>，点永远画在第 0 列</td>
+</tr>
+<tr>
+<td><code>OLED_Clear</code></td>
+<td>8 页 × 128 列写 0</td>
+<td>同上，8 次定位 + 8 次数据</td>
+<td>只清一页，屏幕下半截残留</td>
+</tr>
+<tr>
+<td><code>OLED_Dot</code></td>
+<td>定位 + 写 1 字节</td>
+<td>同上，两次事务共 8 字节</td>
+<td>每点 720μs，100 点就 72ms（见 s15）</td>
+</tr>
+<tr>
+<td><code>OLED_Init</code></td>
+<td>逐条发初始化命令</td>
+<td>同上，30 字节命令</td>
+<td>漏 <code>0x8D 0x14</code> → 通信正常但全黑</td>
+</tr>
+<tr>
+<td><code>HAL_I2C_IsDeviceReady</code></td>
+<td>发地址看有没有 ACK</td>
+<td>发 <code>S + DevAddr8+W</code>，查 <code>SR1.ADDR/AF</code></td>
+<td>传 7 位地址 → 全部&quot;找不到设备&quot;</td>
+</tr>
+<tr>
+<td><code>I2C_Start</code> / <code>I2C_Stop</code></td>
+<td>软件模拟起始/停止</td>
+<td><code>GPIOB-&gt;BSRR</code>（PB6/PB7）</td>
+<td>顺序错 → 从机根本看不到起始条件</td>
+</tr>
+<tr>
+<td><code>I2C_SendByte</code> / <code>I2C_ReadByte</code></td>
+<td>软件收发 8 位 + 第 9 拍</td>
+<td><code>GPIOB-&gt;BSRR</code> 写、<code>GPIOB-&gt;IDR</code> 读</td>
+<td>读 ACK 前不放手上拉，ACK 永远读成 1</td>
+</tr>
+</tbody></table>
+<h3><code>OLED_WriteCmd()</code>：两字节一次事务</h3>
+<pre><code class="language-c">uint8_t buf[2] = {SSD1306_CMD, cmd};
+HAL_I2C_Master_Transmit(&amp;hi2c1, SSD1306_ADDR8, buf, 2, SSD1306_I2C_TIMEOUT);
+</code></pre>
+<ul>
+<li>HAL 内部的动作：<code>CR1.START = 1</code> → 等 <code>SR1.SB</code> → 写 <code>DR = 0x78</code>（地址+写）→ 等 <code>SR1.ADDR</code> → 清 <code>SR2</code> → 写 <code>DR = 0x00</code> → 等 <code>SR1.TXE</code> → 写 <code>DR = cmd</code> → 等 <code>TXE</code> → <code>CR1.STOP = 1</code>。</li>
+<li><strong><code>SSD1306_ADDR8</code> 已经是左移过的 0x78</strong>，HAL 不会再移位。传 <code>0x3C</code> 的现象是每一步都等到 <code>SR1.AF</code>（NACK），函数返回 <code>HAL_ERROR</code>。</li>
+<li>超时写 <code>100</code>（ms）：2 个字节 100kHz 下约 0.2ms，余量足够；写 <code>HAL_MAX_DELAY</code> 时从机没接好会<strong>永久卡在这一行</strong>。</li>
+</ul>
+<h3><code>OLED_WriteData()</code>：为什么要切成 32 字节一段</h3>
+<pre><code class="language-c">uint8_t buf[33];               /* 1 控制字节 + 最多 32 数据 */
+while (len &gt; 0U) { n = (len &gt; 32U) ? 32U : len; ... }
+</code></pre>
+<ul>
+<li>一页 128 列如果一次拼完要 129 字节的栈数组，M3 默认栈 1KB，多来几个就溢出；切 32 字节是把&quot;栈占用&quot;和&quot;事务数&quot;折中。</li>
+<li><strong>控制字节必须每个事务都重发</strong>：<code>Master_Transmit</code> 每调用一次都会发起始+地址，从机把 <code>0x40</code> 之后的所有字节都当显存数据，直到停止位。</li>
+<li><strong>写错会怎样</strong>：一次发 129 字节时若中途栈被踩，现象是&quot;偶尔花屏、偶尔 HardFault&quot;，很难定位。想快就把整页拼成 <code>{0x40, d0…d127}</code> 一次发（OLED 库的标准做法）。</li>
+</ul>
+<h3><code>OLED_SetPos()</code>：列地址为什么拆两个字节</h3>
+<pre><code class="language-c">cmd[1] = 0xB0U | (page &amp; 0x07U);   /* 页地址 0xB0~0xB7 */
+cmd[2] = col &amp; 0x0FU;              /* 列低 4 位 */
+cmd[3] = 0x10U | (col &gt;&gt; 4);       /* 列高 4 位 */
+</code></pre>
+<ul>
+<li>SSD1306 没有&quot;写一个 8 位列地址&quot;的命令，只有&quot;设置列低 4 位&quot;和&quot;设置列高 4 位&quot;两条，所以必须拆。</li>
+<li><code>0x10</code> 那一位是命令码本身（0001xxxx），<code>col &gt;&gt; 4</code> 只有 0~7，永远不会和它撞位。</li>
+<li><strong>写错会怎样</strong>：只写 <code>{0x00, 0xB0|page, 0x00, 0x10}</code>（老教程的写法），<code>col</code> 参数完全没生效，现象是<strong>点永远画在最左一列</strong>，看起来&quot;程序没错、显示就是不对&quot;。</li>
+</ul>
+<h3><code>OLED_Clear()</code> / <code>OLED_Dot()</code>：一字节 = 一列 8 像素</h3>
+<pre><code class="language-c">for (p = 0; p &lt; 8; p++) { OLED_SetPos(p, 0); OLED_WriteData(zeros, 128); }
+</code></pre>
+<ul>
+<li>显存按页组织：<code>0xB0 + p</code> 选第 p 页，之后连续写的每个字节都自动落到下一列，列地址由芯片自己加。所以清屏只需要&quot;每页定位一次 + 连续写 128 字节&quot;。</li>
+<li><code>OLED_Dot</code> 每次都要&quot;定位 + 写 1 字节&quot;两个事务，共 8 字节（5 + 3），100kHz 下 <strong>720μs/点</strong>。画 100 个点就是 72ms——s15 里那个&quot;进度条约占 36% 总线&quot;的账就是这么算的。</li>
+<li><strong>写错会怎样</strong>：<code>OLED_Dot</code> 里 <code>v</code> 取 <code>0x80</code>（bit7）而不是 <code>0x01</code>，点会跑到同列的<strong>最下面一行</strong>，因为 SSD1306 是 bit0 在上。</li>
+</ul>
+<h3><code>OLED_Init()</code>：顺序不能换</h3>
+<pre><code class="language-c">for (uint16_t i = 0; i &lt; sizeof(s_init_cmds); i++) OLED_WriteCmd(s_init_cmds[i]);
+OLED_Clear();
+</code></pre>
+<ul>
+<li>每条命令都是一次独立的 2 字节事务，<code>0xAE</code>（关显示）必须在最前，<code>0xAF</code>（开显示）必须最后——中间那些配置在屏幕点亮时改，会看到闪烁和残影。</li>
+<li><code>OLED_Clear()</code> 放在最后，是因为显存上电是随机值，不清屏会看到雪花。</li>
+<li><strong>写错会怎样</strong>：漏掉 <code>0x8D 0x14</code> 的现象最经典——<strong>I2C 波形全对、每条命令都 ACK、屏就是不亮</strong>，因为 OLED 面板需要 7.5V 驱动电压，而这颗电压只由电荷泵产生。</li>
+</ul>
+<h3><code>OLED_ShowChar()</code> / <code>OLED_ShowString()</code> / <code>OLED_ShowNum()</code></h3>
+<pre><code class="language-c">if (ch &gt;= &#39;a&#39; &amp;&amp; ch &lt;= &#39;z&#39;) ch = ch - 32;   /* 只有一套大写 */
+if (ch &lt; &#39; &#39; || ch &gt; &#39;Z&#39;)  ch = &#39;?&#39;;
+idx = ch - &#39; &#39;;
+</code></pre>
+<ul>
+<li>字模表 <code>s_font5x7</code> 只覆盖 <code>0x20~0x5A</code>，所以小写要先转大写、越界要落到 <code>&#39;?&#39;</code>。<strong>写错会怎样</strong>：不加范围判断，<code>idx</code> 越界读 Flash 里的随机数据，屏幕上是乱码点，严重时读越界地址触发 HardFault。</li>
+<li><code>OLED_ShowChar</code> 一次事务写 6 列（5 列字模 + 1 列间隔），比&quot;每列一个事务&quot;快 6 倍。</li>
+<li><code>OLED_ShowString</code> 的循环条件 <code>col + 6 &lt;= 128</code> 防止写到屏外；<code>col</code> 是 <code>uint8_t</code>，<strong>写错会怎样</strong>：用 <code>while (*str)</code> 并且不判 <code>col</code>，字符串太长时 <code>col</code> 回绕到 0，字会从左边重新覆盖。</li>
+<li><code>OLED_ShowNum</code> 从最低位往前填，所以位数不够时高位是 <code>&#39;0&#39;</code>；想要&quot;前导空格&quot;就把 <code>&#39;0&#39;</code> 换成 <code>&#39; &#39;</code>。</li>
+</ul>
+<h3><code>App_I2CScan()</code>：扫描靠的就是&quot;有没有 ACK&quot;</h3>
+<pre><code class="language-c">if (HAL_I2C_IsDeviceReady(&amp;hi2c1, (uint16_t)(a &lt;&lt; 1), 3, 10) == HAL_OK)
+</code></pre>
+<ul>
+<li><code>HAL_I2C_IsDeviceReady</code> 只做一件事：发 <code>S + (addr&lt;&lt;1 | W)</code>，看从机有没有把 SDA 拉低（<code>SR1.ADDR</code> 置位）；失败就重试 <code>3</code> 次，每次超时 <code>10ms</code>。</li>
+<li><strong><code>a &lt;&lt; 1</code> 不能省</strong>：HAL 要 8 位地址；不左移等于把所有地址都除以 2，扫出来的结果全错位。</li>
+<li><strong>写错会怎样</strong>：把重试次数传 0，一次 NACK 就返回 <code>HAL_ERROR</code>，接触不良的模块会被漏掉；超时传太大（比如 1000），一个不存在的地址要等 1 秒，扫 112 个地址要两分钟。</li>
+</ul>
+<h3>软件 I2C 那一套：四行 GPIO 操作</h3>
+<pre><code class="language-c">#define SCL_H()  HAL_GPIO_WritePin(I2C_SCL_PORT, I2C_SCL_PIN, GPIO_PIN_SET)
+#define SDA_READ() HAL_GPIO_ReadPin(I2C_SDA_PORT, I2C_SDA_PIN)
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>寄存器动作</th>
+<th>关键点</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>I2C_Start</code></td>
+<td>SDA=1（<code>BSRR</code> 低 16 位）→ SCL=1 → 延时 → SDA=0 → SCL=0</td>
+<td>起始是&quot;SCL 高时 SDA 下降&quot;；SDA=1 在开漏下等于&quot;放手&quot;，不是强拉高</td>
+</tr>
+<tr>
+<td><code>I2C_Stop</code></td>
+<td>SDA=0 → SCL=1 → 延时 → SDA=1</td>
+<td>停止是&quot;SCL 高时 SDA 上升&quot;，随后总线空闲</td>
+</tr>
+<tr>
+<td><code>I2C_WaitAck</code></td>
+<td>SDA 写 1（放手）→ SCL=1 → 读 <code>IDR</code> → SCL=0</td>
+<td>读 <code>IDR</code> 拿到的是引脚真实电平</td>
+</tr>
+<tr>
+<td><code>I2C_SendByte</code></td>
+<td>每位：写 <code>BSRR</code> → SCL=1 → 延时 → SCL=0</td>
+<td>先摆数据再抬时钟，保证高电平期间稳定</td>
+</tr>
+<tr>
+<td><code>I2C_ReadByte</code></td>
+<td>SDA 放手 → 每位 SCL=1 → 读 <code>IDR</code> → SCL=0 → 末位回 ACK/NACK</td>
+<td>读之前必须 <code>SDA_H()</code>，否则读到自己拉的 0</td>
+</tr>
+</tbody></table>
+<ul>
+<li><strong><code>SDA_READ</code> 不需要切方向</strong>：开漏输出模式下输入缓冲器一直通着，<code>IDR</code> 反映引脚真实电平；写 1 只是&quot;放手&quot;。</li>
+<li><strong>写错会怎样</strong>：配成推挽输出，写 1 会把线强拉高，从机拉不低，<code>I2C_WaitAck</code> 永远读到 1（NACK）——现象是&quot;每个地址都扫不到&quot;；反过来在 <code>I2C_WaitAck</code> 前忘了 <code>SDA_H()</code>，永远读到 0（假 ACK），现象是&quot;每个地址都扫得到&quot;。</li>
+</ul>
 <hr>
-<h2 id="sec-9">9. 本课小结</h2>
+<h2 id="sec-10">9. 本课小结</h2>
 <ul>
 <li>I2C 两根线：<strong>SCL 时钟 + SDA 数据</strong>，一主多从，靠地址区分。</li>
 <li>所有设备<strong>必须开漏 + 外部上拉</strong>；推挽会在&quot;一个送高一个送低&quot;时短路烧芯片。</li>
@@ -1206,7 +1574,7 @@ void Error_Handler(void)
 </ul>
 </section>
 <hr>
-<h2 id="sec-10">10. 下一课预告</h2>
+<h2 id="sec-11">10. 下一课预告</h2>
 <p>I2C 用两根线换来了&quot;多设备&quot;，代价是<strong>慢</strong>：100kHz、半双工、每个字节都要 ACK。</p>
 <p>下一课 <code>s14 SPI 总线</code>：四根线，全双工，动辄 10MHz 以上——OLED 刷视频、Flash 存字库、屏幕刷图都靠它。你会看到&quot;用线换速度&quot;这个工程取舍。</p>
 

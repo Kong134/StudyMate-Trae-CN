@@ -21,6 +21,10 @@ duration: 80
 读完你能：说出四个振荡源各自的用途；画出 HSE→PLL→SYSCLK 的完整路径；算出 AHB/APB1/APB2 的频率；解释为什么 APB1 只有 36MHz 而定时器仍按 72MHz 计算；知道 HSE 起振失败时会发生什么。
 :::
 
+::: note 这一课不需要配合视频
+原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。
+:::
+
 前四课你一直在说"72MHz"，但没问过它从哪来。这一课回答这个问题。
 
 为什么值得花 80 分钟单独讲？因为**时钟是所有外设的基准**：定时长短、波特率、PWM 频率、ADC 采样率，全都从这个 72MHz 分频出来。时钟理解错了，后面每个外设都会跟着错，而且是那种"看起来能跑、数值差一点"的错，最难查。
@@ -160,6 +164,79 @@ APB1 上的外设（I²C、USART2/3、SPI2）本身跑不了那么快，总线�
 
 这是芯片设计的取舍，不是"配错了"。你要做的只是**记住哪个外设在哪个总线上**——因为开时钟时要往对应的寄存器写位（`RCC->APB1ENR` 还是 `RCC->APB2ENR`）。
 :::
+
+### 底层原理：RCC_CR、RCC_CFGR 与那次"等 SWS"
+
+上面那张图是"人话版"，这一节是"寄存器版"。所有时钟配置最终只落到 **两个寄存器 + 一个 Flash 寄存器** 上。
+
+**① `RCC_CR`：谁在起振（开关位 + 就绪位）**
+
+| 位 | 名字 | 谁置 1 | 含义 |
+| --- | --- | --- | --- |
+| 0 | HSION | 软件 | 开内部 8MHz RC |
+| 1 | HSIRDY | **硬件** | 内部 RC 稳定了，你现在可以把它当时钟源 |
+| 16 | HSEON | 软件 | 开外部晶振 |
+| 17 | HSERDY | **硬件** | 晶振起振完成（这是 HAL 等的那个标志） |
+| 18 | HSEBYP | 软件 | 旁路模式：不接晶振，直接灌外部时钟信号 |
+| 19 | CSSON | 软件 | 时钟安全系统：HSE 挂了自动切回 HSI 并触发中断 |
+| 24 | PLLON | 软件 | 开 PLL |
+| 25 | PLLRDY | **硬件** | PLL 锁定完成 |
+
+规律很整齐：**每个 `xxON` 后面紧跟的那一位就是 `xxRDY`**。你写 `xxON` 请求开机，硬件把 `xxRDY` 置 1 表示"我准备好了"。所有"等"都在等 `RDY`。
+
+**② `RCC_CFGR`：倍频多少、怎么分频、用谁**
+
+| 位段 | 名字 | 本课的值 | 含义 |
+| --- | --- | --- | --- |
+| `1:0` | SW[1:0] | `10` | 请求把 SYSCLK 切到 PLL |
+| `3:2` | SWS[1:0] | 读回 `10` | 实际现在用的是 PLL（`00`=HSI，`01`=HSE，`10`=PLL） |
+| `7:4` | HPRE[3:0] | `0000` = /1 | AHB 分频，得 HCLK |
+| `10:8` | PPRE1[2:0] | `100` = /2 | APB1 分频，得 PCLK1 |
+| `13:11` | PPRE2[2:0] | `000` = /1 | APB2 分频，得 PCLK2 |
+| `16` | PLLSRC | `1` | PLL 输入取 HSE（0 则取 HSI/2） |
+| `17` | PLLXTPRE | `0` | HSE 进 PLL 前不再二分频 |
+| `21:18` | PLLMUL[3:0] | `0111` = ×9 | 倍频系数（`0111` 就是 ×9，不是"第 7 档"） |
+
+**③ 一次配置的计算式**
+
+$$\text{HSE } 8\text{MHz} \xrightarrow{\ \div 1\ } 8\text{MHz} \xrightarrow{\ \times 9\ } 72\text{MHz} = \text{SYSCLK}$$
+$$\text{SYSCLK} \xrightarrow{\ \text{AHB} \div 1\ } \text{HCLK}=72\text{MHz} \xrightarrow{\ \text{APB2} \div 1\ } \text{PCLK2}=72\text{MHz},\quad \xrightarrow{\ \text{APB1} \div 2\ } \text{PCLK1}=36\text{MHz}$$
+
+外设的时钟门是另外三个寄存器，和频率无关，只管"通不通电"：`RCC->AHBENR`（偏移 `0x14`）、`RCC->APB2ENR`（`0x18`）、`RCC->APB1ENR`（`0x1C`）。
+
+**④ `HAL_RCC_OscConfig()` 内部干了什么**
+
+按顺序做四件事，每件都带超时（超时靠 `HAL_GetTick()`）：
+
+1. 若 PLL 正在被当作时钟源，先把 SYSCLK 切回 HSI（否则没法改 PLL 参数）；
+2. 写 `RCC->CR` 的 HSEON=1，然后循环等 `HSERDY`（约 100ms 超时）；
+3. 写 `RCC->CFGR` 的 PLLSRC / PLLXTPRE / PLLMUL；
+4. 写 `RCC->CR` 的 PLLON=1，然后等 `PLLRDY`。
+
+任一步超时就返回 `HAL_ERROR`——**这是"晶振坏了"唯一能变成一句人话的地方**。
+
+**⑤ `HAL_RCC_ClockConfig()` 内部干了什么**
+
+顺序比 OscConfig 更讲究，因为它要动"正在给 CPU 供血的管子"：
+
+1. 算出目标分频值；
+2. 如果"新分频下当前时钟源会超规格"，先把 SYSCLK 切到 HSI（72MHz 切 72MHz 时这步通常跳过）；
+3. 写 `RCC->CFGR` 的 HPRE / PPRE1 / PPRE2；
+4. 写 `FLASH->ACR` 的 LATENCY（72MHz 要 2 个等待周期）并打开预取；
+5. 写 `RCC->CFGR` 的 SW=`10`，请求切到 PLL；
+6. **循环等 `SWS` 也变成 `10`**；
+7. 更新全局变量 `SystemCoreClock`，再调一次 `HAL_InitTick()` 按新主频重算 SysTick。
+
+**⑥ 为什么第 6 步必须等 `SWS`**
+
+`SW` 只是"我想要"，切换要等 PLL 输出稳定、总线时钟无缝交接，需要几个周期到几十微秒。`SWS` 才是"现在实际用什么"。
+
+如果不等就往下走，会出现两种典型故障：
+
+- 立刻去改 PLL 参数或关 HSE → 切换中途时钟源被抽掉，CPU 取不到指令，直接 HardFault；
+- 立刻用 72MHz 去算延时 → 但实际还在 8MHz，算出来的时间全错。
+
+所以"写 SW 之后死等 SWS"是时钟切换的固定动作，不是 HAL 啰嗦。
 
 ---
 
@@ -312,6 +389,98 @@ CubeMX 会根据你设的主频自动算这个值，**手写代码时最容易�
 
 哪些没写：`HAL_Init()`（Flash 预取 + SysTick 初始化）、`SystemInit()`（复位后由启动文件调用，先把时钟拉回 HSI）、栈/堆大小（`startup_stm32f103xb.s` 里的 1KB/512B）都不在这个函数里。`FLASH_LATENCY_2` 也不用你算，CubeMX 按 HCLK 自动生成——但如果你手工改了时钟树却忘了重新生成代码，它就会留着旧值，这是"改了主频后一切时间都错"的一个隐藏来源。
 :::
+
+---
+
+## 代码逐行讲：每个函数改了哪个寄存器
+
+| 调用 | 一句话动作 | 碰到的寄存器 |
+| --- | --- | --- |
+| `HAL_Init()` | 按复位后的 8MHz 配出 1ms SysTick | `SysTick->LOAD/CTRL`、`SCB->AIRCR` |
+| `RCC_OscInitTypeDef ... = {0}` | 把栈上结构体清零，**不碰硬件** | 无 |
+| `HAL_RCC_OscConfig(&RCC_OscInitStruct)` | 开 HSE → 等 HSERDY → 配 PLL → 开 PLL → 等 PLLRDY | `RCC->CR`、`RCC->CFGR` |
+| `HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_2)` | 写三条分频 → 写 Flash 等待 → 切 SW → 等 SWS → 重算 `SystemCoreClock` → 重配 SysTick | `RCC->CFGR`、`FLASH->ACR`、`SysTick` |
+| `Error_Handler()` | 关中断后死循环 | `PRIMASK` |
+
+### 第 1 句：`= {0}` 清零
+
+```c
+RCC_OscInitTypeDef RCC_OscInitStruct = {0};
+RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
+```
+
+- **做什么**：两个结构体是栈上的局部变量，`{0}` 把每个字段显式写 0。
+- **对应寄存器**：不碰硬件，纯内存操作。
+- **为什么这么写**：HAL 会把结构体里的**每个**字段读一遍再决定写什么。不清零就是"上一段代码留在栈上的垃圾值"，可能变成 `APB1 = /16` 这种荒唐配置。
+- **写错会怎样**：去掉 `{0}`，现象是"同一份代码有时正常、有时跑飞"，重启几次表现还不一样——最难查的一类。
+
+### 第 2 句：`OscillatorType` 与 `HSEState`
+
+```c
+RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE;
+RCC_OscInitStruct.HSEState       = RCC_HSE_ON;
+```
+
+- **做什么**：告诉 HAL"这次只配 HSE，并且要打开它"。
+- **对应寄存器**：`RCC->CR` 的 HSEON(bit16)，然后等 HSERDY(bit17)。
+- **为什么这么写**：只列 HSE，HSI/LSI/LSE 一概不动，避免顺手动到 RTC 的时钟。
+- **写错会怎样**：改成 `RCC_OSCILLATORTYPE_HSI`，晶振根本不启动，PLL 没有输入，系统停在 8MHz（有 `Error_Handler` 时则直接卡住）。
+
+### 第 3 句：`HSEPredivValue = DIV1`
+
+- **做什么**：HSE 进 PLL 之前不做二分频。
+- **对应寄存器**：`RCC->CFGR` 的 PLLXTPRE(bit17) = 0。
+- **为什么这么写**：8MHz 本身就在 PLL 输入范围内，二分频纯属自损。
+- **写错会怎样**：改成 `DIV2`，PLL 输入变 4MHz，×9 只有 36MHz，所有定时慢一倍，串口全乱码。
+
+### 第 4 句：`PLL.PLLSource` 与 `PLL.PLLMUL = MUL9`
+
+- **做什么**：选 HSE 作 PLL 输入、倍频 9 倍，得到 72MHz。
+- **对应寄存器**：`RCC->CFGR` 的 PLLSRC(bit16) = 1、PLLMUL[3:0](bit21~18) = `0b0111`。
+- **为什么这么写**：8×9=72 正好是 F103 的额定上限；`0b0111` 是 ×9 的编码，不是"第 7 档"。
+- **写错会怎样**：多写一位变成 `0b1111`（×16），PLL 输出 128MHz 超规格，可能"看起来能跑"，温度一高就随机死机；写成 ×8 则是 64MHz，一切时间慢 12%。
+
+### 第 5 句：`ClockType` 与 `SYSCLKSource`
+
+```c
+RCC_ClkInitStruct.ClockType    = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK
+                               | RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2;
+RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
+```
+
+- **做什么**：`ClockType` 是"只改这四项"，`SYSCLKSource` 是"把内核时钟切到 PLL"。
+- **对应寄存器**：`RCC->CFGR` 的 SW[1:0](bit1~0) = `10`，然后等 SWS[1:0](bit3~2) 也变成 `10`。
+- **为什么这么写**：`ClockType` 漏写某一项，HAL 就不动那条总线的分频，它会保留 CubeMX 上次的旧值——改了时钟树却"少了一项"，现象是某条总线频率和你想的不一样。
+- **写错会怎样**：`SYSCLKSource` 填 `RCC_SYSCLKSOURCE_HSE`，系统跑在 8MHz 直连（PLL 白配了），所有定时慢 9 倍。
+
+### 第 6~8 句：`AHBCLKDivider` / `APB1CLKDivider` / `APB2CLKDivider`
+
+| 字段 | 寄存器位 | 本课值 | 写错的后果 |
+| --- | --- | --- | --- |
+| `AHBCLKDivider = RCC_SYSCLK_DIV1` | `RCC->CFGR` HPRE[3:0] | `0000` → 72MHz | 改成 /2：内核、SRAM、DMA 全降到 36MHz |
+| `APB1CLKDivider = RCC_HCLK_DIV2` | `RCC->CFGR` PPRE1[2:0] | `100` → 36MHz | 改成 /1：超 36MHz 上限，`ClockConfig` 直接返回错误 |
+| `APB2CLKDivider = RCC_HCLK_DIV1` | `RCC->CFGR` PPRE2[2:0] | `000` → 72MHz | 改成 /2：GPIO 变成 36MHz，串口 1 波特率算错 |
+
+- **为什么 APB1 必须 /2**：芯片规格上限 36MHz，这是硬约束，不是惯例。
+- **注意定时器**：APB1 分频 ≠ 1 时，定时器时钟会被硬件自动 ×2 补回 72MHz（第 4 节讲的补偿通路），它不是寄存器位，不用你写。
+
+### 第 9 句：`FLASH_LATENCY_2`
+
+```c
+HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_2);
+```
+
+- **做什么**：告诉 Flash 接口"CPU 跑 72MHz 了，读你的时候要等 2 个周期"。
+- **对应寄存器**：`FLASH->ACR` 的 LATENCY[2:0](bit2~0) = `0b010`，同时打开预取缓冲。
+- **为什么这么写**：72MHz 下一个周期 13.9ns，而 Flash 读出数据要几十 ns。搭配预取缓冲，等 2 周期几乎不影响性能。
+- **写错会怎样**：填 `FLASH_LATENCY_0`，CPU 在等待周期没到时就读 Flash，取到错误指令——上电就 HardFault 或跑飞；填 `3` 只是稍慢，不报错。这个值是**按主频算出来的**，手改时钟树后必须回头看它。
+
+### 第 10 句：`Error_Handler()`
+
+- **做什么**：两步初始化任一返回非 `HAL_OK` 就停在这里。
+- **对应寄存器**：`__disable_irq()` 置 `PRIMASK`，屏蔽全部可屏蔽中断。
+- **为什么这么写**：初始化失败后继续跑，会拿着一个错的时钟去配外设，故障出现在很远的地方，极难定位。
+- **写错会怎样**：删掉 `Error_Handler()` 的调用（不检查返回值），HSE 坏了就悄悄回落到 HSI 8MHz，现象是"一切正常，只是慢 9 倍"。
 
 ---
 

@@ -24,6 +24,10 @@ duration: 80
 读完你能：画出时基单元的三个部件并说出各自作用；由任意目标定时算出 PSC 和 ARR；解释影子寄存器为什么存在、什么时候会坑你；独立配出 1 秒定时中断并让 LED 按秒闪烁。
 :::
 
+::: note 这一课不需要配合视频
+原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。
+:::
+
 这一课是整个课程的核心。后面 s10 的 PWM、s11 的输入捕获和编码器，全都建立在这一课之上。**如果只能学透一课，就学这课。**
 
 ---
@@ -144,6 +148,78 @@ $$f_{update} = \frac{f_{CLK}}{(PSC+1)\times(ARR+1)}$$
 
 反推也是常考的：
 $$(PSC+1)\times(ARR+1) = \frac{72\,000\,000}{f_{target}}$$
+:::
+
+### 底层原理（HAL 视角）
+
+**时基单元的寄存器**（以 TIM3 为例，基地址 `0x4000_0400`；TIM2 是 `0x4000_0000`，TIM4 是 `0x4000_0800`，TIM1 是 `0x4001_2C00`）：
+
+| 寄存器 | 偏移 | 位/内容 | 作用 |
+| --- | --- | --- | --- |
+| `CR1` | `0x00` | bit0 `CEN`、bit4 `DIR`、bit6:5 `CMS`、bit7 `ARPE`、bit9:8 `CKD` | 开计数、方向、预装载、分频档 |
+| `DIER` | `0x0C` | bit0 `UIE` | 更新中断使能 |
+| `SR` | `0x10` | bit0 `UIF` | 更新中断标志（**写 0 清**） |
+| `EGR` | `0x14` | bit0 `UG` | 软件产生一次更新事件：把 PSC/ARR 立刻搬进影子寄存器 |
+| `CNT` | `0x24` | 16 位 | 当前计数值 |
+| `PSC` | `0x28` | 16 位 | 预分频；实际分频 = PSC + 1 |
+| `ARR` | `0x2C` | 16 位 | 自动重装；实际周期 = ARR + 1 |
+
+§2 那张图里"1 秒中断一次"的配置，写成寄存器就是这七句：
+
+```c
+RCC->APB1ENR |= (1UL << 1);       /* bit1 TIM3EN：开 TIM3 时钟（CLK 没开时后面全无效）*/
+TIM3->PSC  = 7199;                /* 72MHz / 7200 = 10kHz */
+TIM3->ARR  = 9999;                /* 10kHz 数 10000 次 = 1s */
+TIM3->CNT  = 0;                   /* 从 0 开始数 */
+TIM3->EGR  = TIM_EGR_UG;          /* bit0：立刻装载 PSC/ARR，顺手清 CNT */
+TIM3->SR   = (uint16_t)~TIM_SR_UIF;  /* 写 0 清 UIF（UG 会把 UIF 置起来）*/
+TIM3->DIER |= TIM_DIER_UIE;       /* bit0：允许更新中断 */
+TIM3->CR1  |= TIM_CR1_CEN;        /* bit0：开始计数 */
+```
+
+**`EGR` 的 `UG` 位为什么非写不可**：`PSC` 也有影子寄存器，写完 `PSC` 要等**下一次更新事件**才生效。不产生这次更新事件，第一个周期用的还是复位值（分频 1），会快 7200 倍——现象是"第一次中断来得莫名其妙地早，之后就正常了"。HAL 在 `TIM_Base_SetConfig()` 末尾写了 `TIMx->EGR = TIM_EGR_UG;`，所以你不用管；自己写寄存器时漏掉这句就会踩。
+
+**`SR` 的 `UIF` 是"写 0 清"**，和 EXTI 的 `PR`（写 1 清）正好相反。这是新手最容易记混的一对：`EXTI->PR = mask;` 清标志，`TIMx->SR = ~mask;` 清标志。HAL 的 `__HAL_TIM_CLEAR_IT(htim, TIM_IT_UPDATE)` 展开就是后者。忘了清 → 返回后 `UIF` 还是 1，立刻又进一次，**中断风暴**，和 EXTI 不清 `PR` 一个后果。
+
+**72MHz 是怎么来的：APB1 上的定时器时钟 ×2**。`RCC->CFGR` 的 `PPRE1`（bit10:8）决定 APB1 的分频。本工程 `APB1CLKDivider = RCC_HCLK_DIV2`，所以 `PCLK1 = 36MHz`；而**只要 APB1 的分频不是 1，挂在 APB1 上的定时器时钟就自动 ×2**：
+
+$$f_{TIM2/3/4} = \begin{cases} PCLK1, & PPRE1 = 1 \\ 2 \times PCLK1, & PPRE1 \ne 1 \end{cases} = 2 \times 36\,\text{MHz} = 72\,\text{MHz}$$
+
+TIM1 挂在 APB2 上，`PPRE2` 不分频，`PCLK2 = 72MHz`，同样是 72MHz。所以"所有定时器都是 72MHz"是**两条不同路径碰巧同值**，不是笔误：APB1 靠 ×2 补回来，APB2 本来就没分频。哪天你把 `APB1CLKDivider` 改成 `DIV1`，TIM2/3/4 的时钟会立刻变成 36MHz，PSC/ARR 全都要重算（定时时间凭空变长一倍）。
+
+**`HAL_TIM_Base_Init()` 到底改了哪几位**：
+
+| 结构体字段 | 写到的寄存器 |
+| --- | --- |
+| `Init.ClockDivision` | `CR1` 的 bit9:8 `CKD` |
+| `Init.CounterMode` | `CR1` 的 bit4 `DIR`、bit6:5 `CMS` |
+| `Init.AutoReloadPreload` | `CR1` 的 bit7 `ARPE` |
+| `Init.Period` | `ARR` |
+| `Init.Prescaler` | `PSC` |
+| （配置收尾） | `EGR = UG`，让上面两个值立刻生效 |
+
+它**不碰 `CNT`、不置 `CEN`、不开 `UIE`**。所以 `MX_TIM3_Init()` 执行完，定时器还是停着的：`CNT` 一动不动，中断一次都不来。必须再调 `HAL_TIM_Base_Start_IT()`（`DIER |= UIE`、`CR1 |= CEN`）才真正跑起来。
+
+**更新中断的完整链路**：
+
+```text
+CNT 数到 ARR → 硬件把 CNT 清 0、置 SR 的 UIF
+  → DIER 的 UIE = 1，且 NVIC 里 TIM3 中断已使能
+      → TIM3_IRQHandler()                  /* stm32f1xx_it.c */
+          → HAL_TIM_IRQHandler(&htim3)     /* 判断 UIF、清 UIF、按事件类型分发 */
+              → HAL_TIM_PeriodElapsedCallback(&htim3)   /* 你写的，App/Src/blink.c */
+```
+
+`HAL_TIM_IRQHandler()` 里是"先 `__HAL_TIM_GET_FLAG()` 判断，成立才进回调"，而且它进来第一件事就是清 `UIF`——所以**你写回调时不用管标志位**，这一点和 s8 的 EXTI 一致（清理都在 HAL 里、都在你的回调之前）。
+
+::: warn 定错了会看到什么
+| 现象 | 最可能的原因（寄存器层） |
+| --- | --- |
+| `CNT` 在跑但一次中断都不进 | 只调了 `Start`，`DIER` 的 `UIE` 没置 1 |
+| `UIF` 一直是 1、CPU 反复进 ISR | `SR` 没清（写 0 才清，别写成写 1） |
+| 第一次中断来得特别早，之后正常 | `EGR` 的 `UG` 没写，PSC 未生效 |
+| 频率整整差 2 倍 | APB1 分频与预想不符，定时器时钟不是 72MHz |
+| 频率差 7200 倍 | `PSC` 写成 0（不分频），忘了"写 N = N+1 分频" |
 :::
 
 ---
@@ -643,6 +719,146 @@ void Error_Handler(void)
 
 **哪些没写**：`MX_TIM2_Init()` / `MX_TIM3_Init()` / `MX_TIM4_Init()`、各自的 `HAL_TIM_Base_MspInit()`（开时钟、配 NVIC）、`stm32f1xx_it.c` 里的 `TIM2_IRQHandler` / `TIM3_IRQHandler` / `TIM4_IRQHandler`，全部由 CubeMX 生成。手写它们只会和生成代码重复定义。
 :::
+
+## 代码逐行讲：每个函数改了哪个寄存器
+
+先看总表（顺序就是上电后实际执行的顺序），再逐条拆：
+
+| 调用 | 实际动作 | 碰的寄存器/地址 |
+| --- | --- | --- |
+| `__HAL_RCC_TIM3_CLK_ENABLE()` | `RCC->APB1ENR` bit1 置 1 | `RCC->APB1ENR` |
+| `MX_TIM3_Init()` | 填 `htim3` 结构体，然后交给下面几个函数 | 不直接写寄存器 |
+| `HAL_TIM_Base_Init()` | 写 `CR1`（CKD/DIR/CMS/ARPE）、`ARR`、`PSC`、`EGR` | `TIM3->CR1/ARR/PSC/EGR` |
+| `HAL_TIM_ConfigClockSource()` | 选内部时钟：清 `SMCR` 的 `SMS/TS/ECE` | `TIM3->SMCR` |
+| `HAL_TIMEx_MasterConfigSynchronization()` | `CR2` 的 `MMS` = 000，`SMCR` 的 `MSM` = 0 | `TIM3->CR2`、`SMCR` |
+| `HAL_TIM_Base_MspInit()` | 开时钟 + 配 NVIC | `RCC->APB1ENR`、`NVIC->IP[29]`、`NVIC->ISER[0]` |
+| `HAL_TIM_Base_Start_IT()` | `DIER |= UIE`，`CR1 |= CEN` | `TIM3->DIER`、`TIM3->CR1` |
+| `TIM3_IRQHandler()` | 一行转发 | 无（挂起位硬件自动清） |
+| `HAL_TIM_IRQHandler()` | 判断并清 `UIF`，分发到回调 | `TIM3->SR` |
+| `HAL_TIM_PeriodElapsedCallback()` | 你的业务：计数 + 翻灯 | `GPIOC->BSRR` |
+| `Blink_Init()` | 先把 LED 置灭 | `GPIOC->BSRR` |
+
+### 第 1 句：`MX_TIM3_Init()` 里的结构体
+
+```c
+htim3.Instance               = TIM3;                                /* 只决定后面往哪个基地址写 */
+htim3.Init.Prescaler         = 7199;                                /* → PSC */
+htim3.Init.CounterMode       = TIM_COUNTERMODE_UP;                  /* → CR1 的 DIR = 0 */
+htim3.Init.Period            = 9999;                                /* → ARR */
+htim3.Init.ClockDivision     = TIM_CLOCKDIVISION_DIV1;              /* → CR1 的 CKD = 00 */
+htim3.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;       /* → CR1 的 ARPE = 1 */
+```
+
+- 做什么：把参数塞进一个结构体，**本身不碰硬件**。
+- 寄存器：无。真正写寄存器的是紧接着的 `HAL_TIM_Base_Init(&htim3)`。
+- 为什么留 `Instance` 这一项：HAL 的所有函数都靠它算出基地址（`TIM3` 就是 `0x4000_0400`），换定时器只改这一行。
+- 写错会怎样：`Instance` 写成 `TIM3` 而启动的是 `&htim2` → 参数和实际跑的定时器错位，现象是"改了 PSC 频率没变"。
+
+### 第 2 句：`HAL_TIM_Base_Init(&htim3)` → `TIM_Base_SetConfig()`
+
+```c
+TIM3->CR1 = (TIM3->CR1 & ~(TIM_CR1_DIR | TIM_CR1_CMS)) | 0;         /* 向上计数 */
+TIM3->CR1 = (TIM3->CR1 & ~TIM_CR1_CKD) | TIM_CLOCKDIVISION_DIV1;    /* CKD = 00 */
+TIM3->ARR = 9999;
+TIM3->PSC = 7199;
+TIM3->CR1 = (TIM3->CR1 & ~TIM_CR1_ARPE) | TIM_CR1_ARPE;             /* ARPE = 1 */
+TIM3->EGR = TIM_EGR_UG;                                             /* 立刻装载 */
+```
+
+- 做什么：把这五个值真正写进寄存器，末尾用 `UG` 让它们立即生效。
+- 寄存器：`CR1`、`ARR`、`PSC`、`EGR`。
+- 为什么不直接赋值 `CR1 = ...`：`CR1` 里还有 `CEN` 等别的位，HAL 一律先读、清目标位、再写回。
+- 写错会怎样：把 `Period` 写 10000 而不是 9999 → 周期变成 10001 个计数，1 秒慢 0.01%（一天差 8 秒）；把 `ARPE` 关掉 → 运行中改 `ARR` 会出一个超长周期（§5）。
+
+### 第 3~4 句：`HAL_TIM_ConfigClockSource()` / `HAL_TIMEx_MasterConfigSynchronization()`
+
+```c
+/* TIM_CLOCKSOURCE_INTERNAL：内部时钟，把从模式清零 */
+TIM3->SMCR &= ~(TIM_SMCR_SMS | TIM_SMCR_TS | TIM_SMCR_ECE);
+/* TIM_TRGO_RESET + 主从模式关 */
+TIM3->CR2  &= ~TIM_CR2_MMS;        /* bit6:4 = 000：TRGO = 复位 */
+TIM3->SMCR &= ~TIM_SMCR_MSM;       /* bit7 = 0 */
+```
+
+- 做什么：决定"谁来驱动 CNT"（内部 72MHz）和"要不要输出触发信号给别人"。
+- 寄存器：`SMCR`（从模式，`SMS` bit2:0 / `TS` bit6:4）、`CR2`（`MMS` bit6:4）。
+- 为什么两个都要调：CubeMX 生成的初始化里默认都调一遍，保证定时器不会因为上一次的残留配置跑在从模式。
+- 写错会怎样：`SMS` 被写成非 0（例如被别的代码设成"外部时钟模式"）→ `CNT` 完全不涨，`CNT` 停着、中断不来，查半天以为是 `PSC` 算错。
+
+### 第 5 句：`HAL_TIM_Base_MspInit()`（生成代码，`stm32f1xx_hal_msp.c`）
+
+```c
+__HAL_RCC_TIM3_CLK_ENABLE();                       /* RCC->APB1ENR |= (1 << 1) */
+HAL_NVIC_SetPriority(TIM3_IRQn, 0, 0);             /* NVIC->IP[29]（TIM3_IRQn = 29）*/
+HAL_NVIC_EnableIRQ(TIM3_IRQn);                     /* NVIC->ISER[0] bit29 */
+```
+
+- 做什么：开定时器时钟 + 把它的中断接到 NVIC。
+- 寄存器：`RCC->APB1ENR`、`NVIC->IP[29]`、`NVIC->ISER[0]`。
+- 为什么在这里而不是 `main.c`：MSP（MCU Support Package）就是"外设依赖的底层配置"，CubeMX 把它放在单独文件里，重新生成不会冲掉你的业务代码。
+- 写错会怎样：CubeMX 里没勾 NVIC 的 `TIM3 global interrupt` → 这句 `EnableIRQ` 不生成，`UIF` 一直置 1、灯不闪。
+
+### 第 6 句：`HAL_TIM_Base_Start_IT(&htim3)`
+
+```c
+__HAL_TIM_ENABLE_IT(&htim3, TIM_IT_UPDATE);    /* TIM3->DIER |= (1 << 0)：UIE */
+__HAL_TIM_ENABLE(&htim3);                      /* TIM3->CR1  |= (1 << 0)：CEN */
+```
+
+- 做什么：开更新中断 + 启动计数，两句，顺序不能反。
+- 寄存器：`DIER` 的 bit0、`CR1` 的 bit0。
+- 为什么必须带 `_IT`：不带 `_IT` 的 `HAL_TIM_Base_Start()` 只置 `CEN`，`UIF` 会一直涨但没人理——现象是"CNT 在跑、灯不闪"，非常好认。
+- 写错会怎样：先置 `CEN` 再置 `UIE` 也没问题，但如果两句都不写，前面的配置再完美也只是"配好了一台不启动的马达"。
+
+### 第 7~9 句：`TIM3_IRQHandler()` → `HAL_TIM_IRQHandler()` → 回调
+
+```c
+void TIM3_IRQHandler(void)              /* stm32f1xx_it.c */
+{
+  HAL_TIM_IRQHandler(&htim3);
+}
+
+void HAL_TIM_IRQHandler(TIM_HandleTypeDef *htim)
+{
+  if (__HAL_TIM_GET_FLAG(htim, TIM_FLAG_UPDATE) != RESET)   /* 读 SR 的 UIF */
+  {
+    if (__HAL_TIM_GET_IT_SOURCE(htim, TIM_IT_UPDATE) != RESET)  /* 读 DIER 的 UIE */
+    {
+      __HAL_TIM_CLEAR_IT(htim, TIM_IT_UPDATE);              /* SR 的 UIF 写 0 */
+      HAL_TIM_PeriodElapsedCallback(htim);                  /* 分发给你 */
+    }
+  }
+}
+```
+
+- 做什么：判断是哪个事件、清标志、再调你的回调。三道判断缺一不可。
+- 寄存器：读 `SR`、读 `DIER`、写 `SR`。
+- 为什么清标志必须在回调之前：先清再干活，即使回调里耗时较长，也不会在返回时"重入"一次（EXTI 也是同样的顺序）。
+- 写错会怎样：自己在回调里再清一次 `UIF` 不会出错，但如果你绕过 HAL 直接写 `TIM3_IRQHandler` 又忘了清 → 中断风暴，主循环一行都跑不到。
+
+### 第 10 句：`HAL_TIM_PeriodElapsedCallback()`
+
+```c
+if (htim->Instance == TIM3) { g_tim3_cnt++; HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13); }
+```
+
+- 做什么：所有定时器的更新中断都汇到这里，用 `Instance` 分辨是谁。
+- 寄存器：`GPIOC->BSRR`（翻转最终落到这里）。
+- 为什么必须判断 `Instance`：HAL 只提供一个全局回调；不判断的话，TIM2 做 PWM 时的更新事件也会来翻 LED。
+- 写错会怎样：写成 `if (htim == &htim3)` 也行，但更常见的错是**漏了判断**——现象是"一个定时器在跑，两个灯一起闪"。
+
+### 第 11 句：`Blink_Init()`
+
+```c
+HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);   /* GPIOC->BSRR = 1 << 13 */
+```
+
+- 做什么：上电先把 LED 置成"灭"，让初始状态由代码定死。
+- 寄存器：`GPIOC->BSRR`。
+- 为什么单独一个函数：`MX_GPIO_Init()` 里虽然也写了一次，但那属于 CubeMX 生成的内容，重新生成可能变；放在 App 层是"业务要求的初始状态"。
+- 写错会怎样：不写 → PC13 复位后输出低（低电平点亮），上电先亮一下再进入 1 秒闪的节奏，容易误判成"程序跑飞了"。
+
+---
 
 ::: exercise 练习 1：算参数
 要产生 10kHz 的定时中断（每 100μs 一次），PSC 和 ARR 怎么配？要求 PSC 尽可能小。

@@ -41,6 +41,10 @@ duration: 90
 读完你能：说清裸机"前后台"框架在任务变多后会撞上什么墙；用 FreeRTOS 创建多个任务并排优先级；用队列在任务之间传数据、用信号量在中断和任务之间同步；知道任务栈该给多大、什么代码绝对不能出现在中断里。
 :::
 
+::: note 这一课不需要配合视频
+原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。
+:::
+
 前面 16 课写的都是**裸机**程序：一个 `while(1)` 里轮流调用各个功能。功能少的时候很好用，功能一多就开始互相拖累。
 
 ---
@@ -634,6 +638,73 @@ Cortex-M 的优先级是**数值越小越高**，这一点和任务优先级正�
 
 如果你手动移植 FreeRTOS 忘了这一步，现象是：`HAL_Delay` 变得极不准，或者 `HAL_UART_Transmit` 的超时判断失效、串口一卡就是永久阻塞。
 :::
+
+### 底层原理（HAL 视角）
+
+**① 任务切换的本质：PendSV + PSP/MSP 双栈**
+
+Cortex-M3 有两个栈指针，同一个时刻只有一个在用：
+
+| 栈指针 | 谁在用 | 什么时候切 |
+| --- | --- | --- |
+| **MSP**（主栈） | 复位后默认、所有中断服务函数 | CPU 进异常时硬件自动切到 MSP |
+| **PSP**（进程栈） | FreeRTOS 的每个任务 | `CONTROL` 寄存器 bit1 `SPSEL = 1` 后线程模式用 PSP |
+
+`vTaskStartScheduler()` 干的事：从 `heap_4` 里给空闲任务和每个任务各分一块栈，把 R4~R11、LR、PC、xPSR 按"看起来像刚被中断过"的样子压进任务栈，然后写 `SCB->ICSR` 的 bit28 `PENDSVSET`，再把 `CONTROL` 的 `SPSEL` 置 1 并触发一次 `SVC`——从此刻起线程模式跑在 PSP 上，主栈留给中断。
+
+一次切换的完整链路：
+
+```text
+SysTick 到期 → SysTick_Handler → xPortSysTickHandler → xTaskIncrementTick
+  → 选出下一个要跑的任务，pxCurrentTCB 指向它
+      → 置 SCB->ICSR 的 PENDSVSET（bit28）：请求一次 PendSV 异常
+          → 退出中断时，硬件先执行 PendSV（它的优先级被设成最低 0xFF）
+              → PendSV_Handler：把当前任务的 R4~R11 压进它的栈
+                  → pxCurrentTCB->pxTopOfStack = 当前 SP
+                      → 从下一个 TCB 的栈里弹出 R4~R11
+                          → 写 PSP、bx lr（EXC_RETURN = 0xFFFFFFFD：回线程模式、用 PSP）
+```
+
+- `R0~R3、R12、LR、PC、xPSR` 这 8 个是**硬件在进异常时自动压栈**的，`PendSV_Handler` 只补 `R4~R11`（软件压栈）。所以"任务上下文"= 硬件 8 个 + 软件 8 个。
+- `PendSV` 的优先级必须**最低**：这样它一定等到所有其他中断都处理完才切任务，不会打断一个正在跑的 ISR。
+- 切任务**不碰任何外设寄存器**，只是换 SP 和一堆通用寄存器——这就是"切换开销约 1~2μs"的来源。
+
+**② 两个时基：SysTick 归内核，TIM2 归 HAL**
+
+| 时基 | 谁提供 | 谁消费 | 关键寄存器 |
+| --- | --- | --- | --- |
+| **SysTick** | 内核自带的 24 位递减计数器 | FreeRTOS 的 tick（`xPortSysTickHandler`） | `SysTick->LOAD = 72000-1`（72MHz 下 1ms）、`CTRL` 的 `CLKSOURCE/TICKINT/ENABLE` |
+| **TIM2** | APB1 定时器（`PCLK1=36MHz`，定时器时钟 ×2 = 72MHz） | HAL 的 1ms 时基（`HAL_IncTick` → `uwTick`） | `TIM2->PSC = 71`、`ARR = 999`、`DIER.UIE=1`、`CR1.CEN=1` |
+
+所以 `stm32f1xx_it.c` 里 `SysTick_Handler` 只剩一句 `xPortSysTickHandler()`，`TIM2_IRQHandler` 只剩 `HAL_TIM_IRQHandler(&htim2)`。两者写反或都调 `HAL_IncTick()`，`HAL_Delay` 就会时快时慢（被 tick 额外加了一次）。
+
+**F103C8T6 只有 TIM1~TIM4**：它没有 TIM6/TIM7（基本定时器），所以 CubeMX 的 `SYS → Timebase Source` 里根本选不到 TIM6/TIM7；本课选 **TIM2**。若 TIM2 已被你的 PWM/编码器占用，就换 TIM3/TIM4，别选不存在的。
+
+**③ heap_4 怎么分配**
+
+`heap_4.c` 里只有一块静态数组 `ucHeap[configTOTAL_HEAP_SIZE]`（本课 10240 字节），`pvPortMalloc` 不是标准 `malloc`：
+
+| 步骤 | 做什么 |
+| --- | --- |
+| 首次调用 | 把整块 `ucHeap` 初始化成"一个空闲块 + 结尾标记 `pxEnd`"，块头是 `BlockLink_t`（`pxNextFreeBlock` + `xBlockSize`，最低位当"已分配"标志） |
+| 申请 | 从空闲链表头开始**首次适配（first-fit）**：找到第一个够大的块，切一块出去，剩下的仍挂在链表 |
+| 释放 | `vPortFree` 把块插回链表，并**与前后相邻的空闲块合并**（这正是它比 heap_1/2/3 强的地方） |
+| 查看 | `xPortGetFreeHeapSize()` 返回剩余总量，`xPortGetMinimumEverFreeHeapSize()` 返回历史最低 |
+
+`xTaskCreate`、`xQueueCreate`、`xSemaphoreCreateBinary` 全部从这里申请内存：任务 = TCB（约 80~100 字节）+ 栈（`usStackDepth × 4` 字节），队列 = `Queue_t` + 元素缓冲区。所以 `TOTAL_HEAP_SIZE` 不够时，`xTaskCreate` 返回 `errCOULD_NOT_ALLOCATE_REQUIRED_MEMORY`，并（若开了钩子）进 `vApplicationMallocFailedHook()`。
+
+**④ 队列/信号量/互斥量的临界区怎么实现**
+
+| 对象 | 内部结构 | 临界区靠什么 |
+| --- | --- | --- |
+| **队列** | `Queue_t`：环形缓冲区 + 两个等待链表（`xTasksWaitingToSend`、`xTasksWaitingToReceive`） | `taskENTER_CRITICAL()` → `vPortEnterCritical()`：`CPSID i`（`PRIMASK=1`）关掉全部中断，再 `uxCriticalNesting++` |
+| **二值信号量** | 本质是"长度为 1、初始为空的队列"，只用一个计数值 | 同上 |
+| **互斥量** | 带 `uxMutexHolder`（谁拿的）和优先级继承的队列 | 同上；`xSemaphoreTake` 发现被低优先级持有会让对方临时提优先级（`xTaskPriorityInherit`） |
+| **FromISR 版本** | `xQueueSendFromISR` / `xSemaphoreGiveFromISR` | `portSET_INTERRUPT_MASK_FROM_ISR()`：只把 `BASEPRI` 设成 `configMAX_SYSCALL_INTERRUPT_PRIORITY`（=5），**不关全部中断** |
+
+这解释了 §5 那条硬性规定：`BASEPRI` 只能屏蔽"优先级数值 ≥ 5"的中断；数值 < 5 的中断（更高优先级）**根本没被屏蔽**，如果它去调用 FreeRTOS API，内核数据结构的链表正被改到一半，必定崩。同理，中断里也不能"阻塞"——所以只有 `FromISR` 版本，且它们不会挂起当前任务，只能通过 `pxHigherPriorityTaskWoken` + `portYIELD_FROM_ISR` 请求一次切换。
+
+`portYIELD_FROM_ISR(x)` 展开就是"若 `x == pdTRUE`，置 `SCB->ICSR` 的 `PENDSVSET`"——和 ①里的切换走同一条路：**中断里只挂个请求，真正的切换等退出中断时由 PendSV 完成。**
 
 ---
 
@@ -1545,6 +1616,181 @@ void Error_Handler(void)
 
 **哪些没写、默认值是多少**：`FreeRTOSConfig.h` 由 CubeMX 生成，本课依赖 `configTICK_RATE_HZ = 1000`、`configMAX_PRIORITIES = 7`、`configTOTAL_HEAP_SIZE = 10240`、`configMAX_SYSCALL_INTERRUPT_PRIORITY = 5`、`configCHECK_FOR_STACK_OVERFLOW = 2`；`port.c`/`heap_4.c`/`tasks.c`/`queue.c` 来自 `Middlewares/Third_Party/FreeRTOS/Source/`，不要手改；`gpio.c` 里 KEY1/KEY2 是上拉输入 + 下降沿 EXTI，NVIC 优先级 5；`i2c.c` 是 400kHz **Fast-mode（快速模式）**，不是 Standard-mode（标准模式上限 100kHz）；`adc.c` 的 ADC 预分频由 CubeMX 配成 12MHz（ADC 时钟不能超过 14MHz）。这些默认值错了，现象分别是：收不到按键中断、OLED 无应答、ADC 读数漂。
 :::
+
+---
+
+## 代码逐行讲：每个函数改了哪个寄存器
+
+先看总表（顺序就是上电后实际执行的顺序），再逐条拆：
+
+| 调用 | 实际动作 | 碰的寄存器/内存 |
+| --- | --- | --- |
+| `HAL_Init()` | 分组 + 把 HAL 时基交给 **TIM2**（CubeMX 的 timebase 文件） | `TIM2->PSC/ARR/DIER/CR1`、`NVIC->ISER[0]` |
+| `MX_I2C1_Init()` | 400kHz Fast-mode、7 位地址 | `I2C1->CR1/CR2/CCR/TRISE` |
+| `App_CommInit()` → `xQueueCreate()` | 从 `heap_4` 申请 `Queue_t` + 元素缓冲，初始化两个等待链表 | `ucHeap[]`（RAM），不碰外设 |
+| `xSemaphoreCreateBinary()` | 本质是"长度 1、计数 0"的队列 | `ucHeap[]` |
+| `xTaskCreate()` | 申请 TCB + 栈，伪造一份"被中断过"的栈帧，挂进就绪链表 | `ucHeap[]`、`pxCurrentTCB` |
+| `vTaskStartScheduler()` | 建空闲任务、设 PendSV/SVC 优先级、切到 PSP 起第一个任务 | `NVIC->IP[14/15]`、`SCB->ICSR`、`CONTROL` |
+| `xQueueSend()` / `xQueueReceive()` | 进临界区 → 拷数据/改链表 → 出临界区（可能触发切换） | `PRIMASK`、内核链表 |
+| `xSemaphoreTake()` | 计数值减 1；为 0 时把当前任务挂到等待链表 | `PRIMASK`、内核链表 |
+| `xSemaphoreGiveFromISR()` | 用 `BASEPRI` 只屏蔽 ≥5 的中断，置 `*pxHigherPriorityTaskWoken` | `BASEPRI` |
+| `portYIELD_FROM_ISR()` | 置 PendSV 挂起位，等退出中断时切换 | `SCB->ICSR` bit28 |
+| `vTaskDelay()` | 把当前任务挂进延时链表，触发一次切换 | 内核链表、`SCB->ICSR` |
+| `xPortSysTickHandler()` | tick 加 1，检查延时到期、时间片用完 | `SysTick->CTRL/VAL`、内核链表 |
+| `HAL_GPIO_TogglePin()` | 读 `ODR` 再取反，用 `BSRR/BRR` 写回 | `GPIOC->ODR`、`GPIOC->BSRR/BRR` |
+| `HAL_GPIO_EXTI_IRQHandler()` | 写 1 清 `EXTI->PR`，再调 `HAL_GPIO_EXTI_Callback` | `EXTI->PR`、`EXTI->IMR` |
+| `HAL_GetTick()`（本课） | 读 `uwTick`，由 TIM2 中断累加 | 变量 `uwTick` |
+
+### 第 1 句：`HAL_Init()` 与 TIM2 时基
+
+```c
+/* Core/Src/stm32f1xx_hal_timebase_tim.c（CubeMX 生成） */
+htim2.Instance           = TIM2;
+htim2.Init.Prescaler     = 71;          /* 72MHz / 72 = 1MHz */
+htim2.Init.Period        = 999;         /* 1MHz 数 1000 次 = 1ms */
+HAL_TIM_Base_Init(&htim2);              /* → TIM2->PSC/ARR/CR1，末尾 EGR=UG 立即生效 */
+HAL_TIM_Base_Start_IT(&htim2);          /* → TIM2->DIER |= UIE；TIM2->CR1 |= CEN */
+HAL_NVIC_SetPriority(TIM2_IRQn, 0, 0);  /* → NVIC->IP[28] */
+HAL_NVIC_EnableIRQ(TIM2_IRQn);          /* → NVIC->ISER[0] bit28 */
+```
+
+- 做什么：把 HAL 的 1ms 时基从 SysTick 搬到 TIM2。
+- 寄存器：`TIM2->PSC=71`、`ARR=999`、`DIER.UIE`、`CR1.CEN`、`NVIC->IP[28]`、`NVIC->ISER[0]`。
+- 为什么 PSC 是 71：TIM2 挂 APB1，`PCLK1 = 36MHz`，但 APB1 分频不为 1 时定时器时钟自动 ×2 = 72MHz。
+- 写错会怎样：还让 `SysTick_Handler` 调 `HAL_IncTick()` → `HAL_Delay` 一个 tick 被加两次，延时缩短一半；TIM2 的优先级配成 5 以上 → 内核 tick 可能被它压住，系统节拍丢。
+
+### 第 2 句：`xQueueCreate(5, sizeof(SensorMsg_t))`
+
+```c
+xSensorQueue = xQueueCreate(5, sizeof(SensorMsg_t));
+/* 内部：pvPortMalloc(sizeof(Queue_t)) + pvPortMalloc(5 * 4) */
+```
+
+- 做什么：从 `heap_4` 申请"队列控制块 + 5 个元素的存储区"，初始化环形缓冲区读写指针和两个等待链表。
+- 寄存器：无。占的是 RAM（`ucHeap`），约 `Queue_t(≈80B) + 20B`。
+- 为什么元素是**值拷贝**：`xQueueSend` 直接把 `sizeof(SensorMsg_t)` 字节 memcpy 进缓冲区，所以发结构体不会出现"发完就被改"的问题。
+- 写错会怎样：元素大小写成 `sizeof(&msg)`（4 字节指针）→ 收方拿到野指针；长度写 1 → 每 100ms 采一次、显示慢 200ms 就丢数据。
+
+### 第 3 句：`xSemaphoreCreateBinary()`
+
+```c
+xKeySem = xSemaphoreCreateBinary();
+/* 内部：xQueueGenericCreate(1, 0, queueQUEUE_TYPE_BINARY_SEMAPHORE) */
+```
+
+- 做什么：造一个"长度 1、初始计数 0"的队列，只当开关用。
+- 寄存器：无（RAM 里的计数值）。
+- 为什么不用队列：信号量不拷数据、只翻一个计数，比队列省一次 memcpy 和一份缓冲。
+- 写错会怎样：用 `xSemaphoreCreateMutex()` 代替 → 中断里 `xSemaphoreGiveFromISR` 一个互斥量是非法操作（互斥量有所有者），直接断言。
+
+### 第 4 句：`xTaskCreate(vTaskKey, "KEY", 256, NULL, 4, NULL)`
+
+```c
+/* 参数：函数、名字、栈字数、参数、优先级、句柄 */
+xTaskCreate(vTaskKey, "KEY", 256, NULL, 4, NULL);
+```
+
+- 做什么：`pvPortMalloc` 出 TCB 和 `256×4 = 1024` 字节栈；在栈顶伪造一份上下文（PC 指向任务函数、`xPSR` 的 T 位为 1），把 TCB 挂进对应优先级的就绪链表。
+- 寄存器：无。全部是 RAM 操作，**任务此时还没跑**。
+- 为什么第三个参数是"字"：`usStackDepth` 的类型是 `StackType_t`（32 位），写 256 就是 1KB。
+- 写错会怎样：栈给 128 却调 `printf` → 栈溢出踩到相邻的 TCB/队列，现象是随机 HardFault 或别的任务变量莫名改变；优先级写 8 而 `configMAX_PRIORITIES = 7` → 断言。
+
+### 第 5 句：`vTaskStartScheduler()`
+
+```c
+/* port.c 内部关键三步 */
+NVIC->IP[14] = 0xFF;    /* PendSV 优先级最低：等所有中断处理完才切任务 */
+NVIC->IP[15] = 0xFF;    /* SysTick 同样设成最低 */
+CONTROL |= 0x2;         /* SPSEL = 1：线程模式改用 PSP */
+```
+
+- 做什么：建空闲任务（优先级 0）+ 定时器任务，设好两个内核异常的优先级，然后启动第一个任务，`main` 的 `while(1)` 再也不执行。
+- 寄存器：`NVIC->IP[14]`/`IP[15]`、`SCB->ICSR`（`PENDSVSET`）、`CONTROL` 的 bit1、`SysTick->LOAD/CTRL`。
+- 为什么 PendSV 必须最低：它负责切上下文，若它比某个中断优先级高，就会打断正在跑的 ISR，把 ISR 的现场和任务的现场混在一起。
+- 写错会怎样：堆不够 → `xTaskCreate` 失败但你没检查返回值，调度器一起来就一个任务都没有，直接进 `vApplicationMallocFailedHook` 死循环。
+
+### 第 6 句：`xQueueSend()` / `xQueueReceive()`
+
+```c
+(void)xQueueSend(xSensorQueue, &msg, 0);                        /* 不等待，满就丢 */
+if (xQueueReceive(xSensorQueue, &msg, pdMS_TO_TICKS(10)) == pdTRUE) { ... }
+```
+
+- 做什么：进临界区 → 判断满/空 → 拷贝数据、移动读写指针 → 唤醒对端等待任务 → 出临界区。
+- 寄存器：`PRIMASK`（`CPSID i` / `CPSIE i`）；其余全是 RAM。
+- 为什么超时参数是 0/10ms：0 表示"队列满就立刻返回 `errQUEUE_FULL`"，采集任务不能因为显示慢而卡住；10ms 是显示任务的轮询节奏。
+- 写错会怎样：在中断里直接调 `xQueueSend`（不带 FromISR）→ `configASSERT` 死循环或悄悄改坏链表，现象是"一按键就死机"。
+
+### 第 7 句：`xSemaphoreTake(xKeySem, portMAX_DELAY)`
+
+```c
+if (xSemaphoreTake(xKeySem, portMAX_DELAY) == pdTRUE) { ... }
+```
+
+- 做什么：计数值为 1 就减成 0 并返回；为 0 就把当前任务从就绪链表摘下来挂到 `xTasksWaitingToReceive`，等 EXTI give 时被唤醒。
+- 寄存器：`PRIMASK`；阻塞期间**不占 CPU**（这正是 RTOS 的价值）。
+- 为什么用 `portMAX_DELAY`：按键任务除了等信号量没事可做，永远等下去最省。
+- 写错会怎样：超时写成 0 → 变成"非阻塞轮询"，任务空转烧 CPU，低优先级任务被饿死。
+
+### 第 8 句：`xSemaphoreGiveFromISR()` + `portYIELD_FROM_ISR()`
+
+```c
+BaseType_t woken = pdFALSE;
+xSemaphoreGiveFromISR(xKeySem, &woken);   /* BASEPRI = 5，只屏蔽优先级 ≥5 的中断 */
+portYIELD_FROM_ISR(woken);                /* woken==pdTRUE → SCB->ICSR |= PENDSVSET */
+```
+
+- 做什么：唤醒等待的按键任务，并请求"退出中断时切过去"。
+- 寄存器：`BASEPRI`（`MSR BASEPRI, r`）、`SCB->ICSR` 的 bit28。
+- 为什么不能在中断里直接切：中断上下文没有"任务栈"概念，切换必须等 `PendSV` 在异常返回时执行。
+- 写错会怎样：漏掉 `portYIELD_FROM_ISR` → 任务要等下一个 tick 才被唤醒，响应慢 1~10ms；在优先级 2 的 EXTI 里调用 → `BASEPRI=5` 屏蔽不住自己，内核链表被破坏，直接 HardFault。
+
+### 第 9 句：`vTaskDelay(pdMS_TO_TICKS(500))`
+
+```c
+vTaskDelay(pdMS_TO_TICKS(500));   /* 500 个 tick = 500ms */
+```
+
+- 做什么：把当前任务挂进延时链表（按唤醒时间排序），主动让出 CPU，到期后由 `xTaskIncrementTick` 移回就绪链表。
+- 寄存器：无（`SysTick` 负责数 tick，`SCB->ICSR` 负责触发切走）。
+- 为什么不用 `HAL_Delay`：`HAL_Delay` 是原地等 `uwTick` 变化，任务没让出 CPU，同优先级和低优先级任务全部饿死。
+- 写错会怎样：把 `vTaskDelay(0)` 当"让一下"用 → 它只触发一次切换，同优先级任务仍可能轮不到，别指望它做长延时。
+
+### 第 10 句：`SysTick_Handler` → `xPortSysTickHandler`
+
+```c
+void SysTick_Handler(void) { xPortSysTickHandler(); }
+```
+
+- 做什么：tick 加 1、检查有没有任务到期、检查同优先级时间片是否用完；需要切换就置 PendSV。
+- 寄存器：`SysTick->CTRL`/`VAL`（硬件自动清 `COUNTFLAG`）、`SCB->ICSR`。
+- 为什么这里不能再调 `HAL_IncTick()`：一个异常只能有一个"主人"，HAL 的时基已经搬到 TIM2。
+- 写错会怎样：两个都调 → `HAL_Delay(1000)` 实际约 500ms，所有基于 `HAL_GetTick` 的超时判断都错一半。
+
+### 第 11 句：`HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin)`
+
+```c
+GPIOC->ODR ^= GPIO_PIN_13;   /* 库里的等价写法（读-改-写） */
+```
+
+- 做什么：把 PC13 的电平取反。
+- 寄存器：`GPIOC->ODR`（读一次、异或、写回）；要原子操作应该写 `GPIOC->BSRR`。
+- 为什么点灯无所谓：只有这个任务碰 PC13，读-改-写不会被打断出问题；多个任务/中断共用一个端口时才会丢操作。
+- 写错会怎样：`LED_Pin` 写成 `GPIO_PIN_12` → 灯不闪，PC12 在闪（如果它接了东西）。
+
+### 第 12 句：`HAL_GPIO_EXTI_IRQHandler(KEY1_Pin)`
+
+```c
+if (__HAL_GPIO_EXTI_GET_IT(pin) != 0U) {
+    __HAL_GPIO_EXTI_CLEAR_IT(pin);           /* EXTI->PR 写 1 清（写 1 才清！） */
+    HAL_GPIO_EXTI_Callback(pin);             /* 你覆盖的弱回调 */
+}
+```
+
+- 做什么：清挂起位，再转发给回调。
+- 寄存器：`EXTI->PR`（写 1 清）、`EXTI->IMR`/`RTSR`/`FTSR`（CubeMX 在 `gpio.c` 里配）。
+- 为什么只覆盖 `Callback` 不重写 `EXTI0_IRQHandler`：入口由 CubeMX 生成，覆盖回调不会和别的 EXTI 线打架。
+- 写错会怎样：自己写 `EXTI0_IRQHandler` 忘了清 `PR` → 退出中断立刻又进，中断风暴、主循环彻底停摆。
 
 ---
 

@@ -23,10 +23,13 @@
     <span class="badge ghost">90 分钟</span>
     <span class="badge done">已完成</span>
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 开工前：线怎么接</a></li><li><a href="#sec-2">2. 为什么非要 ST-Link：SWD 与串口下载的区别</a></li><li><a href="#sec-3">3. 建工程：CubeMX 里每一步在做什么</a></li><li><a href="#sec-4">4. 生成的代码：逐行看它在干什么</a></li><li><a href="#sec-5">5. 编译、下载、跑起来</a></li><li><a href="#sec-6">6. 程序没跑起来：按这个顺序查</a></li><li><a href="#sec-7">7. 在线调试：学会这个，效率翻十倍</a></li><li><a href="#sec-8">8. 动手项目</a></li><li><a href="#sec-9">附：PPT 原图对照</a></li><li><a href="#sec-10">9. 本课小结</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 开工前：线怎么接</a></li><li><a href="#sec-2">2. 为什么非要 ST-Link：SWD 与串口下载的区别</a></li><li><a href="#sec-3">3. 建工程：CubeMX 里每一步在做什么</a></li><li><a href="#sec-4">4. 生成的代码：逐行看它在干什么</a></li><li><a href="#sec-5">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-6">5. 编译、下载、跑起来</a></li><li><a href="#sec-7">6. 程序没跑起来：按这个顺序查</a></li><li><a href="#sec-8">7. 在线调试：学会这个，效率翻十倍</a></li><li><a href="#sec-9">8. 动手项目</a></li><li><a href="#sec-10">附：PPT 原图对照</a></li><li><a href="#sec-11">9. 本课小结</a></li></ol></nav>
   <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：把 ST-Link 正确接到蓝板上；在 CubeIDE 里从零建出一个工程；看懂 CubeMX 生成的每一行初始化代码在干什么；把程序烧进去让 PC13 的灯闪起来；用断点和 Live Expressions 看到程序内部的变量。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>这一课是全程最重要的一课。不是因为它难，而是因为<strong>后面 17 个知识点全部建立在&quot;你能自己把程序烧进板子&quot;这件事上</strong>。这一步通了，剩下的都是往里加功能。</p>
 
@@ -355,7 +358,214 @@ void Error_Handler(void)
 </code></pre>
 <p><code>main.h</code> 已经把 <code>stm32f1xx_hal.h</code> 包了进来，所以 <code>main.c</code> 里搜不到一串 HAL 头文件，不是漏了。</p>
 <p><strong>为什么这样拆</strong>：<code>main()</code> 只负责&quot;按顺序调用&quot;——时钟实现在 <code>main.c</code>、引脚实现在 <code>gpio.c</code>、中断入口在 <code>stm32f1xx_it.c</code>。一个文件只管一件事，后面挂了十个外设，<code>main.c</code> 也不会变成几百行；重新生成代码时，<code>USER CODE</code> 之外的内容被重写也不会影响你的逻辑。</p>
-<p>三行初始化、一个死循环，一件事都不能少。逐个拆：</p>
+<p>三行初始化、一个死循环，一件事都不能少。逐个拆之前，先把&quot;文件从哪来、谁先谁后、每句碰了哪些寄存器&quot;讲清，后面就不会迷路。</p>
+<h3>底层原理：这三行背后发生了什么</h3>
+<p><strong>① CubeMX 生成的工程长什么样</strong></p>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>谁生成</th>
+<th>里面是什么</th>
+<th>你要不要改</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Core/Src/main.c</code></td>
+<td>CubeMX</td>
+<td><code>main()</code> 骨架 + <code>SystemClock_Config()</code> + <code>Error_Handler()</code></td>
+<td>只在 USER CODE 区里加</td>
+</tr>
+<tr>
+<td><code>Core/Src/gpio.c</code>、<code>Core/Inc/gpio.h</code></td>
+<td>CubeMX</td>
+<td><code>MX_GPIO_Init()</code></td>
+<td>不改，改配置重新生成</td>
+</tr>
+<tr>
+<td><code>Core/Src/stm32f1xx_hal_msp.c</code></td>
+<td>CubeMX</td>
+<td><code>HAL_MspInit()</code>：开 AFIO 时钟、关 JTAG 只留 SWD</td>
+<td>基本不动</td>
+</tr>
+<tr>
+<td><code>Core/Src/stm32f1xx_it.c</code></td>
+<td>CubeMX</td>
+<td>所有中断入口，含 <code>SysTick_Handler()</code></td>
+<td>一般不动</td>
+</tr>
+<tr>
+<td><code>Core/Inc/stm32f1xx_hal_conf.h</code></td>
+<td>CubeMX</td>
+<td>哪些 HAL 模块参与编译</td>
+<td>用新外设时开对应宏</td>
+</tr>
+<tr>
+<td><code>startup_stm32f103xb.s</code></td>
+<td>CubeMX 按型号带进来</td>
+<td>中断向量表、<code>Reset_Handler</code>、栈 1KB / 堆 512B</td>
+<td>不改</td>
+</tr>
+</tbody></table>
+<p><strong>② 初始化顺序是一条依赖链，不是随手排的</strong></p>
+<ol>
+<li><code>HAL_Init()</code>：先把<strong>时基</strong>和<strong>中断优先级规则</strong>定下来（SysTick 1ms、NVIC 分组）。</li>
+<li><code>SystemClock_Config()</code>：再把主频从 HSI 8MHz 切到 72MHz。必须第二——HAL 里所有&quot;等超时&quot;都靠第一步开的 SysTick；第三步的外设频率又是从这里分出来的。</li>
+<li><code>MX_GPIO_Init()</code>：最后配引脚，此时时钟树已定型。</li>
+</ol>
+<p>顺序反了的后果很具体：先配 GPIO 再改主频，引脚照样能用（GPIO 对时钟频率不挑），但凡是&quot;按频率算时间&quot;的外设（串口波特率、定时器、ADC 采样）全部按错的频率算，实测偏 9 倍。</p>
+<p><strong>③ <code>HAL_Init()</code> 落到哪几个寄存器</strong></p>
+<table>
+<thead>
+<tr>
+<th>它做的事</th>
+<th>落到哪</th>
+<th>本课的值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>打开 Flash 预取缓冲</td>
+<td><code>FLASH-&gt;ACR</code> 的 PRFTBE 位</td>
+<td>开</td>
+</tr>
+<tr>
+<td>设中断优先级分组</td>
+<td><code>SCB-&gt;AIRCR</code> 的 PRIGROUP 位段</td>
+<td>4 组：4 位全给抢占优先级</td>
+</tr>
+<tr>
+<td>启动 1ms 时基</td>
+<td><code>SysTick-&gt;LOAD</code> = <code>SystemCoreClock/1000 - 1</code>，再使能 <code>SysTick-&gt;CTRL</code></td>
+<td>此时主频还是 8MHz，所以 LOAD = 7999</td>
+</tr>
+</tbody></table>
+<p>第三行要注意：<code>HAL_Init()</code> 执行时主频还是 <strong>8MHz</strong>（启动文件里的 <code>SystemInit()</code> 在 <code>main()</code> 之前把时钟复位成了 HSI）。等 <code>SystemClock_Config()</code> 把主频改成 72MHz，<code>HAL_RCC_ClockConfig()</code> 会<strong>自动再配一次时基</strong>，把 <code>LOAD</code> 改成 71999。所以你什么都不用做，但要知道这两次重配确实发生过——这就是 <code>HAL_Delay(1000)</code> 在改主频前后都准的原因。</p>
+<p><strong>④ <code>SystemClock_Config()</code> 动了哪些 RCC 位</strong></p>
+<table>
+<thead>
+<tr>
+<th>代码里的字段</th>
+<th>写进哪个寄存器的哪几位</th>
+<th>值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HSEState = RCC_HSE_ON</code></td>
+<td><code>RCC-&gt;CR</code> 的 HSEON(bit16)，然后等 HSERDY(bit17)</td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>HSEPredivValue = DIV1</code></td>
+<td><code>RCC-&gt;CFGR</code> 的 PLLXTPRE(bit17)</td>
+<td>0（不分频）</td>
+</tr>
+<tr>
+<td><code>PLL.PLLSource = HSE</code></td>
+<td><code>RCC-&gt;CFGR</code> 的 PLLSRC(bit16)</td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>PLL.PLLMUL = MUL9</code></td>
+<td><code>RCC-&gt;CFGR</code> 的 PLLMUL<a href="bit21~18">3:0</a></td>
+<td><code>0b0111</code> = ×9</td>
+</tr>
+<tr>
+<td><code>PLL.PLLState = ON</code></td>
+<td><code>RCC-&gt;CR</code> 的 PLLON(bit24)，然后等 PLLRDY(bit25)</td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>SYSCLKSource = PLLCLK</code></td>
+<td><code>RCC-&gt;CFGR</code> 的 SW<a href="bit1~0">1:0</a>，然后等 SWS<a href="bit3~2">1:0</a></td>
+<td><code>0b10</code></td>
+</tr>
+<tr>
+<td><code>AHBCLKDivider = DIV1</code></td>
+<td><code>RCC-&gt;CFGR</code> 的 HPRE<a href="bit7~4">3:0</a></td>
+<td><code>0b0000</code></td>
+</tr>
+<tr>
+<td><code>APB1CLKDivider = DIV2</code></td>
+<td><code>RCC-&gt;CFGR</code> 的 PPRE1<a href="bit10~8">2:0</a></td>
+<td><code>0b100</code></td>
+</tr>
+<tr>
+<td><code>APB2CLKDivider = DIV1</code></td>
+<td><code>RCC-&gt;CFGR</code> 的 PPRE2<a href="bit13~11">2:0</a></td>
+<td><code>0b000</code></td>
+</tr>
+<tr>
+<td><code>FLASH_LATENCY_2</code></td>
+<td><code>FLASH-&gt;ACR</code> 的 LATENCY<a href="bit2~0">2:0</a></td>
+<td><code>0b010</code></td>
+</tr>
+</tbody></table>
+<p>关键是两组&quot;写—等&quot;：<code>SW</code> 只是&quot;我想切&quot;，<code>SWS</code> 才是&quot;现在真的是&quot;。HAL 每次都等到 <code>SWS</code> 跟上才返回，所以函数返回时时钟<strong>真的</strong>已经是 72MHz。（第 5 课会把这条讲透。）</p>
+<p><strong>⑤ <code>HAL_Delay()</code> 的硬件底座：SysTick</strong></p>
+<p>SysTick 是 Cortex-M3 内核自带的 24 位<strong>递减</strong>计数器，和 GPIO 那些外设无关，地址在 <code>0xE000_E010</code>：</p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>作用</th>
+<th>72MHz 下的值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>SysTick-&gt;LOAD</code></td>
+<td>数到多少重装</td>
+<td><code>72000000/1000 - 1 = 71999</code></td>
+</tr>
+<tr>
+<td><code>SysTick-&gt;VAL</code></td>
+<td>当前计数值</td>
+<td>每 1ms 归零重来</td>
+</tr>
+<tr>
+<td><code>SysTick-&gt;CTRL</code></td>
+<td>使能、中断使能、时钟源选择</td>
+<td>用内核时钟、开中断</td>
+</tr>
+</tbody></table>
+<p>数到 0 触发 <code>SysTick_Handler()</code>，函数体只有一句 <code>HAL_IncTick()</code>，把全局变量 <code>uwTick</code> 加 1。所以 <code>uwTick</code> 就是&quot;上电到现在过了多少毫秒&quot;，<code>HAL_GetTick()</code> 读它，<code>HAL_Delay(n)</code> 就是&quot;原地盯着它涨 n&quot;。</p>
+<p>两个推论：<code>__disable_irq()</code> 之后 <code>uwTick</code> 不涨，<code>HAL_Delay</code> 永远出不来；在中断里调 <code>HAL_Delay</code> 等于自己等自己，直接死锁。</p>
+<p><strong>⑥ 那四根线：SWD 是什么</strong></p>
+<p>ST-Link 和芯片之间只有两根信号线，走的是 ARM 定义的 <strong>SWD（Serial Wire Debug）</strong> 协议，不是串口，也不是 JTAG：</p>
+<table>
+<thead>
+<tr>
+<th>线</th>
+<th>芯片引脚</th>
+<th>方向（相对 ST-Link）</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SWDIO</td>
+<td>PA13</td>
+<td>双向</td>
+<td>一根线既发命令又收数据（半双工）</td>
+</tr>
+<tr>
+<td>SWCLK</td>
+<td>PA14</td>
+<td>输出</td>
+<td>由 ST-Link 提供的时钟</td>
+</tr>
+<tr>
+<td>GND</td>
+<td>GND</td>
+<td>—</td>
+<td>电平参考，<strong>必须接</strong></td>
+</tr>
+<tr>
+<td>3V3</td>
+<td>3V3</td>
+<td>输出（可选）</td>
+<td>给板子供电；板子另有电源时不要接</td>
+</tr>
+</tbody></table>
+<p>电气上它就是个同步串行口：ST-Link 在 SWCLK 边沿上采/发 SWDIO，一次一位。协议层再往上才是&quot;读哪个地址、写哪个地址&quot;，于是它能直接读写 Flash、SRAM、任意一个外设寄存器，<strong>不需要 CPU 配合</strong>——这就是&quot;下载不用切 BOOT、程序在跑也能看变量&quot;的物理原因。</p>
 <h3><code>HAL_Init()</code></h3>
 <p>做三件事，顺序很关键：</p>
 <ol>
@@ -562,7 +772,134 @@ void Error_Handler(void)
 <p>顺带：注释里还会看到 <code>/* USER CODE BEGIN Includes */</code>、<code>/* USER CODE BEGIN 0 */</code> 等，都是同一个道理。</p>
 </section>
 <hr>
-<h2 id="sec-5">5. 编译、下载、跑起来</h2>
+<h2 id="sec-5">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>先把总表记住，再看下面的逐条拆解。这张表就是&quot;函数名 → 硬件动作&quot;的对照：</p>
+<table>
+<thead>
+<tr>
+<th>调用</th>
+<th>一句话动作</th>
+<th>碰到的寄存器</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HAL_Init()</code></td>
+<td>开 Flash 预取 + 设 NVIC 分组 + 启 1ms SysTick</td>
+<td><code>FLASH-&gt;ACR</code>、<code>SCB-&gt;AIRCR</code>、<code>SysTick-&gt;LOAD/CTRL</code></td>
+</tr>
+<tr>
+<td><code>SystemClock_Config()</code> → <code>HAL_RCC_OscConfig()</code></td>
+<td>开 HSE、等 HSERDY、配 PLL、等 PLLRDY</td>
+<td><code>RCC-&gt;CR</code>、<code>RCC-&gt;CFGR</code></td>
+</tr>
+<tr>
+<td><code>SystemClock_Config()</code> → <code>HAL_RCC_ClockConfig()</code></td>
+<td>写分频、写 Flash 等待、切 SW、等 SWS、重配 SysTick</td>
+<td><code>RCC-&gt;CFGR</code>、<code>FLASH-&gt;ACR</code>、<code>SysTick</code></td>
+</tr>
+<tr>
+<td><code>MX_GPIO_Init()</code> → <code>__HAL_RCC_GPIOC_CLK_ENABLE()</code></td>
+<td>APB2ENR 的 bit4 置 1</td>
+<td><code>RCC-&gt;APB2ENR</code></td>
+</tr>
+<tr>
+<td><code>MX_GPIO_Init()</code> → <code>HAL_GPIO_Init(GPIOC, &amp;s)</code></td>
+<td>算 PC13 在 CRH 的 bit20~23，写 <code>0b0010</code></td>
+<td><code>GPIOC-&gt;CRH</code></td>
+</tr>
+<tr>
+<td><code>MX_GPIO_Init()</code> → <code>HAL_GPIO_WritePin(..., SET)</code></td>
+<td>BSRR 低 16 位写 bit13</td>
+<td><code>GPIOC-&gt;BSRR</code></td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13)</code></td>
+<td>读 ODR，一次写 BSRR 完成翻转</td>
+<td><code>GPIOC-&gt;ODR</code>、<code>GPIOC-&gt;BSRR</code></td>
+</tr>
+<tr>
+<td><code>HAL_Delay(500)</code> / <code>HAL_GetTick()</code></td>
+<td>忙等 / 读取 <code>uwTick</code></td>
+<td>SysTick（<code>0xE000_E010</code>）</td>
+</tr>
+<tr>
+<td><code>Error_Handler()</code></td>
+<td>关总中断后死循环</td>
+<td><code>PRIMASK</code>（内核寄存器，不属于 SCB）</td>
+</tr>
+</tbody></table>
+<h3><code>HAL_Init()</code></h3>
+<pre><code class="language-c">/* 库源码里的关键三句，去掉条件编译后大致是这样 */
+__HAL_FLASH_PREFETCH_BUFFER_ENABLE();      /* FLASH-&gt;ACR 的 PRFTBE 置 1 */
+HAL_NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_4);  /* SCB-&gt;AIRCR 的 PRIGROUP = 0b011 */
+HAL_InitTick(TICK_INT_PRIORITY);           /* SysTick-&gt;LOAD = SystemCoreClock/1000 - 1 */
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：把&quot;取指速度&quot;和&quot;时基&quot;这两件全局的事先定好，后面所有 <code>HAL_Delay</code>、所有中断排序都依赖它们。</li>
+<li><strong>对应寄存器</strong>：<code>FLASH-&gt;ACR</code>（预取缓冲）、<code>SCB-&gt;AIRCR</code>（优先级分组）、<code>SysTick-&gt;LOAD / VAL / CTRL</code>。</li>
+<li><strong>为什么这么写</strong>：这三件事必须在配时钟之前做完——SysTick 的 <code>LOAD</code> 值是按当前主频算出来的，先配时钟再 <code>HAL_Init</code> 会让第一次时基按错的主频算。</li>
+<li><strong>写错会怎样</strong>：手工把 <code>HAL_Init()</code> 删掉，<code>uwTick</code> 永远是 0，<code>HAL_Delay</code> 卡死，<code>HAL_GetTick()</code> 所有超时判断全失效。</li>
+</ul>
+<h3><code>HAL_RCC_OscConfig()</code></h3>
+<pre><code class="language-c">RCC-&gt;CR   |= RCC_CR_HSEON;                        /* bit16：开 HSE */
+while (!(RCC-&gt;CR &amp; RCC_CR_HSERDY)) { /* 等就绪，超时则返回 HAL_ERROR */ }
+RCC-&gt;CFGR |= RCC_CFGR_PLLSRC | RCC_CFGR_PLLMULL9; /* bit16、bit21~18 */
+RCC-&gt;CR   |= RCC_CR_PLLON;                        /* bit24：开 PLL */
+while (!(RCC-&gt;CR &amp; RCC_CR_PLLRDY)) { /* 等锁定，超时则返回 HAL_ERROR */ }
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：让 8MHz 晶振起振，再把 PLL 配成 &quot;HSE 输入 ×9&quot;。</li>
+<li><strong>对应寄存器</strong>：<code>RCC-&gt;CR</code>（开关与就绪标志）、<code>RCC-&gt;CFGR</code>（PLL 输入源、倍频系数）。</li>
+<li><strong>为什么这么写</strong>：每一步都要&quot;写开关 → 等就绪&quot;。晶振起振需要毫秒级时间，PLL 锁定也要几十微秒，不等就往下走，后面算出来的时钟是假的。</li>
+<li><strong>写错会怎样</strong>：<code>PLLMUL</code> 写错一位（比如 <code>MUL8</code>），主频变 64MHz，所有按 72MHz 算的定时都慢 12%，而这种错<strong>编译、下载、点灯全看不出来</strong>。</li>
+</ul>
+<h3><code>HAL_RCC_ClockConfig()</code></h3>
+<ul>
+<li><strong>做什么</strong>：写 AHB/APB1/APB2 分频 → 写 Flash 等待周期 → 把 <code>SW</code> 切成 PLL → 等 <code>SWS</code> 跟上 → 重算 <code>SystemCoreClock</code> → 重配 SysTick。</li>
+<li><strong>对应寄存器</strong>：<code>RCC-&gt;CFGR</code>（HPRE/PPRE1/PPRE2/SW）、<code>FLASH-&gt;ACR</code>（LATENCY）、<code>SysTick-&gt;LOAD</code>。</li>
+<li><strong>为什么这么写</strong>：改分频和改时钟源之间有先后约束——如果新分频下当前时钟源会超规格，HAL 会先把 SYSCLK 切回 HSI，再改分频，最后切到 PLL。顺序错了，切换瞬间总线时钟就超频。</li>
+<li><strong>写错会怎样</strong>：<code>APB1CLKDivider</code> 填 <code>DIV1</code>（36MHz 上限被突破），函数直接返回 <code>HAL_ERROR</code> 进 <code>Error_Handler()</code>，现象是灯完全不闪。</li>
+</ul>
+<h3><code>__HAL_RCC_GPIOC_CLK_ENABLE()</code> 与 <code>HAL_GPIO_Init()</code></h3>
+<pre><code class="language-c">RCC-&gt;APB2ENR |= (1U &lt;&lt; 4);              /* 开 GPIOC 时钟 */
+GPIOC-&gt;CRH  = (GPIOC-&gt;CRH &amp; ~(0xFU &lt;&lt; 20)) | (0x2U &lt;&lt; 20);  /* PC13 = 推挽 2MHz */
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：先给 GPIOC 通电（时钟），再把 PC13 的 4 位配置成&quot;通用推挽输出、2MHz&quot;。</li>
+<li><strong>对应寄存器</strong>：<code>RCC-&gt;APB2ENR</code> 的 bit4、<code>GPIOC-&gt;CRH</code> 的 bit20~23。PC13 落在高 8 位那组，所以是 CRH 而不是 CRL，位移是 <code>(13-8)*4 = 20</code>。</li>
+<li><strong>为什么这么写</strong>：<code>GPIO_SPEED_FREQ_LOW</code> 在 F1 的 HAL 里数值是 2，正好对应 <code>MODE=10</code>（2MHz），加上 <code>CNF=00</code>（推挽），4 位就是 <code>0b0010</code> = <code>0x2</code>。</li>
+<li><strong>写错会怎样</strong>：把 <code>HAL_GPIO_Init</code> 挪到开时钟之前，几次写全被总线丢弃，<strong>不报错</strong>，现象是&quot;编译过、下载成功、灯永远不亮&quot;；把 <code>Mode</code> 写成 <code>GPIO_MODE_OUTPUT_OD</code>（开漏），蓝板这种低电平点亮的接法仍能亮，但换成&quot;LED 接 GND、要引脚出高&quot;的接法就永远不亮。</li>
+</ul>
+<h3><code>HAL_GPIO_TogglePin()</code></h3>
+<pre><code class="language-c">/* F1 HAL 的真实实现，只有三行 */
+uint32_t odr = GPIOx-&gt;ODR;
+GPIOx-&gt;BSRR = ((odr &amp; GPIO_Pin) &lt;&lt; 16U) | (~odr &amp; GPIO_Pin);
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：当前输出为 1 的位，搬到 BSRR 的高 16 位（= 复位）；当前为 0 的位，留在低 16 位（= 置位）。一次写完成全部翻转。</li>
+<li><strong>对应寄存器</strong>：读 <code>GPIOC-&gt;ODR</code>，写 <code>GPIOC-&gt;BSRR</code>。</li>
+<li><strong>为什么这么写</strong>：<code>GPIOx-&gt;ODR ^= GPIO_Pin</code> 是读—改—写三步，中断里改同一个端口的别的脚会被覆盖；BSRR 单次写是原子的。而且它支持一次翻多个脚。</li>
+<li><strong>写错会怎样</strong>：自己写成 <code>ODR ^=</code>，点灯看不出问题，一旦开了串口中断或定时器中断改别的脚，就会偶发&quot;某个脚莫名翻转&quot;。</li>
+</ul>
+<h3><code>HAL_Delay(500)</code></h3>
+<ul>
+<li><strong>做什么</strong>：记下当前 <code>HAL_GetTick()</code>，然后空转到差值 ≥500 才返回。</li>
+<li><strong>对应寄存器</strong>：不直接碰寄存器，靠 SysTick 中断里给 <code>uwTick</code> 加 1。</li>
+<li><strong>为什么这么写</strong>：不用空循环标定，换主频后依然准（因为 SysTick 的 <code>LOAD</code> 会随主频重算）。</li>
+<li><strong>写错会怎样</strong>：在中断服务函数里调用它——中断优先级不低于 SysTick 时 <code>uwTick</code> 不涨，程序永久卡死。</li>
+</ul>
+<h3><code>Error_Handler()</code></h3>
+<pre><code class="language-c">__disable_irq();   /* CPSID i：把 PRIMASK 置 1，屏蔽所有可屏蔽中断 */
+while (1) { }
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：关掉全部可屏蔽中断，然后死循环，把现场冻住等调试器。</li>
+<li><strong>对应寄存器</strong>：<code>PRIMASK</code>（内核寄存器，不是内存地址）。</li>
+<li><strong>为什么这么写</strong>：不关中断的话 SysTick 每 1ms 还在跑，<code>uwTick</code> 继续涨，你在调试器里会误以为&quot;程序还活着&quot;；关掉之后一看 <code>uwTick</code> 停住，就知道死在初始化阶段了。</li>
+<li><strong>写错会怎样</strong>：把 <code>Error_Handler()</code> 写成 <code>return</code>，初始化失败被悄悄忽略，程序拿着 8MHz 的时钟继续跑，故障跑到更远的地方才暴露。</li>
+</ul>
+<hr>
+<h2 id="sec-6">5. 编译、下载、跑起来</h2>
 <svg class="diagram" viewBox="0 0 880 210" xmlns="http://www.w3.org/2000/svg">
   <rect class="box" x="16" y="60" width="140" height="60" rx="8"/>
   <text class="label" x="30" y="86" font-size="12">写代码</text>
@@ -618,7 +955,7 @@ void Error_Handler(void)
 <p>Debug 模式下<strong>点了停止按钮（红色方块），程序会被暂停</strong>，灯就不闪了。这是正常的，不是板子坏了。</p>
 </section>
 <hr>
-<h2 id="sec-6">6. 程序没跑起来：按这个顺序查</h2>
+<h2 id="sec-7">6. 程序没跑起来：按这个顺序查</h2>
 <p>这张表请存下来，它是你后面所有调试的通用流程。</p>
 <table>
 <thead>
@@ -678,7 +1015,7 @@ void Error_Handler(void)
 <section class="callout note"><h3 class="callout-title">为什么&quot;烧写成功但灯不亮&quot;排第一</h3><p>因为它最反直觉。软件全程没报错，你以为自己在查代码，其实问题在硬件跳线上。<strong>先看一眼 BOOT0，再怀疑代码</strong>——这个习惯能省你几个小时。</p>
 </section>
 <hr>
-<h2 id="sec-7">7. 在线调试：学会这个，效率翻十倍</h2>
+<h2 id="sec-8">7. 在线调试：学会这个，效率翻十倍</h2>
 <p>这一节是&quot;能面试&quot;和&quot;只能点灯&quot;的分水岭。面试官问&quot;你怎么定位一个 bug&quot;，答案就在这里。</p>
 <h3>7.1 打断点</h3>
 <p>在 <code>main.c</code> 的行号左边<strong>双击</strong>，出现蓝色圆点就是断点。程序运行到这一行会<strong>停下来</strong>。</p>
@@ -750,7 +1087,7 @@ void Error_Handler(void)
 <p>这也是为什么调试器能读到 <code>uwTick</code> 的实时值，却几乎不影响程序时序。但如果加了断点，那确实会让程序停住。</p>
 </section>
 <hr>
-<h2 id="sec-8">8. 动手项目</h2>
+<h2 id="sec-9">8. 动手项目</h2>
 
 <section class="callout project"><h3 class="callout-title">动手项目</h3><p><strong>做一个&quot;快闪 5 次 + 停 1 秒&quot;的节奏灯</strong></p>
 <p>要求：PC13 上的灯以 100ms 间隔快闪 5 次（亮灭各 100ms），然后熄灭 1 秒，无限循环。</p>
@@ -1011,12 +1348,12 @@ void Error_Handler(void)
 <p><strong>这个练习的意义</strong>：<code>HAL_Delay</code> 的参数是毫秒，0 也会等约 1ms（HAL 实现），不是&quot;0 就不等&quot;。要看清&quot;程序在跑但看不出来&quot;的情况，得靠调试器或示波器。</p>
 </div></details></section>
 <hr>
-<h2 id="sec-9">附：PPT 原图对照</h2>
+<h2 id="sec-10">附：PPT 原图对照</h2>
 <p><img src="../assets/ppt/012.png" alt="PPT · 启动配置"></p>
 <p><em>PPT 第 12 页：启动配置（BOOT0/BOOT1）。对照正文第 2 节，这页把&quot;从主 Flash / 系统存储器 / 内置 SRAM 启动&quot;三种情况列全了。</em></p>
 <p><img src="../assets/ppt/017.png" alt="PPT · 工程架构"></p>
 <p><em>PPT 第 17 页：工程架构与启动流程。注意 <code>Reset_Handler → SystemInit → main</code> 这条链，和正文第 4 节的 <code>main()</code> 骨架能对上。</em></p>
-<h2 id="sec-10">9. 本课小结</h2>
+<h2 id="sec-11">9. 本课小结</h2>
 <ul>
 <li><strong>SWD ≠ 串口下载</strong>：SWD 是外部直接写 Flash，不需要 Bootloader、不用切 BOOT 引脚，还能在线调试；串口下载要借芯片里的 Bootloader，必须切 BOOT0=1 并复位。</li>
 <li><strong>新建工程第一件事配 SYS → Serial Wire</strong>，否则 PA13/PA14 被当普通 IO，SWD 会失联。</li>

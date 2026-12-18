@@ -43,6 +43,10 @@ duration: 180
 这一课不教新外设。它要解决的是另一个问题：**学过的十几种东西，怎么拼成一个能跑、能演示、能在面试里讲的项目**。读完你能独立完成需求拆解、引脚分配、模块划分、分阶段调试，并写出一份像样的项目说明。
 :::
 
+::: note 这一课不需要配合视频
+原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。
+:::
+
 很多人卡在这一步：单个实验都会做，一到"做个完整的东西"就不知道从哪下手，最后堆成一坨 `main.c`，改一个地方崩三个地方。
 
 **项目能力 = 拆分能力 + 调试顺序 + 验收标准。** 这一课就练这三件事。
@@ -213,6 +217,105 @@ EnvStation/
 - `App/app_page.c` 只做"按键事件 → 页面迁移"，不关心是硬件 I2C 还是软件 I2C。
 
 好处：换屏幕只改 `bsp_oled.c`；换传感器只改 `bsp_adc.c`。面试官问"你的代码结构"，这就是答案。
+
+### 底层原理（HAL 视角）
+
+这一节把"框图上每根线、代码里每个模块"落到寄存器层。看懂这张表，你就知道每个 HAL 调用到底动了什么。
+
+**① 引脚 → GPIO 寄存器**
+
+每个脚占 `CRL`/`CRH` 里的 4 位（`CNF[1:0]` + `MODE[1:0]`），脚号 0~7 在 `CRL`、8~15 在 `CRH`，位移 = `(脚号 % 8) × 4`：
+
+| 引脚 | 功能 | 写的寄存器（位段） | 4 位值 | 含义 |
+| --- | --- | --- | --- | --- |
+| PA0 | ADC1_IN0 | `GPIOA->CRL` bit3:0 | `0b1000` | `CNF=10` 模拟输入，`MODE=00` |
+| PA9 | USART1_TX | `GPIOA->CRH` bit7:4 | `0b1011` | `CNF=10` 复用推挽 + 50MHz |
+| PA10 | USART1_RX | `GPIOA->CRH` bit11:8 | `0b1000` | 输入模式（上拉由 `ODR` bit10=1 决定） |
+| PB6 | I2C1_SCL | `GPIOB->CRL` bit27:24 | `0b1111` | `CNF=11` 复用开漏 + 50MHz |
+| PB7 | I2C1_SDA | `GPIOB->CRL` bit31:28 | `0b1111` | 同上 |
+| PB0 / PB1 | 按键 EXTI0/1 | `GPIOB->CRL` bit3:0 / bit7:4 | `0b1000` | 输入 + 上拉（`ODR` bit0/bit1 = 1） |
+| PB5 | 蜂鸣器 | `GPIOB->CRL` bit23:20 | `0b0011` | 推挽输出 50MHz |
+| PC13 | 板载 LED | `GPIOC->CRH` bit23:20 | `0b0011` | 推挽输出 50MHz（低电平亮） |
+
+EXTI 这条链还多两个寄存器：**哪根线接哪个端口**在 `AFIO->EXTICR[0]`（bit3:0 = 0b0011 表示 EXTI0 来自 PB，bit7:4 同理给 EXTI1），**使能和边沿**在 `EXTI->IMR`（bit0/bit1）和 `EXTI->FTSR`（下降沿）。
+
+**② ADC1：12 位、单通道、软件触发**
+
+| 项目 | 寄存器/位 | 本课的值 | 为什么 |
+| --- | --- | --- | --- |
+| 时钟使能 | `RCC->APB2ENR` bit9 | 1 | 不开时钟，`ADC1->DR` 永远读 0 |
+| ADC 时钟 | `RCC->CFGR` `ADCPRE[15:14]` | `10`（PCLK2/6） | 72/6 = **12MHz**，ADC 时钟上限 14MHz |
+| 采样时间 | `ADC1->SMPR2` bit2:0 | `100`（55.5 周期） | 热敏电阻分压内阻高，采久一点更稳 |
+| 规则组长度 | `ADC1->SQR1` `L[3:0]` | 0（1 个转换） | 只采 IN0 |
+| 通道号 | `ADC1->SQR3` `SQ1[4:0]` | 0 | 对应 PA0 |
+| 开 ADC / 软件启动 | `ADC1->CR2` 的 `ADON`(bit0)、`SWSTART`(bit22) | 1 / 1 | `SWSTART` 写 1 开始一次转换 |
+| 校准 | `ADC1->CR2` 的 `CAL`(bit2)、`RSTCAL`(bit3) | 依次写 1 | 上电校一次，消掉内部电容偏差 |
+| 转换结束 | `ADC1->SR` 的 `EOC`(bit1) | 轮询 | `HAL_ADC_PollForConversion` 就是等它 |
+| 结果 | `ADC1->DR` bit11:0 | 0~4095 | 12 位右对齐 |
+
+一次转换耗时 =（55.5 + 12.5）个 ADC 周期 ÷ 12MHz ≈ **5.7μs**；本课 8 次平均，一次读数约 45μs。
+
+**③ I2C1：400kHz 快速模式**
+
+| 项目 | 寄存器/位 | 本课的值 |
+| --- | --- | --- |
+| 时钟使能 | `RCC->APB1ENR` bit21 | 1（PCLK1 = 36MHz） |
+| 输入时钟频率 | `I2C1->CR2` `FREQ[5:0]` | 36（单位 MHz，I2C 靠它算时序） |
+| 速度模式 | `I2C1->CCR` `FS`(bit15) | 1 = Fast-mode（≤400kHz）；0 是 Standard（≤100kHz） |
+| 占空比 | `I2C1->CCR` `DUTY`(bit14) | 0 = `Tlow/Thigh = 2` |
+| 分频值 | `I2C1->CCR` `CCR[11:0]` | 36MHz / (400k × 3) = **30** |
+| 上升时间 | `I2C1->TRISE` | 36 × 300ns + 1 = **12**（快速模式上限 300ns） |
+| 使能/应答 | `I2C1->CR1` 的 `PE`(bit0)、`ACK`(bit10) | 1 / 1 |
+| 起停 | `I2C1->CR1` 的 `START`(bit8)、`STOP`(bit9) | 由 HAL 置位，硬件清 |
+| 状态 | `I2C1->SR1`/`SR2` | `SB`、`ADDR`、`TxE`、`BTF`、`BUSY` |
+
+`HAL_I2C_Master_Transmit()` 的时序就是把这些状态位走一遍：等 `BUSY=0` → 置 `START` → 等 `SB` → 写 `DR`（地址+W）→ 等 `ADDR` → 读 `SR1/SR2` 清标志 → 逐字节写 `DR` 等 `TxE` → 等 `BTF` → 置 `STOP`。
+
+给 OLED 的两类字节别搞混：**控制字节 `0x00` 后面跟命令，`0x40` 后面跟显存数据**（`OledCmd()` 发 `{0x00, cmd}`，`OledData()` 发 `{0x40, ...}`）。
+
+**④ USART1：115200-8-N-1**
+
+| 项目 | 寄存器/位 | 本课的值 |
+| --- | --- | --- |
+| 时钟使能 | `RCC->APB2ENR` bit14 | 1（PCLK2 = 72MHz） |
+| 波特率 | `USART1->BRR` | 72 000 000 / 115200 = **625** = `0x271` |
+| 使能/收发 | `USART1->CR1` 的 `UE`(13)、`TE`(3)、`RE`(2) | 1 |
+| 收中断 | `USART1->CR1` 的 `RXNEIE`(5) + `NVIC->ISER` | 1 |
+| 状态 | `USART1->SR` 的 `TXE`(7)、`RXNE`(5) | 发送写 `DR` 前等 `TXE`，接收读 `DR` 前等 `RXNE` |
+
+**⑤ 时基、看门狗与数据流**
+
+`HAL_Delay`/`HAL_GetTick` 的 1ms 来自 `SysTick`（`SysTick->LOAD = 72000-1`，`SysTick_Handler` → `HAL_IncTick()`）；IWDG 由 `MX_IWDG_Init()` 配成 2 秒（`PR=4`、`RLR=1250`），`HAL_IWDG_Refresh()` 写 `IWDG->KR = 0xAAAA`。
+
+裸机项目的"任务划分"就是**主循环里按时间戳分频**：
+
+```
+EXTI0/1 中断 → s_exti_flag ─────────────┐
+ADC1 采样 → s_temp_c10 ─────────────────┤
+USART1 RXNE → 环形缓冲 → 一整行 ────────┤
+                                        ▼
+                    App_Loop()（每 10ms 一圈）
+                      ├─ BSP_KeyScan()   → App_PageTick()  状态机迁移
+                      ├─ App_TestCmd()   → 调试命令（M2~M6 单测入口）
+                      ├─ Measure()  500ms → s_temp_c10
+                      ├─ Alarm()    每圈  → 蜂鸣器 PB5 / LED PC13
+                      ├─ SaveIfDirty()  → Param_Save()  Flash 页擦 + 半字写
+                      ├─ Render()   1s/脏页 → s_buf → I2C 刷整屏
+                      ├─ Report()   1s  → AA 55 帧 → USART1->DR
+                      └─ HAL_IWDG_Refresh()
+```
+
+| 任务 | 触发方式 | 周期/预算 | 阻塞多久 |
+| --- | --- | --- | --- |
+| 按键 | EXTI 置标志 + 主循环消抖 | 事件驱动，响应 < 50ms | 20ms（消抖延时） |
+| 采样 | `HAL_GetTick()` 分频 | 500ms，8 次 ADC ≈ 45μs | 不阻塞 |
+| 报警 | 每圈 | < 1μs | 不阻塞 |
+| 存参数 | `dirty` 标志 | 事件驱动 | **页擦 20~40ms（会卡住别人）** |
+| 显示 | 1s / 页面变化 200ms | I2C 整屏约 30ms | 阻塞（轮询 I2C） |
+| 上报 | 1s | 8 字节 ≈ 0.7ms | 阻塞（轮询发送） |
+| 喂狗 | 每圈末尾 | — | — |
+
+这张表就是 §7"联调四个坑"的根源：**所有事都在一个循环里串行做**，谁阻塞久了别人就迟到；参数页擦那 40ms 也是 §9.6 里"不立即写 Flash"的原因。
 
 ---
 
@@ -1729,6 +1832,191 @@ void EXTI1_IRQHandler(void)
 
 **哪些没写、默认值是多少**：`gpio.c` 里 PB0/PB1 是上拉输入 + 下降沿 EXTI、NVIC 优先级 4；`i2c.c` 是 400kHz、7 位地址；`adc.c` 是 ADC1_IN0、12 位、采样时间 55.5 周期、ADC 时钟 12MHz（由 `HAL_RCCEx_PeriphCLKConfig` 配 6 分频）；`usart.c` 是 115200-8-N-1 并开启 RXNE 中断；`system_stm32f1xx.c` 决定 `SystemInit` 的时钟和 `VECT_TAB_OFFSET`（本课为 0）。这些默认值任一配错，现象分别是：按键没反应、OLED 无应答、温度跳变、串口乱码。启动文件、链接脚本、`Drivers/` 全部由 CubeMX 生成，不要手改。
 :::
+
+---
+
+## 代码逐行讲：每个函数改了哪个寄存器
+
+先看总表（顺序就是上电后实际执行的顺序），再逐条拆：
+
+| 调用 | 实际动作 | 碰的寄存器 |
+| --- | --- | --- |
+| `HAL_Init()` | NVIC 分组 + `SysTick` 1ms 时基 | `SCB->AIRCR`、`SysTick->LOAD/CTRL` |
+| `MX_GPIO_Init()`（生成） | 8 个引脚写 `CRL/CRH`，PB0/PB1 配 EXTI | `GPIOx->CRL/CRH/ODR`、`AFIO->EXTICR`、`EXTI->IMR/FTSR` |
+| `MX_I2C1_Init()`（生成） | 400kHz 快速模式 | `I2C1->CR2/CCR/TRISE/CR1` |
+| `MX_ADC1_Init()`（生成） | 12 位、IN0、55.5 周期、12MHz | `RCC->CFGR`、`ADC1->SMPR2/SQR1/SQR3/CR1/CR2` |
+| `MX_USART1_UART_Init()`（生成） | 115200、开 RXNE 中断 | `USART1->BRR/CR1`、`NVIC->ISER` |
+| `MX_IWDG_Init()`（生成） | 2 秒看门狗 | `IWDG->KR/PR/RLR/SR` |
+| `HAL_ADCEx_Calibration_Start()` | ADC 自校准 | `ADC1->CR2` 的 `RSTCAL`(bit3)、`CAL`(bit2) |
+| `HAL_ADC_Start()` / `HAL_ADC_PollForConversion()` / `HAL_ADC_GetValue()` | 软件启动 → 等 `EOC` → 读 `DR` | `ADC1->CR2` 的 `SWSTART`、`ADC1->SR` 的 `EOC`、`ADC1->DR` |
+| `HAL_I2C_Master_Transmit()` | 起停 + 地址 + 数据，全程轮询状态位 | `I2C1->CR1`(START/STOP)、`SR1`、`SR2`、`DR` |
+| `HAL_GPIO_EXTI_IRQHandler()` | 写 1 清 `EXTI->PR`，再调回调 | `EXTI->PR` |
+| `BSP_KeyScan()` | 先看标志，再 `HAL_Delay(20)` 后读 `IDR` | `GPIOB->IDR`（读引脚） |
+| `HAL_GPIO_WritePin()` | 置/清 `ODR` 的对应位 | `GPIOB->ODR`、`GPIOC->ODR`（或 `BSRR`） |
+| `Param_Load()` / `Param_Save()` | 直接读 Flash / 解锁→擦页→半字写→上锁 | `FLASH->KEYR/CR/AR/SR` |
+| `BSP_UartPrintf()` / `BSP_UartSendFrame()` | 逐个字节写 `DR` 并等 `TXE` | `USART1->DR`、`USART1->SR` |
+| `HAL_GetTick()` / `HAL_Delay()` | 读/等 `uwTick` | 变量 `uwTick`（`SysTick` 中断累加） |
+| `HAL_IWDG_Refresh()` | `IWDG->KR = 0xAAAA` | `IWDG->KR` |
+
+### 第 1 句：`HAL_Init()`
+
+```c
+HAL_Init();   /* 内部：HAL_NVIC_SetPriorityGrouping + HAL_InitTick(1ms, 优先级 0) */
+```
+
+- 做什么：设中断优先级分组、启动 `SysTick` 做 1ms 时基。
+- 寄存器：`SCB->AIRCR`（`PRIGROUP`）、`SysTick->LOAD = 71999`、`SysTick->CTRL = 0x7`。
+- 为什么放第一句：后面所有 `HAL_Delay()` 都依赖它；`HAL_Init()` 之前调 `HAL_Delay` 会死等。
+- 写错会怎样：不调 → `HAL_Delay` 永远不返回，现象是"程序卡在第一个初始化函数里"。
+
+### 第 2 句：`MX_GPIO_Init()` 里每个引脚
+
+```c
+/* PB5 推挽输出：CRL 的 bit23:20 = 0b0011 */
+GPIOB->CRL = (GPIOB->CRL & ~(0xFU << 20)) | (0x3U << 20);
+/* PB0 上拉输入 + EXTI0 来自端口 B */
+GPIOB->CRL = (GPIOB->CRL & ~(0xFU << 0)) | (0x8U << 0);
+GPIOB->ODR |= GPIO_PIN_0;                 /* ODR 写 1 = 上拉 */
+AFIO->EXTICR[0] = (AFIO->EXTICR[0] & ~0xFU) | 0x3U;
+EXTI->IMR  |= 0x1U;                       /* 开 EXTI0 */
+EXTI->FTSR |= 0x1U;                       /* 下降沿触发 */
+```
+
+- 做什么：8 个引脚各写 4 位；按键那条线再配 AFIO 映射和 EXTI 边沿。
+- 寄存器：`GPIOx->CRL/CRH`、`GPIOB->ODR`、`AFIO->EXTICR[0]`、`EXTI->IMR/FTSR`。
+- 为什么上拉要靠 `ODR`：F1 没有独立的上/下拉寄存器，输入模式下 `ODR` 那一位当"接上拉还是下拉"的开关。
+- 写错会怎样：`EXTICR` 写成 0 → EXTI0 指向 PA0（PA0 是 ADC 脚），按键完全没反应；`FTSR` 没置 → 只有松开时进中断，消抖逻辑全乱。
+
+### 第 3 句：`BSP_AdcInit()` → `HAL_ADCEx_Calibration_Start(&hadc1)`
+
+```c
+ADC1->CR2 |= ADC_CR2_RSTCAL;               /* 复位校准寄存器 */
+while (ADC1->CR2 & ADC_CR2_RSTCAL) { }
+ADC1->CR2 |= ADC_CR2_CAL;                  /* 开始校准 */
+while (ADC1->CR2 & ADC_CR2_CAL) { }
+```
+
+- 做什么：上电校准一次 ADC，消掉内部采样电容的偏差。
+- 寄存器：`ADC1->CR2` 的 bit3 `RSTCAL`、bit2 `CAL`。
+- 为什么必须在校准前 `ADON=1`：ADC 没上电时校准位无效，HAL 里已经先做了 `ADON`。
+- 写错会怎样：不校准 → 读数整体偏 10~30 个码值，温度看着总是差一两度，很难查。
+
+### 第 4 句：`HAL_ADC_Start` / `PollForConversion` / `GetValue`
+
+```c
+ADC1->CR2 |= ADC_CR2_SWSTART;              /* bit22：软件启动一次转换 */
+while (!(ADC1->SR & ADC_SR_EOC)) { }       /* bit1：等转换结束 */
+uint16_t v = (uint16_t)ADC1->DR;           /* 读 DR 同时清 EOC */
+```
+
+- 做什么：单次转换的三步，`BSP_AdcReadMv()` 循环 8 次取平均。
+- 寄存器：`ADC1->CR2`（`SWSTART`）、`ADC1->SR`（`EOC`）、`ADC1->DR`。
+- 为什么读 `DR` 就清了 `EOC`：这个标志是"读清除"，不用手动写 0。
+- 写错会怎样：超时给 10ms 却忘了 `HAL_ADC_Stop()` → 下一次 `HAL_ADC_Start` 返回 `HAL_BUSY`，读数一直是 0。
+
+### 第 5 句：`BSP_OledInit()` 与 `OledCmd()`
+
+```c
+uint8_t b[2] = {0x00, cmd};                                   /* 0x00 = 后面是命令 */
+HAL_I2C_Master_Transmit(&hi2c1, (uint16_t)(OLED_ADDR << 1), b, 2U, 50U);
+```
+
+- 做什么：把 SSD1306 的初始化命令序列一条条发出去（关显示、设对比度、设寻址模式、开电荷泵、开显示）。
+- 寄存器（STM32 侧）：`I2C1->CR1`（`START`/`STOP`/`ACK`）、`I2C1->DR`、`SR1`/`SR2`。
+- 为什么地址要 `<< 1`：HAL 要的是 8 位地址（含读写位），SSD1306 手册给的是 7 位 `0x3C`。
+- 写错会怎样：`0x00` 和 `0x40` 写反 → 命令被当成显存数据，屏幕全黑或满屏雪花。
+
+### 第 6 句：`BSP_OledRefresh()` 的三条定位命令
+
+```c
+OledCmd(0xB0 + p);   /* 页地址 0~7 */
+OledCmd(0x00);       /* 列地址低 4 位 */
+OledCmd(0x10);       /* 列地址高 4 位 */
+OledData(s_buf[p], OLED_WIDTH);   /* 0x40 + 128 字节显存 */
+```
+
+- 做什么：逐页设好写入位置，再把 128 字节显存一次性推过去。
+- 寄存器：`I2C1->DR`（数据）、`SR1.TxE`（每字节等一次）。
+- 为什么先写显存再整屏刷：`s_buf` 是 RAM 里的 1KB 图像，改字符只改 RAM，刷新才碰 I2C——I2C 慢，不能每个字都刷屏。
+- 写错会怎样：`0x10` 那半句漏了 → 列地址高位永远是 0，只有前 16 列被刷新，现象是"屏幕右边一半是旧内容"。
+
+### 第 7 句：`HAL_GPIO_EXTI_Callback` 与 `BSP_KeyScan`
+
+```c
+void HAL_GPIO_EXTI_Callback(uint16_t pin) { s_exti_flag = 1; }   /* 中断里只置标志 */
+
+if (s_exti_flag == 0U) { return KEY_NONE; }
+s_exti_flag = 0;
+HAL_Delay(20);                                                    /* 消抖 */
+if (HAL_GPIO_ReadPin(KEY1_GPIO_Port, KEY1_Pin) == GPIO_PIN_RESET) { return KEY1_SHORT; }
+```
+
+- 做什么：中断只置一个 `volatile` 标志，真正的判断在主循环里做（等 20ms 再读电平）。
+- 寄存器：中断侧 `EXTI->PR`（写 1 清）；主循环侧 `GPIOB->IDR`（读引脚真实电平）。
+- 为什么不在中断里直接翻页：抖动会让一次按下进两次中断，现象是"按一下跳两页"。
+- 写错会怎样：`s_exti_flag` 忘了 `volatile` → `-O2` 下主循环把它的判断优化成常量，按键永远无反应。
+
+### 第 8 句：`HAL_GPIO_WritePin()`（蜂鸣器与 LED）
+
+```c
+HAL_GPIO_WritePin(GPIOB, GPIO_PIN_5, GPIO_PIN_SET);      /* 内部：GPIOB->BSRR = (1<<5) */
+HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_RESET);   /* 内部：GPIOC->BRR = (1<<13) */
+```
+
+- 做什么：按参数选 `BSRR`（置高）或 `BRR`（拉低），一条写指令完成。
+- 寄存器：`GPIOx->BSRR` 低位 / `GPIOx->BRR`。
+- 为什么不用 `ODR &= ~mask`：那是读-改-写三步，中断里改同一端口会丢操作。
+- 写错会怎样：LED 是高电平亮的板子却用了 `RESET` 表示"亮" → 报警时灯反而灭，演示时最容易被面试官追问。
+
+### 第 9 句：`Param_Load()` / `Param_Save()`
+
+```c
+memcpy(p, (const void*)0x0800FC00U, sizeof(Param_t));   /* 内部 Flash 可直接当内存读 */
+HAL_FLASH_Unlock();                                     /* KEYR：0x45670123 → 0xCDEF89AB */
+HAL_FLASHEx_Erase(&er, &page_err);                      /* CR.PER → AR → CR.STRT */
+HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, addr+i*2, half);  /* CR.PG=1 → 写半字 */
+HAL_FLASH_Lock();                                       /* CR.LOCK=1 */
+```
+
+- 做什么：读是普通内存读；写要"解锁 → 擦整页 → 按半字写 → 上锁"。
+- 寄存器：`FLASH->KEYR`、`CR`（`PER`/`PG`/`STRT`/`LOCK`）、`AR`、`SR`（`BSY`/`PGERR`）。
+- 为什么只在 `dirty` 时写：页擦 20~40ms 会卡住整个循环，按键连加时每按一次都写就会丢按键。
+- 写错会怎样：忘了擦除 → 新值按位与旧值，读出来是乱码；`PageAddress` 不是 1KB 对齐 → 擦错页，把代码擦掉。
+
+### 第 10 句：`BSP_UartPrintf()` / `BSP_UartSendFrame()`
+
+```c
+HAL_UART_Transmit(&huart1, (uint8_t*)buf, (uint16_t)n, 100U);
+/* 内部：等 SR 的 TXE → 写 DR → 循环；发完等 TC */
+```
+
+- 做什么：轮询方式逐字节发出去，超时 100ms。
+- 寄存器：`USART1->DR`、`USART1->SR` 的 `TXE`(bit7) / `TC`(bit6)。
+- 为什么单帧手动拆高低字节：协议里约定高位在前，`memcpy` 一个 `uint16_t` 会变成小端（低字节在前），对端解错。
+- 写错会怎样：在 `RXNE` 中断里也调 `BSP_UartPrintf` → 中断里阻塞 100ms，接收缓冲区溢出，命令丢字节。
+
+### 第 11 句：`HAL_GetTick()` / `HAL_Delay()` 的两种用法
+
+```c
+if ((HAL_GetTick() - s_last_measure_ms) < 500U) { return; }   /* 非阻塞，推荐 */
+HAL_Delay(10);                                                /* 阻塞，只用于"慢一点" */
+```
+
+- 做什么：前者是"到点才干活"的时间戳比较，后者是原地等。
+- 寄存器：不碰寄存器，读 `uwTick`（`SysTick_Handler` 每 1ms 加 1）。
+- 为什么用减法：`uint32_t` 49 天溢出时，`now - last` 仍然正确。
+- 写错会怎样：`if (now < last + 500)` 在溢出那一刻会漏一次触发；把 `HAL_Delay(500)` 当成采样间隔 → 循环被拖慢，按键响应超标。
+
+### 第 12 句：`HAL_IWDG_Refresh(&hiwdg)`
+
+```c
+IWDG->KR = 0xAAAA;    /* 计数器重装回 1250，重新 2 秒倒计时 */
+```
+
+- 做什么：喂狗，代表"这一圈所有关键动作都走完了"。
+- 寄存器：`IWDG->KR`。
+- 为什么放在 `App_Loop()` 最后一句：前面五个函数都执行到，才算系统健康。
+- 写错会怎样：放在 `App_Loop()` 开头 → 后面任一函数卡死也照样喂狗，看门狗只剩心理安慰。
 
 ---
 

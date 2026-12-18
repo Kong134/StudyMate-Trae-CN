@@ -23,7 +23,7 @@
     <span class="badge ghost">80 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 先想清楚：要测一个信号，到底缺什么</a></li><li><a href="#sec-2">2. 两种测法：测频法和测周法</a></li><li><a href="#sec-3">3. CubeMX 里怎么配（以 PA0 测一路方波为例）</a></li><li><a href="#sec-4">4. HAL 代码：量一个周期</a></li><li><a href="#sec-5">5. 同时量高电平宽度：PWMI 模式</a></li><li><a href="#sec-6">6. 编码器模式：读旋钮的方向和速度</a></li><li><a href="#sec-7">7. 算一算：这些数字必须能自己推</a></li><li><a href="#sec-8">8. 动手项目</a></li><li><a href="#sec-9">9. 本课小结</a></li><li><a href="#sec-10">10. 下一课预告</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 先想清楚：要测一个信号，到底缺什么</a></li><li><a href="#sec-2">2. 两种测法：测频法和测周法</a></li><li><a href="#sec-3">3. CubeMX 里怎么配（以 PA0 测一路方波为例）</a></li><li><a href="#sec-4">4. HAL 代码：量一个周期</a></li><li><a href="#sec-5">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-6">5. 同时量高电平宽度：PWMI 模式</a></li><li><a href="#sec-7">6. 编码器模式：读旋钮的方向和速度</a></li><li><a href="#sec-8">7. 算一算：这些数字必须能自己推</a></li><li><a href="#sec-9">8. 动手项目</a></li><li><a href="#sec-10">9. 本课小结</a></li><li><a href="#sec-11">10. 下一课预告</a></li></ol></nav>
   
 <section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
 <li><code>Core/Src/main.c</code>（调用初始化与主循环）</li>
@@ -42,6 +42,9 @@
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：说清&quot;输入捕获&quot;就是把定时器的计数值在边沿到来的一瞬间存下来；用捕获值算出外部信号的频率和高电平宽度；自己判断一个信号该用测频法还是测周法；用编码器模式读旋钮的正反转。</p>
 </section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
+</section>
 <p>前两课定时器在&quot;对外输出&quot;：数到 CCR 就翻电平。这一课把方向反过来——<strong>让外部信号来冻结定时器的计数值</strong>，然后用这个数字反推时间。</p>
 <hr>
 <h2 id="sec-1">1. 先想清楚：要测一个信号，到底缺什么</h2>
@@ -59,6 +62,105 @@
 <section class="callout note"><h3 class="callout-title">为什么必须由硬件来抄</h3><p>软件做不到。中断从&quot;边沿到来&quot;到&quot;CPU 执行第一行代码&quot;有十几个时钟周期的延迟，而且每次延迟还不一样（受当前指令影响）。1μs 的误差在测频率时就是几十 Hz 的偏差。</p>
 <p>捕获是<strong>纯硬件</strong>动作，从边沿到锁存只有纳秒级、固定延迟，所以能测到微秒级。这就是&quot;硬件自动化&quot;的第二个例子（第一个是 s10 的 PWM）。</p>
 </section>
+<h3>底层原理（HAL 视角）：一个边沿进来，硬件走了哪几步</h3>
+<p>PA0 上的信号进芯片后，先过&quot;输入滤波&quot;，再进捕获通道 1，最后落到 CCR1。中间每一步都由寄存器控制，CubeMX 只是替你把下面这张表填好。</p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>管什么</th>
+<th>本课的取值</th>
+<th>配错的现象</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>TIM2-&gt;CCMR1</code> 的 <code>CC1S[1:0]</code></td>
+<td>通道 1 的方向：输入还是输出</td>
+<td><code>01</code> = IC1 接到 TI1（输入）</td>
+<td>留 <code>00</code> = 通道没接引脚，永远捕不到</td>
+</tr>
+<tr>
+<td><code>TIM2-&gt;CCMR1</code> 的 <code>IC1PSC[1:0]</code></td>
+<td>捕获预分频：几个边沿才捕一次</td>
+<td><code>00</code> = 每个边沿都捕</td>
+<td>改成 <code>01</code> = 两个边沿只算一个，周期算成一半</td>
+</tr>
+<tr>
+<td><code>TIM2-&gt;CCMR1</code> 的 <code>IC1F[3:0]</code></td>
+<td>数字滤波长度</td>
+<td><code>0xF</code>（最长）</td>
+<td><code>0</code> = 毛刺当边沿；太大 = 窄脉冲被吃掉</td>
+</tr>
+<tr>
+<td><code>TIM2-&gt;CCER</code> 的 <code>CC1E</code></td>
+<td>捕获通道使能</td>
+<td><code>1</code></td>
+<td><code>0</code> = 通道整体关闭，CCR1 永不更新</td>
+</tr>
+<tr>
+<td><code>TIM2-&gt;CCER</code> 的 <code>CC1P</code></td>
+<td>抓哪个边沿</td>
+<td><code>0</code> = 上升沿（<code>1</code> = 下降沿）</td>
+<td>抓错沿，两次捕获之间量的变成低电平宽度</td>
+</tr>
+<tr>
+<td><code>TIM2-&gt;CCR1</code></td>
+<td>捕获结果，只读</td>
+<td>边沿到来时由硬件写入</td>
+<td>手动写它没意义，下一个边沿就被覆盖</td>
+</tr>
+<tr>
+<td><code>TIM2-&gt;DIER</code> 的 <code>CC1IE</code></td>
+<td>捕获中断使能</td>
+<td><code>1</code></td>
+<td><code>0</code> = 中断不进，只能轮询 <code>SR</code></td>
+</tr>
+<tr>
+<td><code>TIM2-&gt;SR</code> 的 <code>CC1IF</code></td>
+<td>捕获事件标志</td>
+<td>硬件置 1</td>
+<td>不清会反复进中断</td>
+</tr>
+<tr>
+<td><code>TIM2-&gt;PSC</code> / <code>ARR</code></td>
+<td>计数节奏 / 量程</td>
+<td>71 / 65535</td>
+<td>PSC 写 0 → 一格 13.9ns，16 位几毫秒就溢出</td>
+</tr>
+</tbody></table>
+<p>还有一条容易忽略的规则：<strong><code>CC1S</code> 只能在 <code>CC1E = 0</code> 时改</strong>。所以 <code>HAL_TIM_IC_ConfigChannel()</code> 内部是&quot;先关 CC1E → 改 CCMR1 → 再开 CC1E&quot;。自己按寄存器配时顺序反了，通道方向根本改不动，现象是&quot;配了输入捕获，CCR1 一直是 0&quot;。</p>
+<p><strong>一个上升沿到来，硬件依次做三件事</strong>：</p>
+<ol>
+<li>把当前 <code>CNT</code> 的值<strong>原样复制</strong>进 <code>CCR1</code>（就是一次拷贝，不做加法、不清零）；</li>
+<li>把 <code>SR</code> 的 <code>CC1IF</code> 置 1；</li>
+<li>如果 <code>DIER</code> 的 <code>CC1IE = 1</code>，向 NVIC 发中断请求。</li>
+</ol>
+<p><strong>CNT 不清零也能算周期</strong>：捕获模式下 CNT 照常 0 → ARR → 回 0，捕获只是&quot;抄一份&quot;。所以两个边沿的捕获值相减，就是这段时间过了多少个计数——本课不需要配从模式 Reset（那是 PWMI 才要的）。</p>
+<p><strong>HAL 三句调用，落到寄存器上就是</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>HAL 调用</th>
+<th>实际动作</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HAL_TIM_IC_Start_IT(&amp;htim2, TIM_CHANNEL_1)</code></td>
+<td><code>CCER |= CC1E</code> → <code>DIER |= CC1IE</code> → <code>CR1 |= CEN</code></td>
+</tr>
+<tr>
+<td><code>HAL_TIM_ReadCapturedValue(htim, TIM_CHANNEL_1)</code></td>
+<td>读 <code>CCR1</code>；<strong>读 CCR1 顺带清掉 <code>CC1IF</code></strong></td>
+</tr>
+<tr>
+<td><code>HAL_TIM_IC_CaptureCallback(htim)</code></td>
+<td>不是寄存器动作：HAL 在 <code>TIM2_IRQHandler</code> → <code>HAL_TIM_IRQHandler</code> 里认出&quot;这是 CC1 事件&quot;，再把控制权交给你写的同名函数</td>
+</tr>
+</tbody></table>
+<p><strong>首次捕获必须丢弃</strong>：上电时 <code>s_last = 0</code>，第一个边沿捕获到的 <code>now</code> 是几万的大数，<code>now - s_last</code> 根本不是周期。本课靠&quot;结果明显离谱&quot;人工过滤；更严谨的做法是加一个 <code>s_first</code> 标志，第一次只记 <code>s_last</code>、不计算。</p>
+<p><strong>16 位计数器 + 无符号减法 = 天然抗回绕</strong>：两次捕获之间跨过回绕点时，直接相减会得到几亿的大数，按 16 位截断（<code>&amp; 0xFFFF</code>）后才是真实差值。前提是<strong>两次捕获之间最多绕一圈</strong>，这就是&quot;1MHz 一格时最低只能测 15Hz&quot;的来源：</p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mfrac><mrow><mn>65536</mn><mtext> 个计数</mtext></mrow><mrow><mn>1</mn><mtext>MHz</mtext></mrow></mfrac><mo>=</mo><mn>65.536</mn><mtext>ms</mtext><mtext>  </mtext><mo>→</mo><mtext>  </mtext><mfrac><mn>1</mn><mrow><mn>65.536</mn><mtext>ms</mtext></mrow></mfrac><mo>≈</mo><mn>15.3</mn><mtext>Hz</mtext></mrow><annotation encoding="application/x-tex">\frac{65536\ \text{个计数}}{1\text{MHz}} = 65.536\text{ms} \;\rightarrow\; \frac{1}{65.536\text{ms}} \approx 15.3\text{Hz}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:2.0463em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3603em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span><span class="mord text"><span class="mord">MHz</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">65536</span><span class="mspace"> </span><span class="mord text"><span class="mord cjk_fallback">个计数</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">65.536</span><span class="mord text"><span class="mord">ms</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">→</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.0074em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3214em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">65.536</span><span class="mord text"><span class="mord">ms</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">15.3</span><span class="mord text"><span class="mord">Hz</span></span></span></span></span></span></p>
+<p>低于 15Hz，CNT 会绕两圈以上，掩码也救不回来：要么加大 PSC（格子变粗），要么在 <code>HAL_TIM_PeriodElapsedCallback</code> 里数溢出次数。</p>
 <hr>
 <h2 id="sec-2">2. 两种测法：测频法和测周法</h2>
 <p>同一个信号，有两种量法，差别只在&quot;谁当尺子&quot;。</p>
@@ -369,8 +471,156 @@ void Error_Handler(void)
 <p>直接相减会得到 4294902096；<code>&amp; 0xFFFFU</code> 取低 16 位，才是真实经过的计数。只要两次捕获之间<strong>最多绕一圈</strong>，结果就是对的——这也是为什么 ARR 要设成 65535、并且要保证信号频率不低于量程下限。</p>
 <p>这个技巧叫&quot;无符号回绕减法 + 掩码&quot;，定时器、DMA 计数器里到处都是，面试也常问。</p>
 </section>
+<h2 id="sec-5">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>先看总表（前 5 行是 §4 量周期的代码，后 3 行是 §6/§8 编码器与调光的代码）：</p>
+<table>
+<thead>
+<tr>
+<th>函数 / 调用</th>
+<th>做什么</th>
+<th>碰哪个寄存器</th>
+<th>写错会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HAL_TIM_IC_Start_IT</code></td>
+<td>开捕获 + 开中断 + 启动计数</td>
+<td><code>CCER.CC1E</code>、<code>DIER.CC1IE</code>、<code>CR1.CEN</code></td>
+<td>换成不带 IT 的 <code>Start</code>：CCR1 一直在更新，但没人去抄 → 串口一个字都不打印</td>
+</tr>
+<tr>
+<td><code>HAL_TIM_ReadCapturedValue</code></td>
+<td>读走本次捕获值</td>
+<td>读 <code>CCR1</code>（顺带清 <code>SR.CC1IF</code>）</td>
+<td>不读，<code>CC1IF</code> 一直挂着，中断反复进</td>
+</tr>
+<tr>
+<td><code>HAL_TIM_IC_CaptureCallback</code></td>
+<td>算差值、置&quot;有新数据&quot;标志</td>
+<td>不碰寄存器，只动 RAM</td>
+<td>在里面 <code>printf</code>，中断被拖到近百 μs，高频信号丢捕获</td>
+</tr>
+<tr>
+<td><code>Capture_TakePeriod</code></td>
+<td>给主循环一份副本</td>
+<td>不碰寄存器</td>
+<td>忘了清 <code>s_ready</code>，同一次捕获被打印无数遍</td>
+</tr>
+<tr>
+<td><code>printf</code></td>
+<td>把结果送出串口</td>
+<td><code>USART1-&gt;DR</code>（HAL 先等 <code>SR.TXE</code>）</td>
+<td>没做 s12 的 <code>_write</code> 重定向，输出进黑洞</td>
+</tr>
+<tr>
+<td><code>HAL_TIM_Encoder_Start</code></td>
+<td>开两路捕获 + 启动计数</td>
+<td><code>CCER.CC1E/CC2E</code>、<code>CR1.CEN</code></td>
+<td>只传 <code>TIM_CHANNEL_1</code>：B 相不参与，转速少一半、方向也判不出</td>
+</tr>
+<tr>
+<td><code>__HAL_TIM_GET_COUNTER</code> / <code>SET_COUNTER</code></td>
+<td>读写 CNT</td>
+<td><code>TIM3-&gt;CNT</code></td>
+<td>只 GET 不 SET，下次读到的是累计值，不是增量</td>
+</tr>
+<tr>
+<td><code>__HAL_TIM_SET_COMPARE</code></td>
+<td>改占空比</td>
+<td><code>TIM2-&gt;CCR1</code>（经预装载）</td>
+<td>关掉 OC Preload 后中途改写，会出现一个畸形周期</td>
+</tr>
+</tbody></table>
+<h3><code>Capture_Start()</code>：一句调用改三个位</h3>
+<pre><code class="language-c">HAL_TIM_IC_Start_IT(&amp;htim2, TIM_CHANNEL_1);
+</code></pre>
+<p>等价于：</p>
+<pre><code class="language-c">TIM2-&gt;CCER |= TIM_CCER_CC1E;   /* 通道 1 捕获使能 */
+TIM2-&gt;DIER |= TIM_DIER_CC1IE;  /* 捕获事件允许产生中断 */
+TIM2-&gt;CR1  |= TIM_CR1_CEN;     /* 计数器开始跑 */
+</code></pre>
+<ul>
+<li><strong>为什么三个都要</strong>：只开 <code>CC1E</code>，硬件会捕获但没人通知 CPU；只开 <code>CEN</code>，通道没使能，<code>CCR1</code> 永远是 0。</li>
+<li><strong>写错会怎样</strong>：用不带 IT 的 <code>HAL_TIM_IC_Start()</code>，现象是&quot;程序不崩、串口没输出&quot;，很容易误判成&quot;捕获没工作&quot;，其实是中断没开。</li>
+<li>重复调用会返回 <code>HAL_BUSY</code>，但已经配好的寄存器不受影响，不会把定时器弄坏。</li>
+</ul>
+<h3><code>HAL_TIM_IC_CaptureCallback()</code>：只做三件事</h3>
+<pre><code class="language-c">uint32_t now = HAL_TIM_ReadCapturedValue(htim, TIM_CHANNEL_1);
+g_capture_period = (now - s_last) &amp; 0xFFFFU;
+s_last = now;  s_ready = 1;
+</code></pre>
+<ul>
+<li><strong>进入路径</strong>：<code>TIM2_IRQHandler</code> → <code>HAL_TIM_IRQHandler</code> → 读到 <code>SR.CC1IF = 1</code> → 清标志 → 把 <code>htim-&gt;Channel</code> 置成 <code>HAL_TIM_ACTIVE_CHANNEL_1</code> → 调用这个回调。所以回调里<strong>不需要再清标志</strong>。</li>
+<li><strong>为什么先判 <code>Instance</code> 和 <code>Channel</code></strong>：这个回调名是全工程共用的，TIM3（编码器）的中断也会进这里；不判条件就会拿 TIM3 的寄存器当 TIM2 用，算出来的周期是垃圾值。</li>
+<li><strong>读 <code>CCR1</code> 顺带清标志</strong>：F1 的输入捕获里，读 <code>CCR1</code> 会自动清 <code>CC1IF</code>。如果既不读也不手动清，中断会一直重复进来，主循环被饿死。</li>
+<li><strong>写错会怎样</strong>：在回调里 <code>printf</code> 或做浮点运算，中断耗时变成几十上百 μs；信号周期小于这个数时，下一次捕获发生在&quot;中断还没退出&quot;的时候，<code>CC1IF</code> 被覆盖 → 丢一次捕获，算出来的周期直接翻倍。</li>
+</ul>
+<h3><code>Capture_TakePeriod()</code>：交接棒</h3>
+<pre><code class="language-c">if (!s_ready) return 0;
+s_ready = 0;              /* 先清标志，再取数据 */
+*period_us = g_capture_period;
+</code></pre>
+<ul>
+<li><strong>不碰寄存器</strong>，只做&quot;中断 → 主循环&quot;的数据交接。</li>
+<li><strong>为什么要先清 <code>s_ready</code> 再取副本</strong>：顺序反了，主循环刚读完、还没来得及清标志，中断又写了一个新周期，这个新值就被&quot;顺手清掉&quot;了——现象是<strong>偶尔丢一个周期，频率显示跳一下</strong>。</li>
+<li>函数内两次访问 <code>g_capture_period</code> 之间理论上仍可能被中断改，所以规范的写法是 <code>__disable_irq()</code> 包住两行，或者在主循环里连读两次比对。本课采样率低，先取副本够用。</li>
+</ul>
+<h3><code>main()</code> 里那三句打印：和捕获无关，但会互相拖慢</h3>
+<pre><code class="language-c">if (per != 0U) printf(&quot;period=%luus  f=%luHz\r\n&quot;, per, 1000000U / per);
+</code></pre>
+<ul>
+<li><code>printf</code> 最终走 <code>_write</code> → <code>HAL_UART_Transmit</code>：HAL 先等 <code>USART1-&gt;SR</code> 的 <code>TXE</code>，再往 <code>DR</code> 写一个字节，一个字节一个字节地推。</li>
+<li><strong>为什么 <code>per != 0</code> 必须先判</strong>：C 里除 0 是未定义行为；Cortex-M3 没有硬件除法指令，会调用库函数，结果不可依赖。</li>
+<li><strong>为什么会&quot;打印越多、捕获越少&quot;</strong>：打印在主循环里阻塞，主循环慢了不影响中断捕获本身，但 <code>s_ready</code> 只保留最新一次结果，中间那些周期就被覆盖了。要统计全部周期，得在回调里做计数或加重环形缓冲。</li>
+</ul>
+<h3><code>Encoder_Start()</code> / <code>Encoder_ReadDelta()</code>：编码器模式的寄存器动作</h3>
+<pre><code class="language-c">HAL_TIM_Encoder_Start(&amp;htim3, TIM_CHANNEL_ALL);
+int16_t cnt = (int16_t)__HAL_TIM_GET_COUNTER(&amp;htim3);
+__HAL_TIM_SET_COUNTER(&amp;htim3, 0);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>调用</th>
+<th>实际动作</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HAL_TIM_Encoder_Start(..., TIM_CHANNEL_ALL)</code></td>
+<td><code>CCER |= CC1E | CC2E</code>，然后 <code>CR1 |= CEN</code></td>
+</tr>
+<tr>
+<td><code>__HAL_TIM_GET_COUNTER</code></td>
+<td>读 <code>TIM3-&gt;CNT</code>（16 位，一次 <code>LDRH</code> 读完，天然原子）</td>
+</tr>
+<tr>
+<td><code>__HAL_TIM_SET_COUNTER(&amp;htim3, 0)</code></td>
+<td>写 <code>TIM3-&gt;CNT = 0</code></td>
+</tr>
+</tbody></table>
+<ul>
+<li><strong>编码器模式本身（<code>SMCR</code> 的 <code>SMS[2:0] = 011</code>，即&quot;TI1 和 TI2 都计数&quot;）是 <code>MX_TIM3_Init()</code> 里的 <code>HAL_TIM_Encoder_Init()</code> 写的，不是 <code>Start</code> 写的</strong>。<code>Start</code> 只负责&quot;开通道 + 开计数&quot;。</li>
+<li><strong>为什么用 <code>TIM_CHANNEL_ALL</code></strong>：<code>CC1E</code>/<code>CC2E</code> 少开一个，就少一相参与判向，4 倍频退化成 2 倍频甚至不计数。</li>
+<li><strong>写错会怎样</strong>：不加 <code>(int16_t)</code> 截断，<code>GET_COUNTER</code> 返回的是 <code>uint32_t</code>，反转时的 65535 会被当成&quot;正向 65535 格&quot;，转速直接爆表。</li>
+<li>读 CNT 后立刻写 0 是&quot;读后清零&quot;，这样每次拿到的都是<strong>增量</strong>；忘记清零则读到累计值，<code>Dimmer_Task</code> 会认为旋钮一直在转同一个方向。</li>
+</ul>
+<h3><code>Dimmer_Apply()</code>：占空比最后落到 CCR1</h3>
+<pre><code class="language-c">__HAL_TIM_SET_COMPARE(&amp;htim2, TIM_CHANNEL_1, (uint16_t)(g_duty_percent * 10U));
+</code></pre>
+<ul>
+<li>实际写的是 <code>TIM2-&gt;CCR1</code>。CubeMX 里勾了 <strong>OC Preload = Enable</strong>（<code>CCMR1.OC1PE = 1</code>），所以这个值先进&quot;预装载寄存器&quot;，等到下一次更新事件（计数器溢出）才真正生效。</li>
+<li><strong>为什么要预装载</strong>：不预装载时，如果恰好在计数到一半时改写 <code>CCR1</code>，这一周期会输出一个奇怪的占空比——示波器上看到<strong>偶发的窄脉冲</strong>。</li>
+<li>ARR = 999 → 一周期 1000 个计数，所以 <code>duty * 10</code>；把 ARR 改成 9999 而这里忘了乘 100，现象是&quot;占空比永远只有 1%&quot;。</li>
+</ul>
+<h3><code>Encoder_ButtonLongPressed()</code>：读的是 IDR</h3>
+<pre><code class="language-c">HAL_GPIO_ReadPin(ENC_SW_GPIO_Port, ENC_SW_Pin) == GPIO_PIN_RESET
+</code></pre>
+<ul>
+<li><code>HAL_GPIO_ReadPin</code> 读的是 <code>GPIOB-&gt;IDR</code> 那一位。CubeMX 里配成 <strong>Input + Pull-up</strong>，所以没按时读到 1、按下读到 0（按键另一端接 GND）。</li>
+<li><strong>写错会怎样</strong>：漏了上拉（配成浮空输入），松开时引脚悬空，读数随机跳，长按会被误判成连续触发。</li>
+</ul>
 <hr>
-<h2 id="sec-5">5. 同时量高电平宽度：PWMI 模式</h2>
+<h2 id="sec-6">5. 同时量高电平宽度：PWMI 模式</h2>
 <p>只抓上升沿，你只知道周期。想知道<strong>占空比</strong>，还得知道高电平持续多久——那就需要&quot;上升沿和下降沿都抓&quot;。</p>
 <p>最省事的做法是 <strong>PWMI 模式</strong>（PWM Input）：</p>
 <ul>
@@ -407,7 +657,7 @@ void Error_Handler(void)
 </ol>
 </section>
 <hr>
-<h2 id="sec-6">6. 编码器模式：读旋钮的方向和速度</h2>
+<h2 id="sec-7">6. 编码器模式：读旋钮的方向和速度</h2>
 <p>旋转编码器（EC11）输出 <strong>A、B 两路方波</strong>，两路相位差 90°。正转时 A 领先 B，反转时 B 领先 A。</p>
 <svg class="diagram" viewBox="0 0 860 260" xmlns="http://www.w3.org/2000/svg">
   <text class="label" x="16" y="26" font-size="11.5">正转：A 上升沿时 B 还是低</text>
@@ -625,7 +875,7 @@ void Error_Handler(void)
 </ol>
 </section>
 <hr>
-<h2 id="sec-7">7. 算一算：这些数字必须能自己推</h2>
+<h2 id="sec-8">7. 算一算：这些数字必须能自己推</h2>
 
 <section class="callout exercise"><h3 class="callout-title">练习 1：从捕获值反推信号</h3><p>PSC = 71，ARR = 65535，连续两次上升沿捕获到 <code>s_last = 10000</code>、<code>now = 22345</code>。</p>
 <ol>
@@ -654,7 +904,7 @@ void Error_Handler(void)
 <p><strong>先问自己&quot;要多准&quot;</strong>，再决定值不值得写方案二。多数场景方案一就够了。</p>
 </div></details></section>
 <hr>
-<h2 id="sec-8">8. 动手项目</h2>
+<h2 id="sec-9">8. 动手项目</h2>
 
 <section class="callout project"><h3 class="callout-title">动手项目</h3><p><strong>旋钮调光 + 串口读数</strong></p>
 <p>硬件：EC11 编码器接 PA6/PA7，LED 接 PA0（PWM，s10 已会）。</p>
@@ -958,7 +1208,7 @@ void Error_Handler(void)
 <p><strong>哪些没写</strong>：<code>MX_TIM2_Init()</code>、<code>MX_TIM3_Init()</code>、<code>HAL_TIM_PWM_MspInit()</code>、<code>HAL_TIM_Encoder_MspInit()</code>、<code>HAL_TIM_MspPostInit()</code>（PA0 复用）、<code>MX_GPIO_Init()</code> 全部由 CubeMX 生成。<code>htim2</code>/<code>htim3</code> 定义在 <code>tim.c</code>、声明在 <code>tim.h</code>，各文件只 include 头文件，不要重复定义。</p>
 </section>
 <hr>
-<h2 id="sec-9">9. 本课小结</h2>
+<h2 id="sec-10">9. 本课小结</h2>
 <ul>
 <li>输入捕获 = 边沿到来时<strong>硬件把 CNT 抄进 CCR</strong>，精度远高于软件中断。</li>
 <li><strong>测频法</strong>适合高频，<strong>测周法</strong>适合低频；捕获天然是测周法。</li>
@@ -984,7 +1234,7 @@ void Error_Handler(void)
 </ul>
 </section>
 <hr>
-<h2 id="sec-10">10. 下一课预告</h2>
+<h2 id="sec-11">10. 下一课预告</h2>
 <p>到这里，&quot;定时器&quot;这个外设的四种用法你都会了：</p>
 <table>
 <thead>

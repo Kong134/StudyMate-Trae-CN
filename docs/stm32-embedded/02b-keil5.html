@@ -499,7 +499,7 @@ int main(void)
 <p>另外 PC13/14/15 在 F103 手册里属于<strong>低驱动引脚</strong>（最大 3mA、2MHz）。演示点灯用 2MHz 足够，正式产品里也别用它驱动大电流负载。</p>
 </section>
 <hr>
-<h3>3.7 逐行讲：delay 与 main 的每一句</h3>
+<h3>3.7 代码逐行讲：delay 与 main 的每一句</h3>
 <p><strong><code>#ifndef __DELAY_H / #define / #endif</code></strong></p>
 <p>头文件保护。同一个 <code>.h</code> 被两个 <code>.c</code> 同时 <code>#include</code> 时，防止内容被展开两次导致&quot;重复定义&quot;。<code>__DELAY_H</code> 这个名字每个头文件必须不一样。</p>
 <p><strong><code>#include &quot;stm32f10x.h&quot;</code></strong></p>

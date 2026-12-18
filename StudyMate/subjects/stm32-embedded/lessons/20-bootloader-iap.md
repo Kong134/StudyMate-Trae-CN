@@ -42,6 +42,10 @@ duration: 90
 读完你能：说清 Bootloader 和 App 在 Flash 里怎么分区；写出"关中断 → 设栈顶 → 设向量表 → 跳转"的跳转代码；让 App 在偏移地址上正常跑中断；用串口把新固件分包写进 Flash 并校验；知道跳转失败最常见的原因和救砖方法。
 :::
 
+::: note 这一课不需要配合视频
+原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。
+:::
+
 一个装在现场的设备，固件有 bug 要修，你不可能每次都爬上去拆开、接 ST-Link。**IAP（In-Application Programming）** 就是让设备通过串口、CAN、4G 自己接收新固件并升级。
 
 这一课把前面学的 **UART（s12）+ 内部 Flash（s16）** 组合成一个真正有用的功能。
@@ -408,6 +412,80 @@ App 能跑起来，`main` 里的代码都正常，**但一开中断就死**。
 
 **判断方法**：在 App 的 `SysTick_Handler` 里打断点，如果永远不进，就是 VTOR 没设。
 :::
+
+### 底层原理（HAL 视角）
+
+**① 分区：三个地址从哪来**
+
+| 区域 | 地址 | 大小 | 换算成页（1KB/页） |
+| --- | --- | --- | --- |
+| Bootloader | `0x0800_0000` | 12KB | 页 0~11 |
+| App | `0x0800_3000` | 50KB（到 `0x0800_F7FF`） | 页 12~剩余 |
+| 升级请求页 | `0x0800_F800` | 1KB | 倒数第 2 页 |
+| 状态页 | `0x0800_FC00` | 1KB | 最后一页（页 63） |
+
+`0x3000 = 12 × 1024`。这个数必须同时出现在**三处**，少一处就起不来：
+
+1. App 工程链接脚本的 `FLASH ORIGIN = 0x08003000;`
+2. App 的向量表偏移 `SCB->VTOR = 0x08003000`（或 `VECT_TAB_OFFSET = 0x3000`）
+3. Bootloader 里 `#define APP_ADDR 0x08003000`
+
+**② 跳转前：关中断 + 复位外设**
+
+```c
+__disable_irq();                 /* CPSID i：PRIMASK = 1，除 NMI/HardFault 全关 */
+HAL_RCC_DeInit();                /* RCC->CR/CFGR/APB1ENR/APB2ENR 回复位值：PLL、HSE 全关，SYSCLK 回 HSI */
+HAL_DeInit();                    /* HAL 的空钩子：声明"Bootloader 这层到此结束" */
+SysTick->CTRL = 0;               /* 停 tick，否则 App 还没配好就被 SysTick 中断打断 */
+SysTick->LOAD = 0; SysTick->VAL = 0;
+for (int i = 0; i < 8; i++) {
+    NVIC->ICER[i] = 0xFFFFFFFFU; /* 写 1 关闭第 i 组 32 个外设中断 */
+    NVIC->ICPR[i] = 0xFFFFFFFFU; /* 写 1 清挂起位（和 EXTI->PR 一样是"写 1 清"） */
+}
+```
+
+为什么必须这么彻底：`__disable_irq()` 只关 CPU 的中断总开关，**NVIC 里已挂起的标志还在**。一旦 App 里 `__enable_irq()`，这些旧标志立刻按**新的向量表**去取处理函数——Bootloader 的串口中断号在 App 里可能是别的外设，直接跑飞。8 组是因为 Cortex-M3 最多 240 个外设中断，`ICER/ICPR` 每 32 个一条。
+
+**③ 设置 MSP：为什么必须最后做**
+
+`__set_MSP(sp)` 编译成一条 `MSR MSP, r0`。执行完这一句，当前 C 函数的**局部变量、返回地址全都不在原栈上了**（栈已经换成 App 的），所以：
+
+- 这之后**不能再调用普通函数**（普通函数一进门就压栈、返回时要弹出，栈已经换了）；
+- 所以 `__enable_irq()`（`CPSIE i`）和跳转都必须是不依赖栈的 intrinsic / 直接 `blx`；
+- 所以 `SCB->VTOR = ...` 必须放在 `__set_MSP()` **之前**。
+
+**④ 函数指针跳转：一条 `BLX`**
+
+```c
+typedef void (*pFunction)(void);
+uint32_t pc = *(volatile uint32_t *)(app_addr + 4U);   /* 向量表第 2 个字 = Reset_Handler */
+((pFunction)pc)();                                     /* 编译成 BLX R3（Thumb）*/
+```
+
+向量表第一个字是**栈顶值**（给它 `MSP`），第二个字才是**复位向量**——这就是 `app_addr` 和 `app_addr + 4` 的区别，搞反了就是"跳到一个地址值当栈顶"。
+
+Cortex-M 只用 Thumb 指令，向量里的地址**天然是奇数**（bit0 = 1 表示 Thumb 状态）。x86 思维里"函数指针要 `|1`"是 ARM7 时代的事，Cortex-M 不需要手动加，加了反而多余。
+
+**⑤ `VECT_TAB_OFFSET` 与 `SCB->VTOR`**
+
+`SCB->VTOR` 在 `0xE000_ED08`，有效位是 `[31:7]`，也就是说**偏移必须 128 字节对齐**（`0x3000` 显然满足）。CubeMX 生成的 `system_stm32f1xx.c` 里有：
+
+```c
+/* SystemInit() 里 */
+SCB->VTOR = FLASH_BASE | VECT_TAB_OFFSET;   /* FLASH_BASE = 0x08000000 */
+```
+
+所以两条路二选一：改 `#define VECT_TAB_OFFSET 0x3000U`（跟着库走），或在 `main()` 第一行写 `SCB->VTOR = 0x08003000U`（本课选这条，看得见）。**两处都改也不会错，但只改一处时必须是最先执行的那一处**——晚于任何一次中断，都会先跑错一次向量。
+
+**⑥ BOOT0/BOOT1 与串口下载**
+
+| BOOT1 | BOOT0 | 复位后从哪启动 | 映射到 `0x0000_0000` 的是 |
+| --- | --- | --- | --- |
+| x | 0 | **主 Flash `0x0800_0000`** | Flash（你自己的程序） |
+| 0 | 1 | **系统存储器（ST Boot ROM）** | ST 出厂的串口下载程序 |
+| 1 | 1 | 内部 SRAM | SRAM（调试用，掉电即失） |
+
+两个引脚在**复位上升沿被采样**，然后决定 `0x0000_0000` 别名到哪块存储。所以把 BOOT0 拉高再复位，CPU 根本不看你的 Flash，跑的是 ST 的 Boot ROM——它用 **USART1（PA9/PA10）** 等串口等下载命令，这就是"救砖"的物理基础。Boot ROM 自己用内部 HSI 8MHz，和你工程里的时钟配置无关。
 
 ---
 
@@ -1740,6 +1818,192 @@ void Error_Handler(void)
 
 **哪些没写、默认值是多少**：两个工程的 `usart.c` 都是 115200-8-N-1；App 工程**不要开** USART 的 RXNE 中断（否则 `HAL_UART_Receive` 轮询和中断抢同一个 DR）；Bootloader 的链接脚本默认 `LENGTH = 64K`，编译后必须用 Build Analyzer 确认不超过 12KB，否则会覆盖 0x08003000 起的 App；`system_stm32f1xx.c` 在 Bootloader 里 `VECT_TAB_OFFSET = 0x0`，在 App 里可以是 `0x3000`（或按本课在 `main()` 里设 VTOR，二者只取其一）；启动文件、`Drivers/`、`stm32f1xx_hal_msp.c` 全部由 CubeMX 生成。
 :::
+
+---
+
+## 代码逐行讲：每个函数改了哪个寄存器
+
+先看总表（顺序就是 Bootloader 上电后实际执行的顺序），再逐条拆：
+
+| 调用 | 实际动作 | 碰的寄存器/地址 |
+| --- | --- | --- |
+| `BSP_ReqCheck()` | 读请求页第一个字，比对 `'UPGR'` | 地址 `0x0800F800`（普通读） |
+| `IAP_Begin()` | 写指针复位到 `APP_ADDR`，计数清零 | 无（两个静态变量） |
+| `BSP_UartGetByte()` → `HAL_UART_Receive()` | 轮询 `RXNE` 后读 `DR` | `USART1->SR` bit5、`USART1->DR` |
+| `ErasePage()` → `HAL_FLASHEx_Erase()` | `CR.PER` → `AR` → `CR.STRT` → 等 `SR.BSY` | `FLASH->CR/AR/SR` |
+| `WritePacketData()` → `HAL_FLASH_Program()` | `CR.PG=1` → 写半字 → 等 `BSY` → 清 `PG` | `FLASH->CR/SR` + 目标地址 |
+| `Crc32()` / `Crc16Update()` | 纯软件移位异或 | 无 |
+| `Boot_VerifyAndFinish()` | 读向量表 8 字节 + 整区 CRC32 + 写状态页 | 地址 `0x08003000`、`0x0800FC00` |
+| `BSP_ParamSave()` / `BSP_ReqClear()` | 擦状态页/请求页 + 半字写 | `FLASH->KEYR/CR/AR/SR` |
+| `BSP_UartSendByte()` | 等 `TXE` 后写 `DR` | `USART1->SR` bit7、`USART1->DR` |
+| `JumpToApp()` | 关中断、复位 RCC/外设、设 VTOR、设 MSP、`BLX` | `PRIMASK`、`RCC->CR/CFGR`、`NVIC->ICER/ICPR`、`SCB->VTOR`、`MSP` |
+| `SCB->VTOR = APP_VECT_TAB`（App 侧） | 向量表搬到 `0x08003000` | `SCB->VTOR`（`0xE000ED08`） |
+| `NVIC_SystemReset()`（App 侧） | 置 `SYSRESETREQ`，等复位 | `SCB->AIRCR` bit2 |
+| `App_UpgradeTick()` | 10ms 轮询收 1 字节，拼成命令行 | `USART1->SR/DR` |
+
+### 第 1 句：`BSP_ReqCheck()` —— 升级请求只是个魔数
+
+```c
+uint32_t v;
+memcpy(&v, (const void *)0x0800F800U, sizeof(v));
+return (v == 0x55504752U) ? 1U : 0U;      /* 'UPGR' */
+```
+
+- 做什么：读请求页第一个 32 位字，等于 `'UPGR'` 就认为"App 要求升级"。
+- 寄存器：不碰外设，内部 Flash 可以直接当内存读（`0x0800F800` 是普通地址）。
+- 为什么用魔数而不是标志位：Flash 擦除后是 `0xFFFFFFFF`，任何"非全 1"的值都能当标记，魔数只是更好认。
+- 写错会怎样：请求页地址和 App 的 `REQ_ADDR` 不一致 → App 写了请求，Bootloader 读不到，现象是"发 upgrade 后重启又进 App"。
+
+### 第 2 句：`IAP_ReceiveAll()` 里的 `ReadExact`
+
+```c
+for (uint16_t i = 0; i < len; i++) {
+    if (BSP_UartGetByte(&buf[i], timeout_ms) == 0U) { return 0; }
+}
+/* BSP_UartGetByte → HAL_UART_Receive(&huart1, b, 1, timeout) → 等 SR.RXNE → 读 DR */
+```
+
+- 做什么：阻塞式逐字节收，每个字节有独立超时。
+- 寄存器：`USART1->SR` 的 `RXNE`(bit5)，`USART1->DR`（**读 `DR` 自动清 `RXNE`**）。
+- 为什么 Bootloader 用阻塞收：升级模式下除了收包没别的事，阻塞最简单，也不用开中断和环形缓冲。
+- 写错会怎样：超时给 1000ms 却要求"5 秒内没帧头就 NAK" → 状态机卡在 `ReadExact` 里，现象是"发错一个字节就再也不响应"。
+
+### 第 3 句：`ErasePage()` → `HAL_FLASHEx_Erase()`
+
+```c
+er.TypeErase   = FLASH_TYPEERASE_PAGES;
+er.PageAddress = addr;        /* 必须页首，1KB 对齐 */
+er.NbPages     = 1;
+HAL_FLASH_Unlock();           /* KEYR：0x45670123 → 0xCDEF89AB */
+HAL_FLASHEx_Erase(&er, &page_err);   /* CR.PER → AR → CR.STRT → 等 SR.BSY */
+HAL_FLASH_Lock();
+```
+
+- 做什么：擦掉一页，把它变回全 `0xFF`。
+- 寄存器：`FLASH->KEYR`、`CR`（`PER`/`STRT`/`LOCK`）、`AR`、`SR`（`BSY`/`PGERR`/`WRPRTERR`）。
+- 为什么每页单独解锁/上锁：`HAL_FLASHEx_Erase` 之后再次编程需要重新解锁窗口，本课把它包成独立函数，谁都别指望"一次解锁干到底"。
+- 写错会怎样：`PageAddress` 传了页中间地址 → 硬件按页首截断或直接报错，现象是"擦完还是旧数据"或"擦错页把 App 开头擦掉"。
+
+### 第 4 句：`WritePacketData()` 的半字拼装
+
+```c
+for (uint16_t i = 0; i < len; i += 2U) {
+    uint16_t half = data[i];
+    half |= (i + 1U < len) ? (uint16_t)(data[i + 1U] << 8) : 0xFF00U;  /* 奇数长度补 0xFF */
+    HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, addr + i, half);
+}
+```
+
+- 做什么：把字节流按小端拼成 16 位半字，逐个写进 Flash。
+- 寄存器：`FLASH->CR` 的 `PG`(bit0)、`SR` 的 `BSY`(bit0)/`PGERR`(bit2)。
+- 为什么奇数长度补 `0xFF`：Flash 擦除态是 `0xFF`，补 `0xFF` 等于"这一字节不写"，保持原样。
+- 写错会怎样：按字节 `i++` 调 `HAL_FLASH_Program` → 每次都写坏相邻字节（半字编程会覆盖 2 字节），校验必然失败。
+
+### 第 5 句：`IAP_WritePacket()` 的"页首才擦"
+
+```c
+if ((s_write_addr + len) > APP_END_ADDR) { return 0; }   /* 不许写穿到请求页 */
+if ((s_write_addr % PAGE_SIZE) == 0U) { ErasePage(s_write_addr); }
+WritePacketData(s_write_addr, data, len);
+s_write_addr += (uint32_t)((len + 1U) & ~1U);            /* 半字对齐 */
+```
+
+- 做什么：每页只擦一次，然后按半字写；写指针按 2 字节对齐前进。
+- 寄存器：间接用 `FLASH->CR/AR/SR`（在 `ErasePage`/`WritePacketData` 里）。
+- 为什么 512 字节一包正好是半页：页 1KB = 两包，`addr % 1024 == 0` 恰好落在页首。
+- 写错会怎样：重传同一包时地址回到页中间，不会再擦 → 第二次写是"旧值 & 新值"，结果乱码（就是 4.2 那条警告）。
+
+### 第 6 句：`Boot_VerifyAndFinish()` 的三道体检
+
+```c
+if (fw_size < 8U || fw_size > (0x0800F800U - APP_ADDR)) { return 0; }   /* 长度 */
+sp = *(volatile uint32_t *)APP_ADDR;                                    /* 栈顶 */
+pc = *(volatile uint32_t *)(APP_ADDR + 4U);                             /* 复位向量 */
+if ((sp & 0x2FFE0000U) != 0x20000000U) { return 0; }                    /* 栈顶必须在 SRAM */
+if (pc < APP_ADDR || pc >= 0x0800F800U) { return 0; }                   /* PC 必须在 App 区 */
+crc = Crc32((const uint8_t *)APP_ADDR, fw_size);                        /* 整区 CRC32 */
+if (crc != expected_crc) { return 0; }
+```
+
+- 做什么：长度、向量表、整区 CRC 三重校验，全过才写状态页。
+- 寄存器：不碰外设，读的是 Flash 地址（`0x08003000` 起）。
+- 为什么栈顶用 `0x2FFE0000` 掩码：它检查"高 15 位是不是 `0x20000`"，等价于"落在 `0x2000_0000~0x2001_FFFF`"，容得下 20KB SRAM 的顶。
+- 写错会怎样：只检查前 8 字节不查 CRC → 写了一半的 App 向量表往往正好完整，跳过去执行 `0xFFFFFFFF` 直接 HardFault，而且每次上电都砖。
+
+### 第 7 句：`BSP_ParamSave()` / `BSP_ReqClear()`
+
+```c
+tmp.crc16 = Crc16((const uint8_t *)&tmp, offsetof(BootParam_t, crc16));
+ErasePage(BOOT_PARAM_ADDR);                       /* 0x0800FC00 */
+for (i = 0; i < (sizeof(BootParam_t)+1U)/2U; i++) {
+    HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, BOOT_PARAM_ADDR + i*2U, src[i]);
+}
+```
+
+- 做什么：整页擦 → 半字写状态（`magic`、`app_valid`、版本、长度、CRC32）。
+- 寄存器：`FLASH->KEYR/CR/AR/SR`。
+- 为什么结构体自带 `crc16`：擦除后写到一半断电，`magic` 可能已经对、后面是旧的，只有覆盖整段的 CRC 能发现半成品。
+- 写错会怎样：请求页和状态页共用一页 → App 写升级请求时把"App 有效"标志一起擦掉，重启后 Bootloader 判定无 App。
+
+### 第 8 句：`JumpToApp()` 的十行
+
+```c
+uint32_t sp = *(volatile uint32_t *)app_addr;          /* 第 1 个字：栈顶 */
+uint32_t pc = *(volatile uint32_t *)(app_addr + 4U);   /* 第 2 个字：复位向量 */
+if ((sp & 0x2FFE0000U) != 0x20000000U) { return; }     /* 空片/没烧好就别跳 */
+__disable_irq();                                        /* CPSID i */
+HAL_RCC_DeInit();                                       /* 时钟回 HSI，PLL/HSE 全关 */
+HAL_DeInit();
+SysTick->CTRL = 0; SysTick->LOAD = 0; SysTick->VAL = 0;
+for (i = 0; i < 8; i++) { NVIC->ICER[i] = 0xFFFFFFFFU; NVIC->ICPR[i] = 0xFFFFFFFFU; }
+SCB->VTOR = app_addr;                                   /* 向量表指到 App */
+__set_MSP(sp);                                          /* MSR MSP, r0：换栈，之后不能再调函数 */
+__enable_irq();                                         /* CPSIE i */
+((pFunction)pc)();                                      /* BLX R3 */
+```
+
+- 做什么：用软件手工模拟一次复位，把 CPU 交给 App。
+- 寄存器：`PRIMASK`、`RCC->CR/CFGR`、`SysTick->CTRL/LOAD/VAL`、`NVIC->ICER/ICPR`、`SCB->VTOR`、`MSP`。
+- 为什么 `SCB->VTOR` 在 `__set_MSP` 之前：换栈之后连一次普通函数调用都不该有，凡是"还要用当前栈"的事情都必须排在前面。
+- 写错会怎样：漏 `SCB->VTOR` → App 里一切中断（SysTick、串口）跳到 Bootloader 的向量表，`HAL_Delay` 卡死、串口一收就 HardFault；漏 `HAL_RCC_DeInit()` → App 重新配 PLL 时 `HSE` 已是开的，`HAL_RCC_OscConfig` 可能返回 `HAL_ERROR` 卡在 `Error_Handler`。
+
+### 第 9 句：App 侧的 `SCB->VTOR = APP_VECT_TAB`
+
+```c
+int main(void)
+{
+  SCB->VTOR = 0x08003000U;    /* 必须在 HAL_Init() 之前，晚于任何中断都会错一次 */
+  HAL_Init();
+  ...
+}
+```
+
+- 做什么：告诉 CPU"向量表不在 0x08000000，在 0x08003000"。
+- 寄存器：`SCB->VTOR`（`0xE000_ED08`），低 7 位保留（128 字节对齐）。
+- 为什么第一行就设：`HAL_Init()` 里就会配 SysTick 并使能中断，晚一行就已经跳错一次。
+- 写错会怎样：设了 `0x08000000`（或干脆不设）→ 每次中断都进 Bootloader 的处理函数，现象就是 §3.1 末尾那条警告。
+
+### 第 10 句：`NVIC_SystemReset()`
+
+```c
+SCB->AIRCR = (0x5FAU << 16) | SCB_AIRCR_SYSRESETREQ_Msk;   /* 写 0x05FA0004 */
+```
+
+- 做什么：请求一次系统复位，芯片从头跑，回到 Bootloader。
+- 寄存器：`SCB->AIRCR`，高 16 位 `0x5FA` 是写入密钥（写错不生效），bit2 `SYSRESETREQ`。
+- 为什么不用 `HAL_NVIC_SystemReset` 之外的办法：跳回 `main` 不会重置外设和时钟，软复位才是"真的重新上电"。
+- 写错会怎样：忘了 `0x5FA` 密钥 → 复位请求被硬件忽略，现象是"发了 upgrade 但没重启，Bootloader 也没进升级"。
+
+### 第 11 句：`App_UpgradeTick()` 的 10ms 轮询
+
+```c
+if (HAL_UART_Receive(&huart1, &c, 1U, 10U) != HAL_OK) { return; }
+```
+
+- 做什么：每圈最多花 10ms 看有没有一个字节，没有就返回，不阻塞业务。
+- 寄存器：`USART1->SR` 的 `RXNE`、`USART1->DR`。
+- 为什么 App 用轮询、Bootloader 用阻塞：App 还要跑采集/显示，不能开花 10ms 以上；Bootloader 在升级模式下只干这一件事。
+- 写错会怎样：App 里也开了 `RXNEIE` → 中断和轮询抢同一个 `DR`，字节随机丢，现象是"命令时灵时不灵"。
 
 ---
 

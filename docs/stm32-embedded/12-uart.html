@@ -23,7 +23,7 @@
     <span class="badge ghost">90 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 一根线怎么传 0 和 1：先看帧</a></li><li><a href="#sec-2">2. 波特率：一个必须会算的数字</a></li><li><a href="#sec-3">3. 三种收发方式，怎么选</a></li><li><a href="#sec-4">4. HAL 库接收的坑：定长 vs 不定长</a></li><li><a href="#sec-5">5. printf 重定向：让板子会说话</a></li><li><a href="#sec-6">6. 算一算</a></li><li><a href="#sec-7">7. 动手项目</a></li><li><a href="#sec-8">8. 本课小结</a></li><li><a href="#sec-9">9. 下一课预告</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 一根线怎么传 0 和 1：先看帧</a></li><li><a href="#sec-2">2. 波特率：一个必须会算的数字</a></li><li><a href="#sec-3">3. 三种收发方式，怎么选</a></li><li><a href="#sec-4">4. HAL 库接收的坑：定长 vs 不定长</a></li><li><a href="#sec-5">5. printf 重定向：让板子会说话</a></li><li><a href="#sec-6">6. 算一算</a></li><li><a href="#sec-7">7. 动手项目</a></li><li><a href="#sec-8">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-9">8. 本课小结</a></li><li><a href="#sec-10">9. 下一课预告</a></li></ol></nav>
   
 <section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
 <li><code>Core/Src/main.c</code>（调用初始化与主循环）</li>
@@ -42,6 +42,9 @@
 <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：说清一帧串口数据由哪几位组成；由波特率算出每一位的时间、判断误差是否可接受；用中断 + 环形缓冲区收不定长数据；把 <code>printf</code> 重定向到串口，让板子能&quot;说话&quot;；知道为什么接收不能只用 <code>HAL_UART_Receive_IT</code>。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>前 11 课，板子的输出只有 LED 和波形。这一课给它一张嘴和一对耳朵——<strong>串口</strong>。它是最古老、最简单、也最不可能被淘汰的通信方式：调试要靠它，模块（GPS、蓝牙、WiFi、指纹）大半也靠它。</p>
 <hr>
@@ -127,6 +130,106 @@
 </tbody></table>
 <p><strong>排查顺序</strong>：先确认两边波特率一致 → 再确认 TX 接对方 RX（交叉）→ 再确认共地 → 最后才怀疑代码。</p>
 </section>
+<h3>底层原理（HAL 视角）：USART1 内部就那么几个寄存器</h3>
+<p>USART1 挂在 <strong>APB2</strong> 上，本课配置下 <code>PCLK2 = 72MHz</code>；USART2/3 挂 APB1，只有 36MHz。<strong>时钟源搞错，波特率就整体差一倍</strong>，这是&quot;乱码&quot;的第一大原因。</p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>管什么</th>
+<th>本课的取值</th>
+<th>配错的现象</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>USART1-&gt;BRR</code></td>
+<td>波特率分频（整数 12 位 + 小数 4 位）</td>
+<td><code>0x271</code> = 115200</td>
+<td>差几倍 → 全乱码；差 2%~10% → 偶尔能认出字符</td>
+</tr>
+<tr>
+<td><code>USART1-&gt;CR1</code> 的 <code>UE</code></td>
+<td>串口总使能</td>
+<td><code>1</code></td>
+<td><code>0</code> = 整个外设关着，TX 引脚不动、收不到任何东西</td>
+</tr>
+<tr>
+<td><code>USART1-&gt;CR1</code> 的 <code>TE</code> / <code>RE</code></td>
+<td>发送 / 接收使能</td>
+<td>都是 <code>1</code></td>
+<td>只开 TE：能打印不能收；只开 RE：收得到但一个字发不出</td>
+</tr>
+<tr>
+<td><code>USART1-&gt;CR1</code> 的 <code>RXNEIE</code></td>
+<td>收到一个字节就中断</td>
+<td>本课由 HAL 打开</td>
+<td>不开 → 只能轮询 <code>SR.RXNE</code>，主循环一走神就丢字节</td>
+</tr>
+<tr>
+<td><code>USART1-&gt;CR1</code> 的 <code>M</code>、<code>CR2.STOP</code></td>
+<td>字长、停止位</td>
+<td><code>M=0</code>（8 位）、<code>STOP=00</code>（1 位）</td>
+<td>设成 9 位或 2 位停止位 → 对方按 8N1 解，全错</td>
+</tr>
+<tr>
+<td><code>USART1-&gt;SR</code> 的 <code>TXE</code></td>
+<td>发送数据寄存器空（可以写下一个字节）</td>
+<td>由硬件置 1</td>
+<td>不等 TXE 就写 <code>DR</code> → 覆盖上一个字节，输出缺字</td>
+</tr>
+<tr>
+<td><code>USART1-&gt;SR</code> 的 <code>TC</code></td>
+<td>整帧发完（移位寄存器也空了）</td>
+<td>由硬件置 1</td>
+<td>提前关串口/复位 → 最后一个字节只发了一半</td>
+</tr>
+<tr>
+<td><code>USART1-&gt;SR</code> 的 <code>RXNE</code></td>
+<td>收到一个字节，<code>DR</code> 里有新数据</td>
+<td>读 <code>DR</code> 后自动清</td>
+<td>不读 <code>DR</code>，下一字节进来就触发 <code>ORE</code></td>
+</tr>
+<tr>
+<td><code>USART1-&gt;SR</code> 的 <code>ORE</code></td>
+<td>溢出：上一字节还没读，新的又来了</td>
+<td>应该始终是 0</td>
+<td>置 1 说明丢字节；本课靠 <code>HAL_UART_IRQHandler</code> 清它</td>
+</tr>
+<tr>
+<td><code>USART1-&gt;DR</code></td>
+<td>发送/接收共用的数据口</td>
+<td>—</td>
+<td>写它 = 发一个字节；读它 = 取一个字节（同时清 <code>RXNE</code>）</td>
+</tr>
+<tr>
+<td><code>USART1-&gt;CR1</code> 的 <code>IDLEIE</code></td>
+<td>总线空闲中断</td>
+<td><code>1</code>（本课的 <code>__HAL_UART_ENABLE_IT</code>）</td>
+<td>不开 → 不定长接收永远等不到&quot;一包结束&quot;</td>
+</tr>
+<tr>
+<td><code>USART1-&gt;CR3</code> 的 <code>DMAR</code></td>
+<td>接收走 DMA</td>
+<td><code>1</code></td>
+<td><code>0</code> → <code>Receive_DMA</code> 实际退化成中断逐字节收</td>
+</tr>
+</tbody></table>
+<p><strong>BRR 是&quot;整数 + 小数&quot;编码</strong>：<code>USARTDIV = PCLK / (16 × baud) = 72M / (16 × 115200) = 39.0625</code>。整数 39 写进 <code>BRR[15:4]</code>，小数 <code>0.0625 × 16 = 1</code> 写进 <code>BRR[3:0]</code>：</p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>B</mi><mi>R</mi><mi>R</mi><mo>=</mo><mo stretchy="false">(</mo><mn>39</mn><mo>≪</mo><mn>4</mn><mo stretchy="false">)</mo><mtext> </mtext><mi mathvariant="normal">∣</mi><mtext> </mtext><mn>1</mn><mo>=</mo><mn>0</mn><mi>x</mi><mn>271</mn></mrow><annotation encoding="application/x-tex">BRR = (39 \ll 4)\ |\ 1 = 0x271</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord mathnormal" style="margin-right:0.00773em;">BRR</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">(</span><span class="mord">39</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≪</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">4</span><span class="mclose">)</span><span class="mspace"> </span><span class="mord">∣</span><span class="mspace"> </span><span class="mord">1</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">0</span><span class="mord mathnormal">x</span><span class="mord">271</span></span></span></span></span></p>
+<p><strong>8N1 的位序和一位有多宽</strong>：一帧 = 起始位（低）+ D0…D7（<strong>低位在前</strong>）+ 停止位（高）。115200 波特率下一位 <code>1/115200 ≈ 8.68μs</code>，一帧 10 位 ≈ 86.8μs。接收方在<strong>每一位的中点</strong>采样（F1 的 USART 固定 16 倍过采样，取第 8/9/10 个采样时钟投票），所以两边累计误差不到半个位宽就能通信——这就是&quot;波特率差一点还能通，差多了全乱码&quot;的量化解释。</p>
+<p><strong><code>HAL_UART_Receive_IT</code> 和 <code>HAL_UART_RxCpltCallback</code> 到底做了什么</strong>：</p>
+<ul>
+<li><code>HAL_UART_Receive_IT(&amp;huart1, buf, 10)</code> 把&quot;缓冲区指针、要收几个&quot;记在句柄里，开 <code>CR1.RXNEIE</code>，然后立刻返回；</li>
+<li>之后每收到一个字节，硬件置 <code>RXNE</code> → 进 <code>USART1_IRQHandler</code> → <code>HAL_UART_IRQHandler</code> 读 <code>DR</code> 存进缓冲区、计数减 1；</li>
+<li><strong>收到第 10 个字节</strong>（计数归零）才调用 <code>HAL_UART_RxCpltCallback</code>。</li>
+<li>所以它是<strong>定长</strong>的：短包永远等不到回调，长包只拿到前 10 个。想用中断做不定长，只能在回调里再挂一次（每字节一次中断）。</li>
+</ul>
+<p><strong><code>printf</code> 重定向和 MicroLIB</strong>：<code>printf</code> 只负责把参数格式化成字符串，最后调&quot;写一个字符/一串字符&quot;的底层函数——GCC/newlib 是 <code>_write</code>，Keil C 库是 <code>fputc</code>。所以：</p>
+<ul>
+<li>CubeIDE（GCC）：实现 <code>int _write(int file, char *ptr, int len)</code>，内部调 <code>HAL_UART_Transmit</code>；</li>
+<li>Keil（ARMCC）：实现 <code>int fputc(int ch, FILE *f)</code>，并且<strong>要勾 Options → Target → Use MicroLIB</strong>，否则标准库的 <code>fputc</code> 走半主机（semihosting），不接调试器就跑不下去；</li>
+<li>两个都写也能编译，但只有一个在起作用，换工具链时最容易在这里迷路。</li>
+</ul>
 <hr>
 <h2 id="sec-3">3. 三种收发方式，怎么选</h2>
 <table>
@@ -890,8 +993,136 @@ void USART1_IRQHandler(void)
 <li><code>stm32f1xx_it.c</code> 只留一行调用：CubeMX 重新生成工程时，USER CODE 段不会被覆盖，业务逻辑也不会丢。</li>
 </ul>
 </section></section>
+<h2 id="sec-8">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>先看总表：</p>
+<table>
+<thead>
+<tr>
+<th>函数 / 调用</th>
+<th>做什么</th>
+<th>碰哪个寄存器</th>
+<th>写错会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>BSP_UART_Init</code></td>
+<td>开空闲中断 + 挂 DMA 接收</td>
+<td><code>CR1.IDLEIE = 1</code>、<code>CR3.DMAR = 1</code>、DMA 的 <code>CCR/CNDTR/CPAR/CMAR</code></td>
+<td>漏 <code>MX_DMA_Init</code>（DMA 时钟没开）→ <code>HAL_ERROR</code>，一个字节也收不到</td>
+</tr>
+<tr>
+<td><code>BSP_UART_IdleHandler</code></td>
+<td>包尾算出长度、搬走、重挂</td>
+<td>读 <code>SR</code> + 读 <code>DR</code>（清 IDLE）、读 DMA <code>CNDTR</code></td>
+<td>不清 IDLE → 中断连续触发，主循环饿死</td>
+</tr>
+<tr>
+<td><code>HAL_UART_DMAStop</code></td>
+<td>停 DMA，冻结计数器</td>
+<td><code>DMA_CCR.EN = 0</code></td>
+<td>不停就读 <code>CNDTR</code>，长度可能差一两个字节</td>
+</tr>
+<tr>
+<td><code>BSP_UART_Push</code></td>
+<td>中断里只搬字节</td>
+<td>不碰寄存器，只动 RAM</td>
+<td>在中断里解析/打印 → 高波特率下丢字节</td>
+</tr>
+<tr>
+<td><code>BSP_UART_GetByte</code></td>
+<td>主循环取一个字节</td>
+<td>不碰寄存器</td>
+<td><code>head</code>/<code>tail</code> 不加 <code>volatile</code> → 永远读到旧值</td>
+</tr>
+<tr>
+<td><code>_write</code></td>
+<td><code>printf</code> 的底层出口</td>
+<td><code>SR.TXE</code> 等待 + 写 <code>DR</code></td>
+<td>返回 0 → <code>printf</code> 认为写失败，输出不全</td>
+</tr>
+<tr>
+<td><code>App_LedSet</code></td>
+<td>控 PC13</td>
+<td><code>GPIOC-&gt;BSRR</code></td>
+<td>极性搞错：写 1 反而灭（PC13 低电平点亮）</td>
+</tr>
+<tr>
+<td><code>App_PwmSet</code></td>
+<td>改占空比</td>
+<td><code>TIM2-&gt;CCR1</code></td>
+<td>乘错倍数（<code>duty*10</code>）→ 占空比差 100 倍</td>
+</tr>
+<tr>
+<td><code>HAL_TIM_PWM_Start</code></td>
+<td>开 PWM 输出</td>
+<td><code>CCER.CC1E</code>、<code>CR1.CEN</code></td>
+<td>忘了 Start，<code>CCR1</code> 改了但引脚不动</td>
+</tr>
+</tbody></table>
+<h3><code>BSP_UART_Init()</code>：两个&quot;打开&quot;，一个&quot;挂上&quot;</h3>
+<pre><code class="language-c">__HAL_UART_ENABLE_IT(huart, UART_IT_IDLE);                 /* CR1.IDLEIE = 1 */
+HAL_UART_Receive_DMA(huart, s_rx_buf, UART_RX_BUF_SIZE);   /* CR3.DMAR = 1 + DMA 配置 */
+</code></pre>
+<ul>
+<li><strong><code>__HAL_UART_ENABLE_IT(..., UART_IT_IDLE)</code></strong>：只把 <code>CR1</code> 的 <code>IDLEIE</code> 置 1。它不开任何 DMA，也不影响收发。</li>
+<li><strong><code>HAL_UART_Receive_DMA</code></strong> 内部做三件事：把 <code>huart-&gt;hdmarx</code> 的源地址设成 <code>&amp;USART1-&gt;DR</code>、目的地址设成 <code>s_rx_buf</code>、<code>CNDTR</code> 设成 128；然后把 DMA 通道的 <code>CCR.EN</code> 置 1，最后把 <code>USART1-&gt;CR3</code> 的 <code>DMAR</code> 置 1。</li>
+<li><strong>顺序很关键</strong>：DMA 通道得先配好、<code>USART1</code> 的 <code>DMAR</code> 才能开。CubeMX 生成的 <code>MX_DMA_Init()</code> 必须排在 <code>MX_USART1_UART_Init()</code> 之前，就是为了先开 DMA1 时钟。</li>
+<li><strong>写错会怎样</strong>：<code>__HAL_UART_ENABLE_IT</code> 传成 <code>UART_IT_RXNE</code>，那就变成&quot;每字节进一次中断&quot;，而 <code>BSP_UART_IdleHandler</code> 里判断的是 <code>IDLE</code> 标志，永远进不了 if → 一个字节都不进环形缓冲。</li>
+</ul>
+<h3><code>BSP_UART_IdleHandler()</code>：一包数据的收尾</h3>
+<pre><code class="language-c">if (__HAL_UART_GET_FLAG(huart, UART_FLAG_IDLE) == RESET) return;
+__HAL_UART_CLEAR_IDLEFLAG(huart);
+HAL_UART_DMAStop(huart);
+s_last_len = UART_RX_BUF_SIZE - __HAL_DMA_GET_COUNTER(huart-&gt;hdmarx);
+</code></pre>
+<ul>
+<li><strong><code>__HAL_UART_GET_FLAG(..., UART_FLAG_IDLE)</code></strong>：读 <code>USART1-&gt;SR</code> 的 <code>IDLE</code> 位（bit 4）。F1 上清 <code>IDLE</code> 的唯一办法是&quot;先读 <code>SR</code> 再读 <code>DR</code>&quot;，<code>__HAL_UART_CLEAR_IDLEFLAG</code> 就是这两句读操作的组合——所以它是一次<strong>没有副作用的读</strong>，不会把真数据读走（DMA 已经把数据搬进 RAM 了）。</li>
+<li><strong><code>HAL_UART_DMAStop</code></strong>：把 DMA 通道的 <code>CCR.EN</code> 清 0。停掉之后 <code>CNDTR</code> 才不再变，长度才是准的。</li>
+<li><strong><code>CNDTR</code> 是&quot;剩余&quot;，不是&quot;已收&quot;</strong>：<code>总数 − 剩余</code> 才是这一包的字节数。写反了会得到一个一百多的假长度，<code>BSP_UART_Push</code> 会把缓冲区里的旧数据全塞进去，现象是<strong>回显里夹着一堆上一次的乱码</strong>。</li>
+<li><strong>为什么读完要立刻 <code>HAL_UART_Receive_DMA</code></strong>：重挂会把 <code>CNDTR</code> 重新装成 128、<code>CCR.EN</code> 重新置 1。不重挂，下一包没人接，现象是&quot;只有第一包能收到&quot;。</li>
+<li><strong>写错会怎样</strong>：把 <code>HAL_UART_IRQHandler(&amp;huart1)</code> 从 <code>USART1_IRQHandler</code> 里删掉，<code>ORE</code>（溢出）标志没人清，HAL 认为串口还在忙，之后所有 <code>Receive_DMA</code> 都返回 <code>HAL_BUSY</code>。</li>
+</ul>
+<h3><code>BSP_UART_Push()</code> / <code>BSP_UART_GetByte()</code>：只动 RAM，不碰外设</h3>
+<pre><code class="language-c">uint16_t next = (uint16_t)((s_head + 1U) &amp; (UART_RING_SIZE - 1U));
+if (next != s_tail) { s_ring[s_head] = data[i]; s_head = next; }
+</code></pre>
+<ul>
+<li>这两个函数<strong>一行寄存器都不碰</strong>，纯粹是内存操作——这就是&quot;中断里执行时间恒定&quot;的原因：搬运成本与数据量无关（每次进中断只搬这一包的几十个字节）。</li>
+<li><strong><code>&amp; (SIZE - 1)</code> 的前提</strong>：<code>UART_RING_SIZE</code> 必须是 2 的幂。写成 200 时 <code>199 &amp; 199</code> 不会回到 0，下标越跑越大，数组被写坏 → 随机死机。</li>
+<li><strong>为什么不用关中断</strong>：中断只改 <code>s_head</code>、主循环只改 <code>s_tail</code>，<code>uint16_t</code> 的写在 Cortex-M3 上是一条 <code>STRH</code>，原子完成。一旦有两个中断都写 <code>head</code>，就必须加 <code>__disable_irq()</code>。</li>
+<li><strong>写错会怎样</strong>：<code>s_head</code>/<code>s_tail</code> 漏 <code>volatile</code>，编译器会把 <code>if (s_head == s_tail)</code> 优化成一次读取的结果，主循环永远认为&quot;没数据&quot;，现象是<strong>串口明明收到了、程序就是不理</strong>。</li>
+</ul>
+<h3><code>_write()</code>：printf 的最后一步</h3>
+<pre><code class="language-c">HAL_UART_Transmit(&amp;huart1, (uint8_t *)ptr, (uint16_t)len, HAL_MAX_DELAY);
+return len;
+</code></pre>
+<ul>
+<li><code>HAL_UART_Transmit</code> 的寄存器动作：每写一个字节，先循环查 <code>USART1-&gt;SR</code> 的 <code>TXE</code>，为 1 才写 <code>USART1-&gt;DR</code>；全部写完后再等 <code>TC</code>（如果需要）才返回。</li>
+<li><strong>必须 <code>return len</code></strong>：newlib 用返回值判断&quot;这次写了多少&quot;，返回 0 或负数，<code>printf</code> 会认为写失败，后续字符可能不再输出。</li>
+<li><strong>为什么用阻塞发送</strong>：<code>_write</code> 可能被 <code>printf</code> 连续调用多次（一次格式化输出会被拆成几段），用 <code>_IT</code>/<code>_DMA</code> 版本时第二次调用直接返回 <code>HAL_BUSY</code>，现象是<strong>输出缺行</strong>。</li>
+<li><strong>代价</strong>：115200 下打印 50 个字符约 4.3ms，这段时间 CPU 全在等 <code>TXE</code>。所以<strong>绝对不能在中断里 <code>printf</code></strong>。</li>
+</ul>
+<h3><code>App_LedSet()</code> / <code>App_PwmSet()</code>：顺手复习 s3/s10</h3>
+<pre><code class="language-c">HAL_GPIO_WritePin(LED_GPIO_PORT, LED_PIN, on ? GPIO_PIN_RESET : GPIO_PIN_SET);
+__HAL_TIM_SET_COMPARE(&amp;htim2, TIM_CHANNEL_1, (uint32_t)duty * 10U);
+</code></pre>
+<ul>
+<li><code>HAL_GPIO_WritePin</code> 写的是 <code>GPIOC-&gt;BSRR</code> 的低 16 位（置 1）或高 16 位（清 0），一条写指令完成，不影响同端口其它脚。</li>
+<li><strong>PC13 是低电平点亮</strong>，所以 <code>on</code> 对应 <code>GPIO_PIN_RESET</code>。写成 <code>GPIO_PIN_SET</code> 的现象是&quot;命令反了：发 led on 反而灭&quot;。</li>
+<li><code>__HAL_TIM_SET_COMPARE</code> 写 <code>TIM2-&gt;CCR1</code>；ARR = 999 → 1000 个计数，所以 <code>duty * 10</code>。写成 <code>duty</code> 的现象是&quot;pwm 50 只输出 5%&quot;。</li>
+<li><code>HAL_TIM_PWM_Start</code> 把 <code>CCER.CC1E</code> 和 <code>CR1.CEN</code> 置 1；漏了它，<code>CCR1</code> 改了但引脚一直是低。</li>
+</ul>
+<h3><code>App_CmdPoll()</code>：解析不碰硬件</h3>
+<pre><code class="language-c">uint16_t len = BSP_UART_GetLine(line, sizeof(line));
+if (strcmp(line, &quot;led on&quot;) == 0) { ... }
+</code></pre>
+<ul>
+<li>取行、比较字符串、<code>atoi</code> 全是纯软件；只有 <code>App_LedSet</code>/<code>App_PwmSet</code>/<code>printf</code> 会碰寄存器。</li>
+<li><strong><code>atoi(&amp;line[4])</code> 前先 <code>strncmp(line, &quot;pwm &quot;, 4)</code></strong>：不判前缀就直接取第 5 个字符，输入 <code>led on</code> 时会解析出 0 并静默改掉占空比——这类&quot;参数没生效&quot;的 bug 最难查。</li>
+<li><code>NVIC_SystemReset()</code> 不碰 USART 寄存器，它写的是内核的 <code>AIRCR.SYSRESETREQ</code>；所以前面必须 <code>HAL_Delay(20)</code> 等最后一个字节真的发完。</li>
+</ul>
 <hr>
-<h2 id="sec-8">8. 本课小结</h2>
+<h2 id="sec-9">8. 本课小结</h2>
 <ul>
 <li>一帧 = 起始位(0) + 8 位数据（<strong>低位在前</strong>）+ 可选校验 + 停止位(1)；空闲为高。</li>
 <li><code>USARTDIV = fPCLK / (16 × baud)</code>；USART1 是 72MHz，USART2/3 是 36MHz，<strong>别搞混</strong>。</li>
@@ -914,7 +1145,7 @@ void USART1_IRQHandler(void)
 </ul>
 </section>
 <hr>
-<h2 id="sec-9">9. 下一课预告</h2>
+<h2 id="sec-10">9. 下一课预告</h2>
 <p>串口是<strong>点对点</strong>的：一根线，两个设备。接下来要讲的总线是<strong>一主多从</strong>的——一根线上挂好几个芯片，靠地址区分。</p>
 <p>下一课 <code>s13 I2C 总线</code>：你会看到 s3 学的&quot;开漏输出&quot;在这里变成硬性要求，也会第一次接触&quot;时序图&quot;这种描述通信的通用语言。</p>
 

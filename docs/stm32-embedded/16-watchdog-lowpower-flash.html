@@ -23,7 +23,7 @@
     <span class="badge ghost">60 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 看门狗：一个只会倒计时的闹钟</a></li><li><a href="#sec-2">2. 低功耗：三种&amp;quot;睡着&amp;quot;的程度</a></li><li><a href="#sec-3">3. Flash 参数存储：掉电不丢的小本子</a></li><li><a href="#sec-4">4. 算一算</a></li><li><a href="#sec-5">5. 动手项目</a></li><li><a href="#sec-6">6. 本课小结</a></li><li><a href="#sec-7">7. 下一课预告</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 看门狗：一个只会倒计时的闹钟</a></li><li><a href="#sec-2">2. 低功耗：三种&amp;quot;睡着&amp;quot;的程度</a></li><li><a href="#sec-3">3. Flash 参数存储：掉电不丢的小本子</a></li><li><a href="#sec-4">4. 算一算</a></li><li><a href="#sec-5">5. 动手项目</a></li><li><a href="#sec-6">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-7">6. 本课小结</a></li><li><a href="#sec-8">7. 下一课预告</a></li></ol></nav>
   
 <section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
 <li><code>Core/Src/main.c</code>（调用初始化与主循环）</li>
@@ -50,6 +50,9 @@
 <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：用独立看门狗让程序&quot;跑飞了能自己回来&quot;；由 LSI 频率和分频算出超时时间；说清睡眠/停机/待机三种低功耗模式的差别和唤醒源；把一组配置参数写进 Flash，断电不丢，并知道擦写 Flash 时最容易踩的坑。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>一个能演示的工程和一个能交付的产品之间，差的是三件事：<strong>死机了怎么办、电池能用多久、设置怎么记住</strong>。这一课一次讲完。</p>
 <hr>
@@ -592,6 +595,225 @@ void Param_Save(const Param_t *p)
 </ul>
 <p>真要频繁、可靠地存参数，用外部 EEPROM（如 AT24C02）或 FRAM。内部 Flash 适合&quot;<strong>偶尔写一次</strong>&quot;的配置。</p>
 </section>
+<h3>底层原理（HAL 视角）</h3>
+<p><strong>① IWDG：四个寄存器 + 一个独立时钟</strong></p>
+<p>IWDG 基地址 <code>0x4000_3000</code>，整只狗只有四个寄存器：</p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>偏移</th>
+<th>内容</th>
+<th>一句话</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>KR</code></td>
+<td><code>0x00</code></td>
+<td>键寄存器</td>
+<td>写 <code>0xCCCC</code> 启动、写 <code>0xAAAA</code> 喂狗、写 <code>0x5555</code> 允许改 <code>PR</code>/<code>RLR</code></td>
+</tr>
+<tr>
+<td><code>PR</code></td>
+<td><code>0x04</code></td>
+<td><code>PR[2:0]</code> 预分频</td>
+<td>分频 = <code>4 × 2^PR</code> → 4/8/16/32/64/128/256</td>
+</tr>
+<tr>
+<td><code>RLR</code></td>
+<td><code>0x08</code></td>
+<td><code>RLR[11:0]</code> 重装值</td>
+<td>0~4095，喂狗时计数器重装成这个值</td>
+</tr>
+<tr>
+<td><code>SR</code></td>
+<td><code>0x0C</code></td>
+<td><code>PVU</code>(bit0)、<code>RVU</code>(bit1)</td>
+<td>只读；为 1 表示 <code>PR</code>/<code>RLR</code> 还在同步，尚未生效</td>
+</tr>
+</tbody></table>
+<p>超时公式就是这三者与 LSI 的关系：</p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>T</mi><mrow><mi>I</mi><mi>W</mi><mi>D</mi><mi>G</mi></mrow></msub><mo>=</mo><mfrac><mrow><mn>4</mn><mo>×</mo><msup><mn>2</mn><mrow><mi>P</mi><mi>R</mi></mrow></msup><mo>×</mo><mi>R</mi><mi>L</mi><mi>R</mi></mrow><msub><mi>f</mi><mrow><mi>L</mi><mi>S</mi><mi>I</mi></mrow></msub></mfrac><mo>=</mo><mfrac><mrow><mtext>预分频</mtext><mo>×</mo><mtext>重装值</mtext></mrow><mn>40000</mn></mfrac><mtext> </mtext><mo stretchy="false">(</mo><mtext>LSI</mtext><mo>=</mo><mn>40</mn><mtext>kHz</mtext><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">T_{IWDG} = \frac{4 \times 2^{PR} \times RLR}{f_{LSI}} = \frac{\text{预分频} \times \text{重装值}}{40000}\ (\text{LSI}=40\text{kHz})</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.13889em;">T</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.1389em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.07847em;">I</span><span class="mord mathnormal mtight" style="margin-right:0.13889em;">W</span><span class="mord mathnormal mtight" style="margin-right:0.02778em;">D</span><span class="mord mathnormal mtight">G</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.3988em;vertical-align:-0.8804em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.5183em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal" style="margin-right:0.10764em;">f</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.1076em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">L</span><span class="mord mathnormal mtight" style="margin-right:0.05764em;">S</span><span class="mord mathnormal mtight" style="margin-right:0.07847em;">I</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">4</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord"><span class="mord">2</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8413em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.00773em;">PR</span></span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="mord mathnormal">L</span><span class="mord mathnormal" style="margin-right:0.00773em;">R</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.8804em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.0463em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3603em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">40000</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord text"><span class="mord cjk_fallback">预分频</span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord text"><span class="mord cjk_fallback">重装值</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace"> </span><span class="mopen">(</span><span class="mord text"><span class="mord">LSI</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">40</span><span class="mord text"><span class="mord">kHz</span></span><span class="mclose">)</span></span></span></span></span></p>
+<p>本课 <code>PR=4</code>（64 分频）、<code>RLR=1250</code>，代入就是 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>64</mn><mo>×</mo><mn>1250</mn><mi mathvariant="normal">/</mi><mn>40000</mn><mo>=</mo><mn>2.0</mn><mtext>s</mtext></mrow><annotation encoding="application/x-tex">64 \times 1250 / 40000 = 2.0\text{s}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">64</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">1250/40000</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">2.0</span><span class="mord text"><span class="mord">s</span></span></span></span></span>。</p>
+<p>手写一遍启动流程（<code>HAL_IWDG_Init()</code> 干的就是这六句）：</p>
+<pre><code class="language-c">IWDG-&gt;KR  = 0x5555;        /* 解 PR/RLR 的写保护；不写这两句后面写了也不生效 */
+IWDG-&gt;PR  = 4;             /* PR=100 → 4 × 2^4 = 64 分频 = 625Hz */
+IWDG-&gt;RLR = 1250;          /* 625Hz 数 1250 次 = 2 秒 */
+while (IWDG-&gt;SR &amp; 0x3U) { }/* 等 PVU/RVU 归 0，值真正进了计数器 */
+IWDG-&gt;KR  = 0xAAAA;        /* 重装计数器（第一次喂狗） */
+IWDG-&gt;KR  = 0xCCCC;        /* 启动：LSI 被强制打开，此后只有复位能停 */
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>HAL 调用</th>
+<th>实际展开成</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HAL_IWDG_Init(&amp;hiwdg)</code></td>
+<td><code>KR=0x5555</code> → 写 <code>PR</code> → 写 <code>RLR</code> → 等 <code>SR</code> → <code>KR=0xAAAA</code> → <code>KR=0xCCCC</code></td>
+</tr>
+<tr>
+<td><code>HAL_IWDG_Refresh(&amp;hiwdg)</code></td>
+<td>只写一句 <code>IWDG-&gt;KR = 0xAAAA</code></td>
+</tr>
+<tr>
+<td><code>__HAL_DBGMCU_FREEZE_IWDG()</code></td>
+<td><code>DBGMCU-&gt;CR |= (1 &lt;&lt; 8)</code>（<code>DBG_IWDG_STOP</code>）</td>
+</tr>
+</tbody></table>
+<p>两个容易忽略的点：</p>
+<ul>
+<li><strong>LSI 是 RC 振荡器</strong>，标称 40kHz，实测 30<del>60kHz，所以你算的 2 秒可能是 1.33</del>2.67 秒。它和主时钟无关，HSE/PLL 全挂它也照跑——这正是&quot;独立&quot;二字的意思。</li>
+<li><strong>启动后 <code>KR</code> 又自动上锁</strong>，想再改 <code>PR</code>/<code>RLR</code> 必须重新写 <code>0x5555</code>。所以&quot;运行中改超时&quot;要按&quot;解锁 → 改 → 等 <code>SR</code> → 喂狗&quot;重来一遍。</li>
+</ul>
+<p><strong>② WWDG：递减计数器 + 一个窗口</strong></p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>偏移</th>
+<th>内容</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CR</code></td>
+<td><code>0x00</code></td>
+<td><code>T[6:0]</code>、<code>WDGA</code>(bit7)</td>
+<td><code>WDGA=1</code> 启动；<code>T[6:0]</code> 是当前计数值，<strong>写 <code>CR</code> 就是喂狗</strong></td>
+</tr>
+<tr>
+<td><code>CFR</code></td>
+<td><code>0x04</code></td>
+<td><code>W[6:0]</code>、<code>WDGTB</code>(bit8:7)</td>
+<td><code>W[6:0]</code> 是窗口上限；<code>WDGTB</code> 是 4096 之上的再分频（1/2/4/8）</td>
+</tr>
+</tbody></table>
+<p>工作方式：使能后计数器从 <code>0x7F</code> 往下数，一个计数周期是 <code>4096 × 2^WDGTB / PCLK1</code>（PCLK1 = 36MHz）；数到 <strong><code>0x3F</code></strong>（<code>T6</code> 由 1 变 0）立刻复位。喂狗时把 <code>T[6:0]</code> 写回大值，但如果写的时候 <code>T[6:0] &gt; W[6:0]</code>（说明<strong>喂早了</strong>），同样立即复位。</p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>最大超时</mtext><mo>=</mo><mfrac><mrow><mn>4096</mn><mo>×</mo><msup><mn>2</mn><mrow><mi>W</mi><mi>D</mi><mi>G</mi><mi>T</mi><mi>B</mi></mrow></msup><mo>×</mo><mo stretchy="false">(</mo><mi>T</mi><mo stretchy="false">[</mo><mn>5</mn><mo>:</mo><mn>0</mn><mo stretchy="false">]</mo><mo>+</mo><mn>1</mn><mo stretchy="false">)</mo></mrow><mrow><mn>36</mn><mtext>MHz</mtext></mrow></mfrac><mo separator="true">,</mo><mspace width="2em"/><mtext>允许喂狗的时刻：</mtext><mi>T</mi><mo stretchy="false">[</mo><mn>6</mn><mo>:</mo><mn>0</mn><mo stretchy="false">]</mo><mo>≤</mo><mi>W</mi><mo stretchy="false">[</mo><mn>6</mn><mo>:</mo><mn>0</mn><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">\text{最大超时} = \frac{4096 \times 2^{WDGTB} \times (T[5:0]+1)}{36\text{MHz}},\qquad \text{允许喂狗的时刻：}T[6:0] \le W[6:0]</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord text"><span class="mord cjk_fallback">最大超时</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.2043em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.5183em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">36</span><span class="mord text"><span class="mord">MHz</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">4096</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord"><span class="mord">2</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8413em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.13889em;">W</span><span class="mord mathnormal mtight" style="margin-right:0.02778em;">D</span><span class="mord mathnormal mtight" style="margin-right:0.05017em;">GTB</span></span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.13889em;">T</span><span class="mopen">[</span><span class="mord">5</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">:</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord">0</span><span class="mclose">]</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord">1</span><span class="mclose">)</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mpunct">,</span><span class="mspace" style="margin-right:2em;"></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord text"><span class="mord cjk_fallback">允许喂狗的时刻：</span></span><span class="mord mathnormal" style="margin-right:0.13889em;">T</span><span class="mopen">[</span><span class="mord">6</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">:</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">0</span><span class="mclose">]</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≤</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.13889em;">W</span><span class="mopen">[</span><span class="mord">6</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">:</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">0</span><span class="mclose">]</span></span></span></span></span></p>
+<p>所以 WWDG 抓的是&quot;<strong>跑太快/跳过步骤</strong>&quot;，IWDG 抓的是&quot;<strong>卡住不动</strong>&quot;。WWDG 由 PCLK1 驱动，主时钟坏了它也不跑，防不了时钟故障。</p>
+<p><strong>③ 低功耗三级：到底关了哪些时钟</strong></p>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>寄存器动作</th>
+<th>关掉谁</th>
+<th>谁还活着</th>
+<th>唤醒源</th>
+<th>醒来后</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Sleep</strong></td>
+<td><code>SCB-&gt;SCR</code> 的 <code>SLEEPDEEP=0</code>，执行 <code>WFI</code></td>
+<td>只停到 CPU 的 HCLK</td>
+<td>所有外设时钟、PLL、SRAM</td>
+<td><strong>任意中断</strong></td>
+<td>从 <code>WFI</code> 下一句继续</td>
+</tr>
+<tr>
+<td><strong>Stop</strong></td>
+<td><code>PWR-&gt;CR</code> 的 <code>LPDS=1</code>、<code>PDDS=0</code>、<code>CWUF=1</code>；<code>SCB-&gt;SCR</code> 的 <code>SLEEPDEEP=1</code>；<code>WFI</code></td>
+<td>HSE、PLL、HSI（系统时钟），APB 外设全停</td>
+<td>SRAM、寄存器、LSI（IWDG）、LSE（RTC）</td>
+<td><strong>EXTI 线</strong>（含 RTC 闹钟）</td>
+<td>时钟被硬件切回 <strong>HSI 8MHz</strong>，要重配 PLL</td>
+</tr>
+<tr>
+<td><strong>Standby</strong></td>
+<td><code>PWR-&gt;CR</code> 的 <code>PDDS=1</code>、<code>CWUF=1</code>（要用 PA0 唤醒再加 <code>EWUP=1</code>）；<code>SLEEPDEEP=1</code>；<code>WFI</code></td>
+<td>1.8V 域整体断电，SRAM/寄存器全丢</td>
+<td>只有备份域（BKP 寄存器、RTC）和 LSI</td>
+<td><strong>WKUP 引脚上升沿 / RTC 闹钟 / IWDG 复位</strong></td>
+<td>等于<strong>复位</strong>，从 <code>0x08000000</code> 重跑</td>
+</tr>
+</tbody></table>
+<p>HAL 的三个入口分别对应上表：<code>HAL_PWR_EnterSLEEPMode()</code>、<code>HAL_PWR_EnterSTOPMode()</code>、<code>HAL_PWR_EnterSTANDBYMode()</code>。</p>
+<p><strong>看门狗和这三种模式的关系（本课最重要的一条）</strong>：STM32F1 的 IWDG 挂在 <strong>VDD 域 + LSI</strong>，Sleep、Stop、Standby <strong>三种模式下都继续计数</strong>，Standby 也不会停——数到头就是一次复位唤醒。另外 F1 <strong>没有</strong> <code>IWDG_STOP</code> 选项字节（那是 F4/L4 才有的机制），<code>DBGMCU-&gt;CR</code> 的 bit8 只在&quot;调试器把内核停住&quot;时生效，Stop/Standby 里帮不上忙。所以&quot;2 秒狗 + 进 Stop 等按键&quot;必须靠&quot;分段唤醒喂狗&quot;或&quot;接受复位&quot;来收敛（见 2.2 的 note）。</p>
+<p><strong>④ Flash：解锁 KEY1/KEY2、1KB 页擦除、半字编程</strong></p>
+<p><code>FLASH</code> 基地址 <code>0x4002_2000</code>，本课用到的五个寄存器：</p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>偏移</th>
+<th>关键位</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ACR</code></td>
+<td><code>0x00</code></td>
+<td><code>LATENCY[2:0]</code></td>
+<td>72MHz 必须 <code>010</code>（2 个等待周期），配错就是取指出错、直接跑飞</td>
+</tr>
+<tr>
+<td><code>KEYR</code></td>
+<td><code>0x04</code></td>
+<td>只写</td>
+<td>解锁：先 <code>0x45670123</code>，再 <code>0xCDEF89AB</code></td>
+</tr>
+<tr>
+<td><code>SR</code></td>
+<td><code>0x0C</code></td>
+<td><code>BSY</code>(bit0)、<code>PGERR</code>(bit2)、<code>WRPRTERR</code>(bit4)、<code>EOP</code>(bit5)</td>
+<td>擦写进行中 <code>BSY=1</code>；错误位决定 HAL 返回 <code>HAL_ERROR</code></td>
+</tr>
+<tr>
+<td><code>CR</code></td>
+<td><code>0x10</code></td>
+<td><code>PG</code>(bit0)、<code>PER</code>(bit1)、<code>STRT</code>(bit6)、<code>LOCK</code>(bit7)</td>
+<td>编程/页擦/启动/上锁</td>
+</tr>
+<tr>
+<td><code>AR</code></td>
+<td><code>0x14</code></td>
+<td>地址</td>
+<td>页擦除的页首地址（1KB 对齐）</td>
+</tr>
+</tbody></table>
+<pre><code class="language-c">FLASH-&gt;KEYR = 0x45670123;                  /* KEY1 */
+FLASH-&gt;KEYR = 0xCDEF89AB;                  /* KEY2：顺序反了或数值错，FPEC 锁到下次复位 */
+
+FLASH-&gt;CR |= FLASH_CR_PER;                 /* bit1：本次是页擦除 */
+FLASH-&gt;AR  = 0x0800FC00U;                  /* 页首地址，必须 1KB 对齐 */
+FLASH-&gt;CR |= FLASH_CR_STRT;                /* bit6：开始擦 */
+while (FLASH-&gt;SR &amp; FLASH_SR_BSY) { }       /* 一页约 20~40ms，等它 */
+FLASH-&gt;CR &amp;= ~FLASH_CR_PER;
+
+FLASH-&gt;CR |= FLASH_CR_PG;                  /* bit0：本次是编程 */
+*(volatile uint16_t *)0x0800FC00U = 0xA55AU;/* 一条 16 位写指令就触发编程 */
+while (FLASH-&gt;SR &amp; FLASH_SR_BSY) { }        /* 每个半字约 50μs */
+FLASH-&gt;CR &amp;= ~FLASH_CR_PG;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>HAL 调用</th>
+<th>实际动作</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HAL_FLASH_Unlock()</code></td>
+<td><code>KEYR</code> 连写 <code>0x45670123</code>、<code>0xCDEF89AB</code></td>
+</tr>
+<tr>
+<td><code>HAL_FLASHEx_Erase(&amp;er, &amp;err)</code></td>
+<td><code>CR.PER=1</code> → <code>AR=PageAddress</code> → <code>CR.STRT=1</code> → 等 <code>BSY</code> → 清 <code>PER</code>；<code>PageAddress</code> 不是页首就报错</td>
+</tr>
+<tr>
+<td><code>HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, addr, data)</code></td>
+<td><code>CR.PG=1</code> → 写 16 位半字 → 等 <code>BSY</code> → 清 <code>PG</code>；<code>PGERR=1</code> 时返回 <code>HAL_ERROR</code></td>
+</tr>
+<tr>
+<td><code>HAL_FLASH_Lock()</code></td>
+<td><code>CR.LOCK=1</code>，此后任何擦写都被硬件拒绝</td>
+</tr>
+</tbody></table>
+<p><strong>为什么只能半字</strong>：F1 的 FPEC 硬件一次只接受 16 位写，&quot;按字节写&quot;在芯片里根本不存在，<code>memcpy</code> 到 Flash 地址也不会触发编程（那只是普通 RAM 写语义，读回来还是 <code>0xFF</code>）。地址还必须 2 字节对齐。</p>
 <hr>
 <h2 id="sec-4">4. 算一算</h2>
 
@@ -1310,7 +1532,227 @@ void Error_Handler(void)
 <p><strong>做验收 4/5 之前</strong>：IWDG 在 Stop 里仍在计数，2 秒内不按键就会被复位。要么把唤醒周期压到 1 秒以内、醒来立刻喂狗；要么把 IWDG 预分频改成 128、重装值改成 2500（约 8 秒）留出按键时间。F103 没有 <code>IWDG_STOP</code> 选项字节，Stop 模式下不能靠它冻结看门狗。</p>
 </section>
 <hr>
-<h2 id="sec-6">6. 本课小结</h2>
+<h2 id="sec-6">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>先看总表（顺序就是上电后实际执行的顺序），再逐条拆：</p>
+<table>
+<thead>
+<tr>
+<th>调用</th>
+<th>实际动作</th>
+<th>碰的寄存器</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HAL_Init()</code></td>
+<td>设 NVIC 分组、<code>SysTick</code> 1ms 时基、<code>HAL_InitTick</code></td>
+<td><code>SCB-&gt;AIRCR</code>、<code>SysTick-&gt;LOAD/CTRL</code></td>
+</tr>
+<tr>
+<td><code>MX_IWDG_Init()</code> → <code>HAL_IWDG_Init()</code></td>
+<td><code>KR=0x5555</code> → <code>PR</code> → <code>RLR</code> → 等 <code>SR</code> → <code>KR=0xAAAA</code> → <code>KR=0xCCCC</code></td>
+<td><code>IWDG-&gt;KR/PR/RLR/SR</code></td>
+</tr>
+<tr>
+<td><code>__HAL_DBGMCU_FREEZE_IWDG()</code></td>
+<td><code>DBGMCU-&gt;CR</code> bit8 置 1</td>
+<td><code>DBGMCU-&gt;CR</code></td>
+</tr>
+<tr>
+<td><code>HAL_IWDG_Refresh(&amp;hiwdg)</code></td>
+<td>写键寄存器 <code>0xAAAA</code></td>
+<td><code>IWDG-&gt;KR</code></td>
+</tr>
+<tr>
+<td><code>BSP_IwdgMarkDone()</code> / <code>BSP_IwdgPoll()</code></td>
+<td>纯 RAM 位运算，凑齐 0b111 才喂狗</td>
+<td>无（只碰 <code>s_done_mask</code>）</td>
+</tr>
+<tr>
+<td><code>__WFI()</code></td>
+<td>一条 <code>WFI</code> 指令，<code>SLEEPDEEP=0</code> 即 Sleep</td>
+<td><code>SCB-&gt;SCR</code>（保持 0）</td>
+</tr>
+<tr>
+<td><code>HAL_SuspendTick()</code></td>
+<td>清 <code>SysTick-&gt;CTRL</code> 的 <code>TICKINT</code>(bit1)</td>
+<td><code>SysTick-&gt;CTRL</code></td>
+</tr>
+<tr>
+<td><code>HAL_PWR_EnterSTOPMode()</code></td>
+<td><code>PWR-&gt;CR</code> 置 <code>LPDS</code>、清 <code>PDDS</code>、清 <code>CWUF</code>；<code>SCR</code> 置 <code>SLEEPDEEP</code>；<code>WFI</code></td>
+<td><code>PWR-&gt;CR</code>、<code>SCB-&gt;SCR</code></td>
+</tr>
+<tr>
+<td><code>SystemClock_Config()</code></td>
+<td>重开 HSE、重配 PLL、切 SYSCLK、设 <code>FLASH-&gt;ACR</code> 等待周期</td>
+<td><code>RCC-&gt;CR/CFGR</code>、<code>FLASH-&gt;ACR</code></td>
+</tr>
+<tr>
+<td><code>HAL_ResumeTick()</code></td>
+<td><code>SysTick-&gt;CTRL</code> 的 <code>TICKINT</code> 置回 1</td>
+<td><code>SysTick-&gt;CTRL</code></td>
+</tr>
+<tr>
+<td><code>HAL_FLASH_Unlock()</code></td>
+<td><code>KEYR</code> 连写 <code>0x45670123</code>、<code>0xCDEF89AB</code></td>
+<td><code>FLASH-&gt;KEYR</code></td>
+</tr>
+<tr>
+<td><code>HAL_FLASHEx_Erase()</code></td>
+<td><code>CR.PER</code> → <code>AR</code> → <code>CR.STRT</code> → 等 <code>SR.BSY</code></td>
+<td><code>FLASH-&gt;CR/AR/SR</code></td>
+</tr>
+<tr>
+<td><code>HAL_FLASH_Program(HALFWORD)</code></td>
+<td><code>CR.PG=1</code> → 写半字 → 等 <code>BSY</code> → 清 <code>PG</code></td>
+<td><code>FLASH-&gt;CR/SR</code> + 目标地址</td>
+</tr>
+<tr>
+<td><code>HAL_FLASH_Lock()</code></td>
+<td><code>CR.LOCK</code> 置 1</td>
+<td><code>FLASH-&gt;CR</code></td>
+</tr>
+<tr>
+<td><code>HAL_GetTick()</code> / <code>HAL_Delay()</code></td>
+<td>读/等 <code>uwTick</code>（由 <code>SysTick_Handler</code> 里的 <code>HAL_IncTick()</code> 累加）</td>
+<td>无（变量 <code>uwTick</code>）</td>
+</tr>
+</tbody></table>
+<h3>第 1 句：<code>HAL_Init()</code> 里的 SysTick</h3>
+<pre><code class="language-c">HAL_InitTick(TICK_INT_PRIORITY);   /* 内部：SysTick-&gt;LOAD = 72000-1; CTRL = 0x7 */
+</code></pre>
+<ul>
+<li>做什么：把 SysTick 配成 1ms 一次，<code>HAL_Delay</code>/<code>HAL_GetTick</code> 全靠它。</li>
+<li>寄存器：<code>SysTick-&gt;LOAD</code>（72MHz/1000 - 1 = 71999）、<code>SysTick-&gt;VAL</code>、<code>SysTick-&gt;CTRL</code>（<code>CLKSOURCE=1</code>、<code>TICKINT=1</code>、<code>ENABLE=1</code>）。</li>
+<li>写错会怎样：<code>SystemCoreClock</code> 不是 72000 时，<code>HAL_Delay(1000)</code> 就不是 1 秒——本课 <code>HAL_Delay(10)</code> 的一圈节奏会整体偏移。</li>
+</ul>
+<h3>第 2 句：<code>MX_IWDG_Init()</code> 的两个参数</h3>
+<pre><code class="language-c">hiwdg.Instance        = IWDG;                  /* 只决定往 0x40003000 写 */
+hiwdg.Init.Prescaler  = IWDG_PRESCALER_64;     /* → PR = 4（4 × 2^4 = 64）*/
+hiwdg.Init.Reload     = 1250;                  /* → RLR = 1250 */
+</code></pre>
+<ul>
+<li>做什么：填结构体，本身不碰硬件。</li>
+<li>寄存器：无。真正写寄存器的是下一句 <code>HAL_IWDG_Init(&amp;hiwdg)</code>。</li>
+<li>为什么 <code>Prescaler</code> 写成 <code>IWDG_PRESCALER_64</code> 而不是 64：库宏的值就是 <code>PR</code> 那三位的编码（<code>0x4</code>），写成 64 会被当成 <code>PR=64</code> 越界。</li>
+<li>写错会怎样：<code>Reload</code> 填 4096 → 被截成 12 位（<code>0</code>），狗一启动立刻咬；填 0 → 同样立刻复位。</li>
+</ul>
+<h3>第 3 句：<code>HAL_IWDG_Init(&amp;hiwdg)</code> 的六步</h3>
+<pre><code class="language-c">IWDG-&gt;KR  = 0x5555;          /* 1. 解锁 PR/RLR */
+IWDG-&gt;PR  = IWDG_PRESCALER_64;   /* 2. 64 分频 */
+IWDG-&gt;RLR = 1250;            /* 3. 重装值 */
+while (IWDG-&gt;SR &amp; 0x3U) { }  /* 4. 等 PVU/RVU 清零 */
+IWDG-&gt;KR  = 0xAAAA;          /* 5. 重装（喂一次） */
+IWDG-&gt;KR  = 0xCCCC;          /* 6. 启动，LSI 被强制使能 */
+</code></pre>
+<ul>
+<li>做什么：配置 + 启动，六句顺序不能换。</li>
+<li>寄存器：<code>KR</code>、<code>PR</code>、<code>RLR</code>、<code>SR</code>。</li>
+<li>为什么第 4 步要等：<code>PR</code>/<code>RLR</code> 是&quot;影子寄存器&quot;，写完要等内部同步完成（<code>PVU</code>/<code>RVU</code> 归 0）才算生效；不等就可能用旧分频开始数。</li>
+<li>写错会怎样：漏了第 1 步 → <code>PR</code>/<code>RLR</code> 写不进去，狗按复位值（4 分频、4095）跑，约 0.4 秒就咬。漏了第 6 步 → 狗根本没启动，程序跑飞也没人管。</li>
+</ul>
+<h3>第 4 句：<code>__HAL_DBGMCU_FREEZE_IWDG()</code></h3>
+<pre><code class="language-c">DBGMCU-&gt;CR |= (1UL &lt;&lt; 8);    /* DBG_IWDG_STOP：内核被调试器停住时，IWDG 也停 */
+</code></pre>
+<ul>
+<li>做什么：让单步调试时不被打断。</li>
+<li>寄存器：<code>DBGMCU-&gt;CR</code>（<code>0xE004_2004</code>），bit8。</li>
+<li>为什么只在这一处写：它不影响正常运行、不占 RAM，只在&quot;调试器 halt 内核&quot;时生效。</li>
+<li>写错会怎样：不写 → 断点停 2 秒芯片复位，你会以为代码跑飞了。</li>
+</ul>
+<h3>第 5 句：<code>HAL_IWDG_Refresh()</code> 与&quot;三任务凑齐才喂&quot;</h3>
+<pre><code class="language-c">IWDG-&gt;KR = 0xAAAA;                    /* 就这一句 */
+if (s_done_mask == 0b111) {           /* 三个任务都跑完一圈 */
+    HAL_IWDG_Refresh(&amp;hiwdg);
+    s_done_mask = 0;
+}
+</code></pre>
+<ul>
+<li>做什么：把 12 位计数器重装回 1250，从 2 秒重新倒计时。</li>
+<li>寄存器：<code>IWDG-&gt;KR</code>（只写，读回 0）。</li>
+<li>为什么先判标志再喂：喂狗代表&quot;系统健康&quot;，不判标志就退化成&quot;主循环还转&quot;——某个任务卡死也照样喂。</li>
+<li>写错会怎样：把 <code>HAL_IWDG_Refresh()</code> 放进 <code>SysTick_Handler</code> 或定时器中断 → 主循环死了中断还在喂，狗形同虚设。</li>
+</ul>
+<h3>第 6 句：<code>__WFI()</code>（Sleep）</h3>
+<pre><code class="language-c">__WFI();   /* 编译成一条 WFI 指令；SLEEPDEEP=0 → 只停 CPU 时钟 */
+</code></pre>
+<ul>
+<li>做什么：停到下一个中断到来，醒来执行下一句。</li>
+<li>寄存器：<code>SCB-&gt;SCR</code> 的 <code>SLEEPDEEP</code>（这里是 0）、<code>SCB-&gt;SLEEPONEXIT</code>（0）。</li>
+<li>为什么不碰任何 <code>PWR</code> 寄存器：Sleep 不清任何时钟，只是让 CPU 不取指。</li>
+<li>写错会怎样：忘了中断源还在（比如关了 SysTick），就永远睡下去，只能复位。</li>
+</ul>
+<h3>第 7 句：<code>HAL_SuspendTick()</code> —— 进 Stop 前必做</h3>
+<pre><code class="language-c">SysTick-&gt;CTRL &amp;= ~SysTick_CTRL_TICKINT_Msk;   /* bit1：关 SysTick 中断 */
+</code></pre>
+<ul>
+<li>做什么：关掉 1ms 中断，否则刚 <code>WFI</code> 就被它叫醒。</li>
+<li>寄存器：<code>SysTick-&gt;CTRL</code> 的 bit1。</li>
+<li>为什么不直接关 SysTick：<code>HAL_GetTick()</code> 还指望它恢复后继续走，只关中断、不关计数器最省事。</li>
+<li>写错会怎样：电流停在 20mA 下不去（本该 20μA），现象是&quot;低功耗一点没生效&quot;。</li>
+</ul>
+<h3>第 8 句：<code>HAL_PWR_EnterSTOPMode()</code></h3>
+<pre><code class="language-c">PWR-&gt;CR |= PWR_CR_LPDS;        /* 1.8V 域用低压稳压器，SRAM 保住 */
+PWR-&gt;CR &amp;= ~PWR_CR_PDDS;       /* 选 Stop 而不是 Standby */
+PWR-&gt;CR |= PWR_CR_CWUF;        /* 清唤醒标志，避免一进门就&quot;已唤醒&quot; */
+SCB-&gt;SCR |= SCB_SCR_SLEEPDEEP_Msk;   /* 进入深度睡眠 */
+__WFI();                             /* 睡下，等 EXTI */
+SCB-&gt;SCR &amp;= ~SCB_SCR_SLEEPDEEP_Msk;  /* 醒来清掉，别影响下次 Sleep */
+</code></pre>
+<ul>
+<li>做什么：配置 Stop 并睡下，醒来后清深度睡眠位。</li>
+<li>寄存器：<code>PWR-&gt;CR</code>（<code>LPDS</code> bit0、<code>PDDS</code> bit1、<code>CWUF</code> bit2）、<code>SCB-&gt;SCR</code> 的 <code>SLEEPDEEP</code>(bit2)。</li>
+<li>为什么 <code>PWR</code> 时钟要先开：<code>__HAL_RCC_PWR_CLK_ENABLE()</code> 在 CubeMX 的 <code>HAL_PWR_MspInit()</code> 里；没开时钟写 <code>PWR-&gt;CR</code> 全无效。</li>
+<li>写错会怎样：<code>PDDS</code> 没清 → 进的是 Standby，醒来等于复位、RAM 全丢，现象是&quot;按键一按系统重启、变量清零&quot;。</li>
+</ul>
+<h3>第 9 句：唤醒后的 <code>SystemClock_Config()</code> + <code>HAL_ResumeTick()</code></h3>
+<pre><code class="language-c">SystemClock_Config();   /* RCC-&gt;CR 开 HSE → 等 HSERDY → 配 PLL → 等 PLLRDY → 切 SW */
+HAL_ResumeTick();       /* SysTick-&gt;CTRL |= TICKINT */
+</code></pre>
+<ul>
+<li>做什么：把系统时钟从 HSI 8MHz 拉回 PLL 72MHz，再恢复 1ms 时基。</li>
+<li>寄存器：<code>RCC-&gt;CR</code>（<code>HSEON</code>/<code>HSERDY</code>/<code>PLLON</code>/<code>PLLRDY</code>）、<code>RCC-&gt;CFGR</code>（<code>PLLMUL</code>、<code>SW</code>/<code>SWS</code>、<code>PPRE1/2</code>）、<code>FLASH-&gt;ACR</code>（<code>LATENCY=2</code>）、<code>SysTick-&gt;CTRL</code>。</li>
+<li>为什么不能省：Stop 醒来硬件只把时钟切回 HSI 8MHz，串口波特率按 8MHz 算会差 9 倍。</li>
+<li>写错会怎样：不重配 → 串口满屏乱码、定时全慢 9 倍；顺序颠倒（先开外设再配时钟）→ 前几个字节仍是乱码。</li>
+</ul>
+<h3>第 10~12 句：<code>HAL_FLASH_Unlock</code> / <code>HAL_FLASHEx_Erase</code> / <code>HAL_FLASH_Program</code></h3>
+<pre><code class="language-c">HAL_FLASH_Unlock();                    /* FLASH-&gt;KEYR = 0x45670123 → 0xCDEF89AB */
+
+er.TypeErase   = FLASH_TYPEERASE_PAGES;
+er.PageAddress = 0x0800FC00U;          /* 必须是页首（1KB 对齐）*/
+er.NbPages     = 1;
+HAL_FLASHEx_Erase(&amp;er, &amp;page_err);     /* CR.PER → AR → CR.STRT → 等 SR.BSY */
+
+for (i = 0; i &lt; (sizeof(Param_t)+1U)/2U; i++) {
+    HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, 0x0800FC00U + i*2U, src[i]);
+}
+</code></pre>
+<ul>
+<li>做什么：解锁 → 擦整页变 <code>0xFF</code> → 按半字把结构体写进去。</li>
+<li>寄存器：<code>FLASH-&gt;KEYR</code>、<code>CR</code>（<code>PER</code>/<code>PG</code>/<code>STRT</code>/<code>LOCK</code>）、<code>AR</code>、<code>SR</code>（<code>BSY</code>/<code>PGERR</code>）。</li>
+<li>为什么按半字遍历：F1 的 FPEC 一次只吃 16 位；<code>(sizeof+1)/2</code> 是向上取整，防止奇数长度漏掉最后半个字。</li>
+<li>写错会怎样：没解锁 → 每次 <code>HAL_FLASH_Program</code> 返回 <code>HAL_ERROR</code>，&quot;保存成功&quot;其实是假的；没擦就写 → 旧值 &amp; 新值，读出来是乱码；<code>PageAddress</code> 不是页首 → 擦除报错或擦错页。</li>
+</ul>
+<h3>第 13 句：<code>HAL_FLASH_Lock()</code></h3>
+<pre><code class="language-c">FLASH-&gt;CR |= FLASH_CR_LOCK;   /* 置 bit7：重新上锁 */
+</code></pre>
+<ul>
+<li>做什么：关掉 FPEC 的写权限，防止跑飞的指针改程序区。</li>
+<li>寄存器：<code>FLASH-&gt;CR</code> 的 bit7。</li>
+<li>为什么每处擦写后都要调：本课在每条失败分支里都先 <code>HAL_FLASH_Lock()</code> 再 return；漏掉的话，钥匙一直插在锁上。</li>
+</ul>
+<h3>第 14 句：<code>HAL_GetTick()</code> / <code>HAL_Delay()</code> 在本课的作用</h3>
+<pre><code class="language-c">if ((HAL_GetTick() - s_last_sample_ms) &lt; g_param.sample_ms) { return; }   /* 非阻塞节奏 */
+HAL_Delay(10);                                                            /* 阻塞 10ms */
+</code></pre>
+<ul>
+<li>做什么：前者做&quot;到点才执行&quot;，后者只用来让主循环慢一点。</li>
+<li>寄存器：不碰寄存器，读的是 <code>SysTick_Handler</code> → <code>HAL_IncTick()</code> 累加出来的全局变量 <code>uwTick</code>。</li>
+<li>为什么用减法而不是比较大小：<code>HAL_GetTick()</code> 是 <code>uint32_t</code>，49 天会溢出；<code>now - last</code> 的减法在溢出时仍然正确。</li>
+<li>写错会怎样：写成 <code>if (HAL_GetTick() &lt; s_last + 1000)</code>，溢出那一下会误判；在 Stop 里用 <code>HAL_Delay</code> 会直接卡死（SysTick 已停）。</li>
+</ul>
+<hr>
+<h2 id="sec-7">6. 本课小结</h2>
 <ul>
 <li>看门狗 = <strong>独立倒计时器</strong>，到点复位；IWDG 用 LSI 40kHz，<strong>误差约 -25%/+50%</strong>。</li>
 <li>超时 = <code>预分频 × 重装值 / 40000</code>；喂狗周期不超过理论值的 <strong>1/2</strong>。</li>
@@ -1335,7 +1777,7 @@ void Error_Handler(void)
 </ul>
 </section>
 <hr>
-<h2 id="sec-7">7. 下一课预告</h2>
+<h2 id="sec-8">7. 下一课预告</h2>
 <p>到这里，<strong>裸机（不带操作系统）的能力已经完整了</strong>：GPIO、中断、定时器、通信、采集、存储、可靠性。</p>
 <p>但裸机有个天花板：任务一多，&quot;谁先跑、跑多久&quot;全靠你自己排，一个慢任务会拖死所有任务。</p>
 <p>下一课 <code>s17 FreeRTOS 入门</code>：引入操作系统，让多个任务&quot;看起来同时在跑&quot;，用队列传数据、用信号量同步。这是嵌入式岗位的分水岭。</p>

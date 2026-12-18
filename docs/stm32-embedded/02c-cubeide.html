@@ -23,10 +23,13 @@
     <span class="badge ghost">110 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 界面就五块</a></li><li><a href="#sec-2">2. 建工程三步</a></li><li><a href="#sec-3">3. 目录结构：哪些能改、哪些不能碰</a></li><li><a href="#sec-4">4. 新建文件：五步（和 Keil 的差别在这）</a></li><li><a href="#sec-5">5. 工程属性对照表（Keil 魔术棒 ↔ CubeIDE）</a></li><li><a href="#sec-6">6. 编译、下载、调试</a></li><li><a href="#sec-7">7. 改了 .ioc 会怎样</a></li><li><a href="#sec-8">8. 工作中怎么组织一个工程</a></li><li><a href="#sec-9">9. 踩坑会看到什么</a></li><li><a href="#sec-10">10. 练习</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 界面就五块</a></li><li><a href="#sec-2">2. 建工程三步</a></li><li><a href="#sec-3">3. 目录结构：哪些能改、哪些不能碰</a></li><li><a href="#sec-4">4. 新建文件：五步（和 Keil 的差别在这）</a></li><li><a href="#sec-5">5. 工程属性对照表（Keil 魔术棒 ↔ CubeIDE）</a></li><li><a href="#sec-6">6. 编译、下载、调试</a></li><li><a href="#sec-7">6.1 代码逐行讲：CubeMX 生成的初始化到底做了什么</a></li><li><a href="#sec-8">7. 改了 .ioc 会怎样</a></li><li><a href="#sec-9">8. 工作中怎么组织一个工程</a></li><li><a href="#sec-10">9. 踩坑会看到什么</a></li><li><a href="#sec-11">10. 练习</a></li></ol></nav>
   <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：在 CubeIDE 里建一个 F103C8T6 工程；配好引脚和时钟；新建 <code>Hardware\</code>、<code>App\</code> 下的文件并让它们参与编译；编译、下载、打断点看变量；按公司的规范组织一个工程；遇到&quot;文件加了却编译不到&quot;&quot;改了 .ioc 代码没了&quot;&quot;下载报错&quot;能自己解决。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>建工程、配引脚与时钟、新建文件、配 Include paths、编译下载调试、<code>.ioc</code> 重生成规则，本课全部写到；生成的 <code>MX_GPIO_Init()</code> 每一句在改哪个寄存器，也在第 7 节逐行拆开。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>先看四个现象：</p>
 <ul>
@@ -280,7 +283,55 @@
 </ol>
 </section>
 <hr>
-<h2 id="sec-7">7. 改了 <code>.ioc</code> 会怎样</h2>
+<h2 id="sec-7">6.1 代码逐行讲：CubeMX 生成的初始化到底做了什么</h2>
+<p>你在 <code>.ioc</code> 里点的每一脚，最后都会变成 <code>Core\Src\gpio.c</code> 里的 <code>MX_GPIO_Init()</code>。以 PC13 输出为例，展开成寄存器动作就是：</p>
+<table>
+<thead>
+<tr>
+<th>生成的调用</th>
+<th>实际动作</th>
+<th>对应寄存器</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>__HAL_RCC_GPIOC_CLK_ENABLE()</code></td>
+<td>GPIOC 时钟位置 1</td>
+<td><code>RCC-&gt;APB2ENR</code> bit4</td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_Init(GPIOC, &amp;GPIO_InitStruct)</code></td>
+<td>算出 PC13 在 CRH 的 bit20~23，写入模式</td>
+<td><code>GPIOC-&gt;CRH</code></td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET)</code></td>
+<td>置位或复位</td>
+<td><code>GPIOC-&gt;BSRR</code> / <code>BRR</code></td>
+</tr>
+</tbody></table>
+<p><code>GPIO_InitStruct</code> 四个字段，和寄存器是硬对应：</p>
+<pre><code class="language-c">GPIO_InitStruct.Pin   = GPIO_PIN_13;      /* 哪一脚 */
+GPIO_InitStruct.Mode  = GPIO_MODE_OUTPUT_PP;  /* CNF=00 推挽 */
+GPIO_InitStruct.Pull  = GPIO_NOPULL;      /* 输出模式下无意义 */
+GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;  /* MODE=10 → 2MHz */
+HAL_GPIO_Init(GPIOC, &amp;GPIO_InitStruct);
+</code></pre>
+<p>三个容易被忽略的点：</p>
+<ol>
+<li><strong><code>Mode</code> 决定 CNF/MODE</strong>：<code>OUTPUT_PP</code> = 推挽（0x3/0x2），<code>OUTPUT_OD</code> = 开漏（0x7/0x6），<code>INPUT</code> + <code>Pull</code> 决定上拉/下拉还是浮空。</li>
+<li><strong><code>Speed</code> 不是信号频率</strong>：它是输出级翻转斜率档位（Low 2MHz / Medium 10MHz / High 50MHz），点灯用 Low 就够。</li>
+<li><strong><code>HAL_GPIO_WritePin</code> 写的是 BSRR/BRR</strong>，不是 <code>ODR |=</code>，所以不会影响同端口其他引脚。</li>
+</ol>
+<p><code>main.c</code> 的调用顺序也是固定的，顺序错了会出问题：</p>
+<pre><code class="language-c">HAL_Init();              /* 1. 复位外设、配 SysTick、设 NVIC 分组 */
+SystemClock_Config();    /* 2. 配 72MHz，之后才有正确的延时和串口 */
+MX_GPIO_Init();          /* 3. 配引脚（时钟已在里面开） */
+/* USER CODE BEGIN 2 */
+LED_Init();              /* 4. 你的驱动 */
+</code></pre>
+<p>若把 <code>MX_GPIO_Init()</code> 写在 <code>SystemClock_Config()</code> 之前，GPIO 本身还能配（GPIO 不依赖 72MHz），但任何依赖系统时钟的初始化（串口、定时器）都会算错。</p>
+<hr>
+<h2 id="sec-8">7. 改了 <code>.ioc</code> 会怎样</h2>
 <p>CubeMX 重新生成时，会保留每个 <code>USER CODE</code> 区<strong>之间</strong>的代码，<code>main.c</code> 里至少有五处：</p>
 <pre><code class="language-c">/* USER CODE BEGIN 0 */    /* USER CODE BEGIN 2 */    /* USER CODE BEGIN WHILE */
 /* 全局变量、函数原型 */    /* 初始化之后、主循环之前 */   /* while(1) 里的内容 */
@@ -294,7 +345,7 @@
 </ul>
 <p>这也是本课程一直让你把驱动和业务拆出去的真正原因。</p>
 <hr>
-<h2 id="sec-8">8. 工作中怎么组织一个工程</h2>
+<h2 id="sec-9">8. 工作中怎么组织一个工程</h2>
 <table>
 <thead>
 <tr>
@@ -348,7 +399,7 @@
 </ol>
 </section>
 <hr>
-<h2 id="sec-9">9. 踩坑会看到什么</h2>
+<h2 id="sec-10">9. 踩坑会看到什么</h2>
 <table>
 <thead>
 <tr>
@@ -399,7 +450,7 @@
 </tr>
 </tbody></table>
 <hr>
-<h2 id="sec-10">10. 练习</h2>
+<h2 id="sec-11">10. 练习</h2>
 
 <section class="callout exercise"><h3 class="callout-title">练习 1：加一个 LED 驱动</h3><p>在 CubeIDE 里新建 <code>Hardware\led.c</code> 和 <code>led.h</code>，需要几步？哪一步最容易漏？</p>
 </section>

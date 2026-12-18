@@ -23,7 +23,7 @@
     <span class="badge ghost">80 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 一个引脚内部长什么样</a></li><li><a href="#sec-2">2. 一个 GPIO 能出多大电流</a></li><li><a href="#sec-3">3. 限流电阻怎么算</a></li><li><a href="#sec-4">4. 跑马灯：先看 HAL 怎么写</a></li><li><a href="#sec-5">5. 往下一层：HAL 函数到底做了什么</a></li><li><a href="#sec-6">6. 动手项目</a></li><li><a href="#sec-7">7. 本课小结</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 一个引脚内部长什么样</a></li><li><a href="#sec-2">2. 一个 GPIO 能出多大电流</a></li><li><a href="#sec-3">3. 限流电阻怎么算</a></li><li><a href="#sec-4">4. 跑马灯：先看 HAL 怎么写</a></li><li><a href="#sec-5">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-6">5. 往下一层：HAL 函数到底做了什么</a></li><li><a href="#sec-7">6. 动手项目</a></li><li><a href="#sec-8">7. 本课小结</a></li></ol></nav>
   
 <section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
 <li><code>Core/Inc/main.h</code>（引脚标号宏，不手写）</li>
@@ -40,6 +40,9 @@
 <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：画出推挽与开漏的内部电路并说出差别；算出一个 LED 该串多大电阻；用 8 个引脚做出往返跑马灯；说清 HAL 函数和直接写寄存器之间差了什么。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>课 2 你点亮了一个灯，用的就是推挽输出。但 <code>Output Push Pull</code> 这个选项到底是什么意思、什么时候必须换成 <code>Open Drain</code>，是面试里问得最勤的一类问题。这一课把它讲到底。</p>
 <hr>
@@ -155,6 +158,190 @@
 </svg></p>
 <p><img src="../assets/ppt/024.png" alt="PPT · 开漏/推挽输出结构"></p>
 <p><em>PPT 第 24 页（原课件的图）。读法：图里的 <strong>P-MOS</strong> 就是上面说的&quot;上开关&quot;，<strong>N-MOS</strong> 是&quot;下开关&quot;。开漏模式等于把 P-MOS 那一路去掉，只剩 N-MOS。图看不懂不要紧，把下面两张表记住就够了。</em></p>
+<h3>底层原理：4 位编码、三个数据寄存器、两只 MOS 管</h3>
+<p>上面讲了&quot;开关&quot;，这一节讲<strong>你在代码里到底写了哪几位</strong>。看完这节，HAL 里那些 <code>GPIO_MODE_OUTPUT_PP</code>、<code>GPIO_SPEED_FREQ_LOW</code> 就都有了具体数值。</p>
+<p><strong>① 一个引脚占 4 位：CRL 管 0<del>7，CRH 管 8</del>15</strong></p>
+<p>每个 GPIO 端口有两个配置寄存器，<code>CRL</code> 管低 8 个脚、<code>CRH</code> 管高 8 个脚，每个脚占 <strong>4 位</strong>：高 2 位叫 <code>CNF</code>（怎么用），低 2 位叫 <code>MODE</code>（多快 / 是输入还是输出）。</p>
+<p><code>MODE[1:0]</code>：</p>
+<table>
+<thead>
+<tr>
+<th>MODE</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>00</code></td>
+<td>输入（复位后的默认值）</td>
+</tr>
+<tr>
+<td><code>01</code></td>
+<td>输出，最大 10MHz</td>
+</tr>
+<tr>
+<td><code>10</code></td>
+<td>输出，最大 2MHz</td>
+</tr>
+<tr>
+<td><code>11</code></td>
+<td>输出，最大 50MHz</td>
+</tr>
+</tbody></table>
+<p><code>CNF[1:0]</code> 在<strong>输出</strong>模式下：</p>
+<table>
+<thead>
+<tr>
+<th>CNF</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>00</code></td>
+<td>通用推挽</td>
+</tr>
+<tr>
+<td><code>01</code></td>
+<td>通用开漏</td>
+</tr>
+<tr>
+<td><code>10</code></td>
+<td>复用推挽（AF，引脚交给串口/SPI 等外设）</td>
+</tr>
+<tr>
+<td><code>11</code></td>
+<td>复用开漏（AF）</td>
+</tr>
+</tbody></table>
+<p><code>CNF[1:0]</code> 在<strong>输入</strong>模式下：<code>00</code> 模拟输入、<code>01</code> 浮空输入、<code>10</code> 上拉/下拉输入（到底上拉还是下拉，看 ODR）、<code>11</code> 保留。</p>
+<p>拼起来就是本课要用的几个值：</p>
+<table>
+<thead>
+<tr>
+<th>配置</th>
+<th>CNF</th>
+<th>MODE</th>
+<th>4 位值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>推挽输出 50MHz</td>
+<td><code>00</code></td>
+<td><code>11</code></td>
+<td><code>0b0011</code> = <code>0x3</code></td>
+</tr>
+<tr>
+<td>开漏输出 50MHz</td>
+<td><code>01</code></td>
+<td><code>11</code></td>
+<td><code>0b0111</code> = <code>0x7</code></td>
+</tr>
+<tr>
+<td>推挽输出 2MHz（<code>GPIO_SPEED_FREQ_LOW</code>）</td>
+<td><code>00</code></td>
+<td><code>10</code></td>
+<td><code>0b0010</code> = <code>0x2</code></td>
+</tr>
+<tr>
+<td>浮空输入</td>
+<td><code>01</code></td>
+<td><code>00</code></td>
+<td><code>0b0100</code> = <code>0x4</code></td>
+</tr>
+<tr>
+<td>上拉/下拉输入</td>
+<td><code>10</code></td>
+<td><code>00</code></td>
+<td><code>0b1000</code> = <code>0x8</code></td>
+</tr>
+</tbody></table>
+<p>位移算法只有一句：脚号 <code>n</code> 占 <code>(n % 8) * 4</code> 开始的 4 位；<code>n &lt; 8</code> 去 <code>CRL</code>，<code>n ≥ 8</code> 去 <code>CRH</code>。所以配 PA0 的手写版是：</p>
+<pre><code class="language-c">GPIOA-&gt;CRL &amp;= ~(0xFU &lt;&lt; 0);   /* 先清掉那 4 位，别动 PA1~PA7 */
+GPIOA-&gt;CRL |=  (0x3U &lt;&lt; 0);   /* 写入 0x3：推挽输出 50MHz */
+</code></pre>
+<p><strong>② 三个数据寄存器：ODR、BSRR、BRR</strong></p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>读它得到</th>
+<th>写它</th>
+<th>特点</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ODR</code></td>
+<td>你<strong>设定</strong>的输出电平（不是引脚实测值）</td>
+<td>直接覆盖 16 个位</td>
+<td>读—改—写，会覆盖别人刚改的位</td>
+</tr>
+<tr>
+<td><code>BSRR</code></td>
+<td>无意义（写专用）</td>
+<td>低 16 位写 1 = 置高，高 16 位写 1 = 拉低</td>
+<td><strong>单次写，硬件保证原子</strong>；写 0 无效</td>
+</tr>
+<tr>
+<td><code>BRR</code></td>
+<td>无意义</td>
+<td>写 1 = 拉低</td>
+<td>等价于 BSRR 高 16 位，老代码常见</td>
+</tr>
+</tbody></table>
+<p>同一个动作的四种写法（以 PA0 为例）：</p>
+<pre><code class="language-c">GPIOA-&gt;ODR  |=  (1U &lt;&lt; 0);    /* 置高：读—改—写，三步，有竞态 */
+GPIOA-&gt;BSRR  =  (1U &lt;&lt; 0);    /* 置高：一次写 */
+GPIOA-&gt;BSRR  =  (1U &lt;&lt; 16);   /* 拉低：一次写 */
+GPIOA-&gt;BRR   =  (1U &lt;&lt; 0);    /* 拉低：一次写 */
+</code></pre>
+<p><strong>③ HAL 的两个函数各自写了什么</strong></p>
+<p><code>HAL_GPIO_WritePin()</code>：只写 <code>BSRR</code> 或 <code>BRR</code>，<strong>不读 ODR</strong>（源码在第 5 节）。</p>
+<p><code>HAL_GPIO_TogglePin()</code>：F1 HAL 里是三行，核心就一句：</p>
+<pre><code class="language-c">void HAL_GPIO_TogglePin(GPIO_TypeDef *GPIOx, uint16_t GPIO_Pin)
+{
+  uint32_t odr = GPIOx-&gt;ODR;
+  GPIOx-&gt;BSRR = ((odr &amp; GPIO_Pin) &lt;&lt; 16U) | (~odr &amp; GPIO_Pin);
+}
+</code></pre>
+<p>读一次 <code>ODR</code>，把&quot;当前是 1 的位&quot;搬到 BSRR 的高半区（复位），&quot;当前是 0 的位&quot;留在低半区（置位），<strong>一次写</strong>完成翻转。所以它也不是 <code>ODR ^=</code>。</p>
+<p><strong>④ 推挽与开漏，在硅片里差一只管子</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>上管（P-MOS，接 3.3V）</th>
+<th>下管（N-MOS，接 GND）</th>
+<th>输出 1</th>
+<th>输出 0</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>推挽</td>
+<td>有，受控</td>
+<td>有，受控</td>
+<td>上管导通，引脚被<strong>顶</strong>到 3.3V</td>
+<td>下管导通，引脚被<strong>拽</strong>到 0V</td>
+</tr>
+<tr>
+<td>开漏</td>
+<td><strong>被禁用</strong>，永远截止</td>
+<td>有，受控</td>
+<td>两只管都截止，引脚<strong>高阻</strong></td>
+<td>下管导通，引脚被拽到 0V</td>
+</tr>
+</tbody></table>
+<ul>
+<li>两只管的栅极由 ODR 那一位（经反相器）驱动，<strong>永远不会同时导通</strong>——同时导通就是 3.3V 直接短到 GND。</li>
+<li>输出的&quot;力气&quot;来自 MOS 管的导通电阻（几十 Ω），所以单脚电流上限 25mA（见第 2 节）。</li>
+<li><code>MODE</code> 那两位选的是<strong>输出级翻转的斜率</strong>，不是&quot;电流大小&quot;，也不是&quot;信号频率上限&quot;。</li>
+</ul>
+
+<section class="callout warn"><h3 class="callout-title">一处常被说错的结论：开漏不是&quot;点不亮灯&quot;</h3><p>开漏只缺&quot;主动输出高&quot;的能力，<strong>并不缺&quot;拉低&quot;的能力</strong>。所以：</p>
+<ul>
+<li><strong>低电平点亮</strong>的接法（3.3V → 电阻 → LED → 引脚，如蓝板 PC13）：开漏<strong>照样能点亮</strong>，因为它只需要把引脚拉到 0V（灌电流）。这正是课 2 里说&quot;开漏也能用&quot;的原因。</li>
+<li><strong>高电平点亮</strong>的接法（引脚 → 电阻 → LED → GND）：开漏输出 1 时引脚悬空，灯不亮或极暗，必须外加上拉电阻。</li>
+</ul>
+<p>判断口诀：<strong>看这个电路需要引脚&quot;出高&quot;还是&quot;拉低&quot;。需要出高的，开漏就必须加上拉。</strong></p>
+</section>
 <h3>1.1 把每种情况列成表</h3>
 
 <section class="callout note"><h3 class="callout-title">&quot;输出 1&quot; 到底指什么</h3><p>它指的是<strong>你写进输出寄存器的那一位是 1</strong>，是一个&quot;软件命令&quot;，不是&quot;引脚上量到的电压&quot;。</p>
@@ -1009,7 +1196,108 @@ void Error_Handler(void)
 <p>但如果你中途打断（比如调试器暂停后继续），状态可能不对。想保险可以在每次循环开头把 8 个灯全部 <code>SET</code> 一遍——多 8 次函数调用，换来状态绝对可控。这叫<strong>幂等初始化</strong>，工程上很常用。</p>
 </section>
 <hr>
-<h2 id="sec-5">5. 往下一层：HAL 函数到底做了什么</h2>
+<h2 id="sec-5">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>第 4 节那 5 个文件里，真正碰硬件的只有 4 个调用。总表：</p>
+<table>
+<thead>
+<tr>
+<th>代码里的调用</th>
+<th>一句话动作</th>
+<th>碰到的寄存器</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>__HAL_RCC_GPIOA_CLK_ENABLE()</code></td>
+<td>APB2ENR 的 bit2 置 1</td>
+<td><code>RCC-&gt;APB2ENR</code></td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_WritePin(GPIOA, 8 个脚的掩码, GPIO_PIN_SET)</code></td>
+<td>BSRR 低 16 位写 <code>0x00FF</code>，8 个脚同时置高</td>
+<td><code>GPIOA-&gt;BSRR</code></td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_Init(GPIOA, &amp;GPIO_InitStruct)</code></td>
+<td>8 个脚各 4 位、全在 CRL，一次写 <code>0x2222_2222</code></td>
+<td><code>GPIOA-&gt;CRL</code></td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_WritePin(GPIOA, led_pin[i], GPIO_PIN_RESET)</code></td>
+<td>只拉低一个脚：BRR 写一个位</td>
+<td><code>GPIOA-&gt;BRR</code></td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_WritePin(GPIOA, led_pin[i], GPIO_PIN_SET)</code></td>
+<td>只置高一个脚：BSRR 低 16 位写一个位</td>
+<td><code>GPIOA-&gt;BSRR</code></td>
+</tr>
+<tr>
+<td><code>HAL_Delay(LED_STEP_MS)</code></td>
+<td>忙等 <code>uwTick</code> 涨够</td>
+<td>SysTick（<code>0xE000_E010</code>），不碰 GPIO</td>
+</tr>
+<tr>
+<td><code>static const uint16_t led_pin[]</code></td>
+<td>放进 Flash 的只读表，<strong>不碰任何寄存器</strong></td>
+<td>无</td>
+</tr>
+</tbody></table>
+<h3>第 1 句：<code>__HAL_RCC_GPIOA_CLK_ENABLE()</code></h3>
+<pre><code class="language-c">RCC-&gt;APB2ENR |= (1U &lt;&lt; 2);   /* 宏展开后就是这一句 */
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：给 GPIOA 供电（时钟门打开）。</li>
+<li><strong>对应寄存器</strong>：<code>RCC-&gt;APB2ENR</code> 的 bit2（GPIOB 是 bit3，GPIOC 是 bit4）。</li>
+<li><strong>为什么这么写</strong>：用 <code>|=</code> 保留其他外设位；放在函数第一句，因为时钟没开时后面所有写操作都被总线丢弃。</li>
+<li><strong>写错会怎样</strong>：漏了这一句 → 编译过、下载成功、8 个灯全不亮，而且 <code>GPIOA-&gt;CRL</code> 读回来是 0，很容易误判成&quot;引脚坏了&quot;。</li>
+</ul>
+<h3>第 2 句：8 个脚一次置高</h3>
+<pre><code class="language-c">HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0 | GPIO_PIN_1 | ... | GPIO_PIN_7, GPIO_PIN_SET);
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：把 PA0~PA7 一次全部置高（共阳极接法 = 全灭），避免初始化过程中闪一串。</li>
+<li><strong>对应寄存器</strong>：<code>GPIOA-&gt;BSRR = 0x00FF</code>。<code>GPIO_PIN_n</code> 这些宏本身就是 <code>1 &lt;&lt; n</code>，按位或起来正好是一个 8 位掩码。</li>
+<li><strong>为什么这么写</strong>：<code>WritePin</code> 支持一次写多个脚，一次 BSRR 写完；分成 8 次调用也能达到同样效果，只是多 7 次函数调用。</li>
+<li><strong>写错会怎样</strong>：把 <code>GPIO_PIN_SET</code> 写成 <code>GPIO_PIN_RESET</code>，8 个灯会在初始化瞬间全亮一下再灭——不致命，但上电有&quot;闪光&quot;，产品上会被当成 bug。</li>
+</ul>
+<h3>第 3 句：<code>HAL_GPIO_Init()</code></h3>
+<pre><code class="language-c">/* 掩码 8 个脚、推挽、无上下拉、2MHz 时的等效手写版 */
+GPIOA-&gt;CRL = 0x22222222U;   /* 每个脚 4 位都是 0b0010：CNF=00 推挽，MODE=10 2MHz */
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：把 PA0~PA7 逐个配成&quot;通用推挽输出、2MHz&quot;。</li>
+<li><strong>对应寄存器</strong>：<code>GPIOA-&gt;CRL</code>（<code>0x4001_0800</code>）。8 个脚刚好全在 CRL 里，所以是<strong>一次写整个寄存器</strong>；如果换成 PA8~PA15 就落到 CRH。</li>
+<li><strong>为什么这么写</strong>：<code>GPIO_SPEED_FREQ_LOW</code> 在 F1 的 HAL 里数值是 2，对应 <code>MODE=10</code>（2MHz）；<code>GPIO_MODE_OUTPUT_PP</code> 对应 <code>CNF=00</code>。HAL 内部对每个脚做&quot;清 4 位 → 写入&quot;的循环。</li>
+<li><strong>写错会怎样</strong>：<code>Speed</code> 改成 <code>HIGH</code>（50MHz），4 位变 <code>0b0011</code> = <code>0x3</code>，功能一样、边沿更陡，跑马灯看不出来；<code>Mode</code> 改成 <code>GPIO_MODE_OUTPUT_OD</code>，4 位变 <code>0b0111</code> = <code>0x7</code>，共阳极接法仍能亮（它只需要拉低），但换成&quot;LED 接 GND&quot;的接法就不亮了；<code>Pull</code> 在输出模式下<strong>不起作用</strong>（F1 的输出结构里没有内部上下拉），选了也不报错。</li>
+</ul>
+<h3>第 4、5 句：单个脚拉低 / 置高</h3>
+<pre><code class="language-c">HAL_GPIO_WritePin(GPIOA, led_pin[i], GPIO_PIN_RESET);  /* → GPIOA-&gt;BRR  = pin */
+HAL_GPIO_WritePin(GPIOA, led_pin[i], GPIO_PIN_SET);    /* → GPIOA-&gt;BSRR = pin */
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：只改第 <code>i</code> 个灯那一位，其他 7 位保持原样。</li>
+<li><strong>对应寄存器</strong>：拉低走 <code>BRR</code>，置高走 <code>BSRR</code> 低 16 位。</li>
+<li><strong>为什么这么写</strong>：<code>led_pin[i]</code> 是查表得到的单脚掩码，一次写位寄存器 = 只动一个脚，不用&quot;关掉别人&quot;。如果用 <code>GPIOA-&gt;ODR = ~(1 &lt;&lt; i)</code>，就必须自己保证&quot;其余 7 位都是 1&quot;，<code>i</code> 一超范围就波及别的端口位。</li>
+<li><strong>写错会怎样</strong>：把&quot;亮&quot;和&quot;灭&quot;写反，现象是 7 个灯常亮、1 个灯灭着走——共阳极接法的极性搞反就是这个样子，一眼能认出来。</li>
+</ul>
+<h3>第 6 句：<code>HAL_Delay(LED_STEP_MS)</code></h3>
+<ul>
+<li><strong>做什么</strong>：忙等 120ms。</li>
+<li><strong>对应寄存器</strong>：不碰 GPIO，只读 <code>uwTick</code>（SysTick 中断里每 1ms 加 1）。</li>
+<li><strong>为什么这么写</strong>：单位明确是毫秒，换主频后依然准。</li>
+<li><strong>写错会怎样</strong>：想在定时器中断里调它来&quot;精确闪灯&quot;——中断优先级不低于 SysTick 时 <code>uwTick</code> 不涨，直接死机；正确做法见 s6 的非阻塞定时。</li>
+</ul>
+<h3>第 7 句：<code>led_pin[]</code> 这张表</h3>
+<pre><code class="language-c">static const uint16_t led_pin[LED_NUM] = { GPIO_PIN_0, ... , GPIO_PIN_7 };
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：查表把&quot;第几盏灯&quot;翻译成&quot;哪个引脚掩码&quot;。</li>
+<li><strong>对应寄存器</strong>：没有。<code>const</code> 让编译器把它塞进 Flash，<code>static</code> 让它只在本文件可见。</li>
+<li><strong>为什么这么写</strong>：换板子只改表，循环体一个字不动；查表 O(1)，代价只有十几个字节 Flash。</li>
+<li><strong>写错会怎样</strong>：表里写成 <code>GPIO_PIN_8</code>，掩码跑到 CRH 那边的脚上，<code>HAL_GPIO_WritePin</code> 不会报错（掩码合法），只是那盏灯永远不亮——这类错只能靠调试器看 <code>GPIOA-&gt;ODR</code> 低 8 位来抓。</li>
+</ul>
+<hr>
+<h2 id="sec-6">5. 往下一层：HAL 函数到底做了什么</h2>
 <p><code>HAL_GPIO_WritePin()</code> 在 <code>Drivers/STM32F1xx_HAL_Driver/Src/stm32f1xx_hal_gpio.c</code> 里，函数体就这么短：</p>
 <p><strong>文件：<code>Drivers/STM32F1xx_HAL_Driver/Src/stm32f1xx_hal_gpio.c</code></strong>（库源码，<strong>不用你写、不要改</strong>）</p>
 <pre><code class="language-c">/* HAL_GPIO_WritePin() 的完整实现 */
@@ -1068,7 +1356,7 @@ void HAL_GPIO_WritePin(GPIO_TypeDef *GPIOx, uint16_t GPIO_Pin, GPIO_PinState Pin
 面试官最爱问后者，因为前者查文档就会。</p>
 </section>
 <hr>
-<h2 id="sec-6">6. 动手项目</h2>
+<h2 id="sec-7">6. 动手项目</h2>
 
 <section class="callout project"><h3 class="callout-title">动手项目</h3><p><strong>往返跑马灯（Knight Rider 效果）</strong></p>
 <p>要求：8 个灯从左到右依次点亮，到最右边后<strong>再反向</strong>从右到左，来回循环，像霹雳游侠车头的扫描灯。</p>
@@ -1334,7 +1622,7 @@ void Error_Handler(void)
 <p>结论：3.3V 能点亮蓝/白 LED，但亮度低、批次差异大；要稳定亮度，用 5V 串电阻、恒流驱动或升压恒流。选 LED 时先看 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mi>F</mi></msub></mrow><annotation encoding="application/x-tex">V_F</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.22222em;">V</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.2222em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.13889em;">F</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> 和测试电流，这是很多人接线失败的真实原因。</p>
 </div></details></section>
 <hr>
-<h2 id="sec-7">7. 本课小结</h2>
+<h2 id="sec-8">7. 本课小结</h2>
 <ul>
 <li>推挽 = 上下管都工作，能主动输出高低；开漏 = 只有下管，高电平靠外部上拉。</li>
 <li><strong>多个输出共用一根线时必须开漏</strong>，否则一个输出高一个输出低就是短路。</li>

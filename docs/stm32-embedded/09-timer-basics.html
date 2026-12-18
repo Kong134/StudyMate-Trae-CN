@@ -23,7 +23,7 @@
     <span class="badge ghost">80 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 定时器的本质：一个会数数的计数器</a></li><li><a href="#sec-2">2. 时基单元：三个部件</a></li><li><a href="#sec-3">3. 算一遍：1 秒定时</a></li><li><a href="#sec-4">4. 最大定时时间：59.65 秒是怎么来的</a></li><li><a href="#sec-5">5. 影子寄存器：一个反直觉的设计</a></li><li><a href="#sec-6">6. 三种计数模式</a></li><li><a href="#sec-7">7. HAL 代码</a></li><li><a href="#sec-8">8. 动手项目</a></li><li><a href="#sec-9">附：PPT 原图对照</a></li><li><a href="#sec-10">9. 本课小结</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 定时器的本质：一个会数数的计数器</a></li><li><a href="#sec-2">2. 时基单元：三个部件</a></li><li><a href="#sec-3">3. 算一遍：1 秒定时</a></li><li><a href="#sec-4">4. 最大定时时间：59.65 秒是怎么来的</a></li><li><a href="#sec-5">5. 影子寄存器：一个反直觉的设计</a></li><li><a href="#sec-6">6. 三种计数模式</a></li><li><a href="#sec-7">7. HAL 代码</a></li><li><a href="#sec-8">8. 动手项目</a></li><li><a href="#sec-9">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-10">附：PPT 原图对照</a></li><li><a href="#sec-11">9. 本课小结</a></li></ol></nav>
   
 <section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
 <li><code>Core/Src/tim.c</code>（TIM3 时基初始化）</li>
@@ -38,6 +38,9 @@
 <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：画出时基单元的三个部件并说出各自作用；由任意目标定时算出 PSC 和 ARR；解释影子寄存器为什么存在、什么时候会坑你；独立配出 1 秒定时中断并让 LED 按秒闪烁。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>这一课是整个课程的核心。后面 s10 的 PWM、s11 的输入捕获和编码器，全都建立在这一课之上。<strong>如果只能学透一课，就学这课。</strong></p>
 <hr>
@@ -142,6 +145,147 @@
 <p>其中 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mrow><mi>C</mi><mi>L</mi><mi>K</mi></mrow></msub><mo>=</mo><mn>72</mn><mtext>MHz</mtext></mrow><annotation encoding="application/x-tex">f_{CLK} = 72\text{MHz}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.10764em;">f</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.1076em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.07153em;">C</span><span class="mord mathnormal mtight">L</span><span class="mord mathnormal mtight" style="margin-right:0.07153em;">K</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">72</span><span class="mord text"><span class="mord">MHz</span></span></span></span></span>（s5 讲过，所有定时器都是 72MHz）。</p>
 <p>反推也是常考的：</p>
 <p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mo stretchy="false">(</mo><mi>P</mi><mi>S</mi><mi>C</mi><mo>+</mo><mn>1</mn><mo stretchy="false">)</mo><mo>×</mo><mo stretchy="false">(</mo><mi>A</mi><mi>R</mi><mi>R</mi><mo>+</mo><mn>1</mn><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mn>72</mn><mtext> </mtext><mn>000</mn><mtext> </mtext><mn>000</mn></mrow><msub><mi>f</mi><mrow><mi>t</mi><mi>a</mi><mi>r</mi><mi>g</mi><mi>e</mi><mi>t</mi></mrow></msub></mfrac></mrow><annotation encoding="application/x-tex">(PSC+1)\times(ARR+1) = \frac{72\,000\,000}{f_{target}}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.07153em;">PSC</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">1</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">(</span><span class="mord mathnormal">A</span><span class="mord mathnormal" style="margin-right:0.00773em;">RR</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">1</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.2935em;vertical-align:-0.9721em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3214em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal" style="margin-right:0.10764em;">f</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.2806em;"><span style="top:-2.55em;margin-left:-0.1076em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">t</span><span class="mord mathnormal mtight">a</span><span class="mord mathnormal mtight" style="margin-right:0.02778em;">r</span><span class="mord mathnormal mtight" style="margin-right:0.03588em;">g</span><span class="mord mathnormal mtight">e</span><span class="mord mathnormal mtight">t</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">72</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.9721em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span></p>
+</section>
+<h3>底层原理（HAL 视角）</h3>
+<p><strong>时基单元的寄存器</strong>（以 TIM3 为例，基地址 <code>0x4000_0400</code>；TIM2 是 <code>0x4000_0000</code>，TIM4 是 <code>0x4000_0800</code>，TIM1 是 <code>0x4001_2C00</code>）：</p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>偏移</th>
+<th>位/内容</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CR1</code></td>
+<td><code>0x00</code></td>
+<td>bit0 <code>CEN</code>、bit4 <code>DIR</code>、bit6:5 <code>CMS</code>、bit7 <code>ARPE</code>、bit9:8 <code>CKD</code></td>
+<td>开计数、方向、预装载、分频档</td>
+</tr>
+<tr>
+<td><code>DIER</code></td>
+<td><code>0x0C</code></td>
+<td>bit0 <code>UIE</code></td>
+<td>更新中断使能</td>
+</tr>
+<tr>
+<td><code>SR</code></td>
+<td><code>0x10</code></td>
+<td>bit0 <code>UIF</code></td>
+<td>更新中断标志（<strong>写 0 清</strong>）</td>
+</tr>
+<tr>
+<td><code>EGR</code></td>
+<td><code>0x14</code></td>
+<td>bit0 <code>UG</code></td>
+<td>软件产生一次更新事件：把 PSC/ARR 立刻搬进影子寄存器</td>
+</tr>
+<tr>
+<td><code>CNT</code></td>
+<td><code>0x24</code></td>
+<td>16 位</td>
+<td>当前计数值</td>
+</tr>
+<tr>
+<td><code>PSC</code></td>
+<td><code>0x28</code></td>
+<td>16 位</td>
+<td>预分频；实际分频 = PSC + 1</td>
+</tr>
+<tr>
+<td><code>ARR</code></td>
+<td><code>0x2C</code></td>
+<td>16 位</td>
+<td>自动重装；实际周期 = ARR + 1</td>
+</tr>
+</tbody></table>
+<p>§2 那张图里&quot;1 秒中断一次&quot;的配置，写成寄存器就是这七句：</p>
+<pre><code class="language-c">RCC-&gt;APB1ENR |= (1UL &lt;&lt; 1);       /* bit1 TIM3EN：开 TIM3 时钟（CLK 没开时后面全无效）*/
+TIM3-&gt;PSC  = 7199;                /* 72MHz / 7200 = 10kHz */
+TIM3-&gt;ARR  = 9999;                /* 10kHz 数 10000 次 = 1s */
+TIM3-&gt;CNT  = 0;                   /* 从 0 开始数 */
+TIM3-&gt;EGR  = TIM_EGR_UG;          /* bit0：立刻装载 PSC/ARR，顺手清 CNT */
+TIM3-&gt;SR   = (uint16_t)~TIM_SR_UIF;  /* 写 0 清 UIF（UG 会把 UIF 置起来）*/
+TIM3-&gt;DIER |= TIM_DIER_UIE;       /* bit0：允许更新中断 */
+TIM3-&gt;CR1  |= TIM_CR1_CEN;        /* bit0：开始计数 */
+</code></pre>
+<p><strong><code>EGR</code> 的 <code>UG</code> 位为什么非写不可</strong>：<code>PSC</code> 也有影子寄存器，写完 <code>PSC</code> 要等<strong>下一次更新事件</strong>才生效。不产生这次更新事件，第一个周期用的还是复位值（分频 1），会快 7200 倍——现象是&quot;第一次中断来得莫名其妙地早，之后就正常了&quot;。HAL 在 <code>TIM_Base_SetConfig()</code> 末尾写了 <code>TIMx-&gt;EGR = TIM_EGR_UG;</code>，所以你不用管；自己写寄存器时漏掉这句就会踩。</p>
+<p><strong><code>SR</code> 的 <code>UIF</code> 是&quot;写 0 清&quot;</strong>，和 EXTI 的 <code>PR</code>（写 1 清）正好相反。这是新手最容易记混的一对：<code>EXTI-&gt;PR = mask;</code> 清标志，<code>TIMx-&gt;SR = ~mask;</code> 清标志。HAL 的 <code>__HAL_TIM_CLEAR_IT(htim, TIM_IT_UPDATE)</code> 展开就是后者。忘了清 → 返回后 <code>UIF</code> 还是 1，立刻又进一次，<strong>中断风暴</strong>，和 EXTI 不清 <code>PR</code> 一个后果。</p>
+<p><strong>72MHz 是怎么来的：APB1 上的定时器时钟 ×2</strong>。<code>RCC-&gt;CFGR</code> 的 <code>PPRE1</code>（bit10:8）决定 APB1 的分频。本工程 <code>APB1CLKDivider = RCC_HCLK_DIV2</code>，所以 <code>PCLK1 = 36MHz</code>；而<strong>只要 APB1 的分频不是 1，挂在 APB1 上的定时器时钟就自动 ×2</strong>：</p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>f</mi><mrow><mi>T</mi><mi>I</mi><mi>M</mi><mn>2</mn><mi mathvariant="normal">/</mi><mn>3</mn><mi mathvariant="normal">/</mi><mn>4</mn></mrow></msub><mo>=</mo><mrow><mo fence="true">{</mo><mtable rowspacing="0.36em" columnalign="left left" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mi>P</mi><mi>C</mi><mi>L</mi><mi>K</mi><mn>1</mn><mo separator="true">,</mo></mrow></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mi>P</mi><mi>P</mi><mi>R</mi><mi>E</mi><mn>1</mn><mo>=</mo><mn>1</mn></mrow></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mn>2</mn><mo>×</mo><mi>P</mi><mi>C</mi><mi>L</mi><mi>K</mi><mn>1</mn><mo separator="true">,</mo></mrow></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mi>P</mi><mi>P</mi><mi>R</mi><mi>E</mi><mn>1</mn><mo mathvariant="normal">≠</mo><mn>1</mn></mrow></mstyle></mtd></mtr></mtable></mrow><mo>=</mo><mn>2</mn><mo>×</mo><mn>36</mn><mtext> </mtext><mtext>MHz</mtext><mo>=</mo><mn>72</mn><mtext> </mtext><mtext>MHz</mtext></mrow><annotation encoding="application/x-tex">f_{TIM2/3/4} = \begin{cases} PCLK1, &amp; PPRE1 = 1 \\ 2 \times PCLK1, &amp; PPRE1 \ne 1 \end{cases} = 2 \times 36\,\text{MHz} = 72\,\text{MHz}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1.0496em;vertical-align:-0.3552em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.10764em;">f</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3448em;"><span style="top:-2.5198em;margin-left:-0.1076em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.13889em;">T</span><span class="mord mathnormal mtight" style="margin-right:0.07847em;">I</span><span class="mord mathnormal mtight" style="margin-right:0.10903em;">M</span><span class="mord mtight">2/3/4</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.3552em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:3em;vertical-align:-1.25em;"></span><span class="minner"><span class="mopen delimcenter" style="top:0em;"><span class="delimsizing size4">{</span></span><span class="mord"><span class="mtable"><span class="col-align-l"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.69em;"><span style="top:-3.69em;"><span class="pstrut" style="height:3.008em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.07153em;">PC</span><span class="mord mathnormal">L</span><span class="mord mathnormal" style="margin-right:0.07153em;">K</span><span class="mord">1</span><span class="mpunct">,</span></span></span><span style="top:-2.25em;"><span class="pstrut" style="height:3.008em;"></span><span class="mord"><span class="mord">2</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord mathnormal" style="margin-right:0.07153em;">PC</span><span class="mord mathnormal">L</span><span class="mord mathnormal" style="margin-right:0.07153em;">K</span><span class="mord">1</span><span class="mpunct">,</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.19em;"><span></span></span></span></span></span><span class="arraycolsep" style="width:1em;"></span><span class="col-align-l"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.69em;"><span style="top:-3.69em;"><span class="pstrut" style="height:3.008em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.05764em;">PPRE</span><span class="mord">1</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord">1</span></span></span><span style="top:-2.25em;"><span class="pstrut" style="height:3.008em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.05764em;">PPRE</span><span class="mord">1</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel"><span class="mrel"><span class="mord vbox"><span class="thinbox"><span class="rlap"><span class="strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="inner"><span class="mord"><span class="mrel"></span></span></span><span class="fix"></span></span></span></span></span><span class="mrel">=</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.19em;"><span></span></span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">2</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">36</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord text"><span class="mord">MHz</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">72</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord text"><span class="mord">MHz</span></span></span></span></span></span></p>
+<p>TIM1 挂在 APB2 上，<code>PPRE2</code> 不分频，<code>PCLK2 = 72MHz</code>，同样是 72MHz。所以&quot;所有定时器都是 72MHz&quot;是<strong>两条不同路径碰巧同值</strong>，不是笔误：APB1 靠 ×2 补回来，APB2 本来就没分频。哪天你把 <code>APB1CLKDivider</code> 改成 <code>DIV1</code>，TIM2/3/4 的时钟会立刻变成 36MHz，PSC/ARR 全都要重算（定时时间凭空变长一倍）。</p>
+<p><strong><code>HAL_TIM_Base_Init()</code> 到底改了哪几位</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>结构体字段</th>
+<th>写到的寄存器</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Init.ClockDivision</code></td>
+<td><code>CR1</code> 的 bit9:8 <code>CKD</code></td>
+</tr>
+<tr>
+<td><code>Init.CounterMode</code></td>
+<td><code>CR1</code> 的 bit4 <code>DIR</code>、bit6:5 <code>CMS</code></td>
+</tr>
+<tr>
+<td><code>Init.AutoReloadPreload</code></td>
+<td><code>CR1</code> 的 bit7 <code>ARPE</code></td>
+</tr>
+<tr>
+<td><code>Init.Period</code></td>
+<td><code>ARR</code></td>
+</tr>
+<tr>
+<td><code>Init.Prescaler</code></td>
+<td><code>PSC</code></td>
+</tr>
+<tr>
+<td>（配置收尾）</td>
+<td><code>EGR = UG</code>，让上面两个值立刻生效</td>
+</tr>
+</tbody></table>
+<p>它<strong>不碰 <code>CNT</code>、不置 <code>CEN</code>、不开 <code>UIE</code></strong>。所以 <code>MX_TIM3_Init()</code> 执行完，定时器还是停着的：<code>CNT</code> 一动不动，中断一次都不来。必须再调 <code>HAL_TIM_Base_Start_IT()</code>（<code>DIER |= UIE</code>、<code>CR1 |= CEN</code>）才真正跑起来。</p>
+<p><strong>更新中断的完整链路</strong>：</p>
+<pre><code class="language-text">CNT 数到 ARR → 硬件把 CNT 清 0、置 SR 的 UIF
+  → DIER 的 UIE = 1，且 NVIC 里 TIM3 中断已使能
+      → TIM3_IRQHandler()                  /* stm32f1xx_it.c */
+          → HAL_TIM_IRQHandler(&amp;htim3)     /* 判断 UIF、清 UIF、按事件类型分发 */
+              → HAL_TIM_PeriodElapsedCallback(&amp;htim3)   /* 你写的，App/Src/blink.c */
+</code></pre>
+<p><code>HAL_TIM_IRQHandler()</code> 里是&quot;先 <code>__HAL_TIM_GET_FLAG()</code> 判断，成立才进回调&quot;，而且它进来第一件事就是清 <code>UIF</code>——所以<strong>你写回调时不用管标志位</strong>，这一点和 s8 的 EXTI 一致（清理都在 HAL 里、都在你的回调之前）。</p>
+
+<section class="callout warn"><h3 class="callout-title">定错了会看到什么</h3><table>
+<thead>
+<tr>
+<th>现象</th>
+<th>最可能的原因（寄存器层）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CNT</code> 在跑但一次中断都不进</td>
+<td>只调了 <code>Start</code>，<code>DIER</code> 的 <code>UIE</code> 没置 1</td>
+</tr>
+<tr>
+<td><code>UIF</code> 一直是 1、CPU 反复进 ISR</td>
+<td><code>SR</code> 没清（写 0 才清，别写成写 1）</td>
+</tr>
+<tr>
+<td>第一次中断来得特别早，之后正常</td>
+<td><code>EGR</code> 的 <code>UG</code> 没写，PSC 未生效</td>
+</tr>
+<tr>
+<td>频率整整差 2 倍</td>
+<td>APB1 分频与预想不符，定时器时钟不是 72MHz</td>
+</tr>
+<tr>
+<td>频率差 7200 倍</td>
+<td><code>PSC</code> 写成 0（不分频），忘了&quot;写 N = N+1 分频&quot;</td>
+</tr>
+</tbody></table>
 </section>
 <hr>
 <h2 id="sec-3">3. 算一遍：1 秒定时</h2>
@@ -720,6 +864,177 @@ void Error_Handler(void)
 <p><strong>为什么 <code>Blink_Init()</code> 单独拿出来</strong>：上电时定时器还没跑，LED 的初始状态必须由软件定死；否则 PC13/PB0/PB1 复位后的默认电平会让三个灯全亮或乱亮一下。</p>
 <p><strong>哪些没写</strong>：<code>MX_TIM2_Init()</code> / <code>MX_TIM3_Init()</code> / <code>MX_TIM4_Init()</code>、各自的 <code>HAL_TIM_Base_MspInit()</code>（开时钟、配 NVIC）、<code>stm32f1xx_it.c</code> 里的 <code>TIM2_IRQHandler</code> / <code>TIM3_IRQHandler</code> / <code>TIM4_IRQHandler</code>，全部由 CubeMX 生成。手写它们只会和生成代码重复定义。</p>
 </section>
+<h2 id="sec-9">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>先看总表（顺序就是上电后实际执行的顺序），再逐条拆：</p>
+<table>
+<thead>
+<tr>
+<th>调用</th>
+<th>实际动作</th>
+<th>碰的寄存器/地址</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>__HAL_RCC_TIM3_CLK_ENABLE()</code></td>
+<td><code>RCC-&gt;APB1ENR</code> bit1 置 1</td>
+<td><code>RCC-&gt;APB1ENR</code></td>
+</tr>
+<tr>
+<td><code>MX_TIM3_Init()</code></td>
+<td>填 <code>htim3</code> 结构体，然后交给下面几个函数</td>
+<td>不直接写寄存器</td>
+</tr>
+<tr>
+<td><code>HAL_TIM_Base_Init()</code></td>
+<td>写 <code>CR1</code>（CKD/DIR/CMS/ARPE）、<code>ARR</code>、<code>PSC</code>、<code>EGR</code></td>
+<td><code>TIM3-&gt;CR1/ARR/PSC/EGR</code></td>
+</tr>
+<tr>
+<td><code>HAL_TIM_ConfigClockSource()</code></td>
+<td>选内部时钟：清 <code>SMCR</code> 的 <code>SMS/TS/ECE</code></td>
+<td><code>TIM3-&gt;SMCR</code></td>
+</tr>
+<tr>
+<td><code>HAL_TIMEx_MasterConfigSynchronization()</code></td>
+<td><code>CR2</code> 的 <code>MMS</code> = 000，<code>SMCR</code> 的 <code>MSM</code> = 0</td>
+<td><code>TIM3-&gt;CR2</code>、<code>SMCR</code></td>
+</tr>
+<tr>
+<td><code>HAL_TIM_Base_MspInit()</code></td>
+<td>开时钟 + 配 NVIC</td>
+<td><code>RCC-&gt;APB1ENR</code>、<code>NVIC-&gt;IP[29]</code>、<code>NVIC-&gt;ISER[0]</code></td>
+</tr>
+<tr>
+<td><code>HAL_TIM_Base_Start_IT()</code></td>
+<td>`DIER</td>
+<td>= UIE<code>，</code>CR1</td>
+</tr>
+<tr>
+<td><code>TIM3_IRQHandler()</code></td>
+<td>一行转发</td>
+<td>无（挂起位硬件自动清）</td>
+</tr>
+<tr>
+<td><code>HAL_TIM_IRQHandler()</code></td>
+<td>判断并清 <code>UIF</code>，分发到回调</td>
+<td><code>TIM3-&gt;SR</code></td>
+</tr>
+<tr>
+<td><code>HAL_TIM_PeriodElapsedCallback()</code></td>
+<td>你的业务：计数 + 翻灯</td>
+<td><code>GPIOC-&gt;BSRR</code></td>
+</tr>
+<tr>
+<td><code>Blink_Init()</code></td>
+<td>先把 LED 置灭</td>
+<td><code>GPIOC-&gt;BSRR</code></td>
+</tr>
+</tbody></table>
+<h3>第 1 句：<code>MX_TIM3_Init()</code> 里的结构体</h3>
+<pre><code class="language-c">htim3.Instance               = TIM3;                                /* 只决定后面往哪个基地址写 */
+htim3.Init.Prescaler         = 7199;                                /* → PSC */
+htim3.Init.CounterMode       = TIM_COUNTERMODE_UP;                  /* → CR1 的 DIR = 0 */
+htim3.Init.Period            = 9999;                                /* → ARR */
+htim3.Init.ClockDivision     = TIM_CLOCKDIVISION_DIV1;              /* → CR1 的 CKD = 00 */
+htim3.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;       /* → CR1 的 ARPE = 1 */
+</code></pre>
+<ul>
+<li>做什么：把参数塞进一个结构体，<strong>本身不碰硬件</strong>。</li>
+<li>寄存器：无。真正写寄存器的是紧接着的 <code>HAL_TIM_Base_Init(&amp;htim3)</code>。</li>
+<li>为什么留 <code>Instance</code> 这一项：HAL 的所有函数都靠它算出基地址（<code>TIM3</code> 就是 <code>0x4000_0400</code>），换定时器只改这一行。</li>
+<li>写错会怎样：<code>Instance</code> 写成 <code>TIM3</code> 而启动的是 <code>&amp;htim2</code> → 参数和实际跑的定时器错位，现象是&quot;改了 PSC 频率没变&quot;。</li>
+</ul>
+<h3>第 2 句：<code>HAL_TIM_Base_Init(&amp;htim3)</code> → <code>TIM_Base_SetConfig()</code></h3>
+<pre><code class="language-c">TIM3-&gt;CR1 = (TIM3-&gt;CR1 &amp; ~(TIM_CR1_DIR | TIM_CR1_CMS)) | 0;         /* 向上计数 */
+TIM3-&gt;CR1 = (TIM3-&gt;CR1 &amp; ~TIM_CR1_CKD) | TIM_CLOCKDIVISION_DIV1;    /* CKD = 00 */
+TIM3-&gt;ARR = 9999;
+TIM3-&gt;PSC = 7199;
+TIM3-&gt;CR1 = (TIM3-&gt;CR1 &amp; ~TIM_CR1_ARPE) | TIM_CR1_ARPE;             /* ARPE = 1 */
+TIM3-&gt;EGR = TIM_EGR_UG;                                             /* 立刻装载 */
+</code></pre>
+<ul>
+<li>做什么：把这五个值真正写进寄存器，末尾用 <code>UG</code> 让它们立即生效。</li>
+<li>寄存器：<code>CR1</code>、<code>ARR</code>、<code>PSC</code>、<code>EGR</code>。</li>
+<li>为什么不直接赋值 <code>CR1 = ...</code>：<code>CR1</code> 里还有 <code>CEN</code> 等别的位，HAL 一律先读、清目标位、再写回。</li>
+<li>写错会怎样：把 <code>Period</code> 写 10000 而不是 9999 → 周期变成 10001 个计数，1 秒慢 0.01%（一天差 8 秒）；把 <code>ARPE</code> 关掉 → 运行中改 <code>ARR</code> 会出一个超长周期（§5）。</li>
+</ul>
+<h3>第 3~4 句：<code>HAL_TIM_ConfigClockSource()</code> / <code>HAL_TIMEx_MasterConfigSynchronization()</code></h3>
+<pre><code class="language-c">/* TIM_CLOCKSOURCE_INTERNAL：内部时钟，把从模式清零 */
+TIM3-&gt;SMCR &amp;= ~(TIM_SMCR_SMS | TIM_SMCR_TS | TIM_SMCR_ECE);
+/* TIM_TRGO_RESET + 主从模式关 */
+TIM3-&gt;CR2  &amp;= ~TIM_CR2_MMS;        /* bit6:4 = 000：TRGO = 复位 */
+TIM3-&gt;SMCR &amp;= ~TIM_SMCR_MSM;       /* bit7 = 0 */
+</code></pre>
+<ul>
+<li>做什么：决定&quot;谁来驱动 CNT&quot;（内部 72MHz）和&quot;要不要输出触发信号给别人&quot;。</li>
+<li>寄存器：<code>SMCR</code>（从模式，<code>SMS</code> bit2:0 / <code>TS</code> bit6:4）、<code>CR2</code>（<code>MMS</code> bit6:4）。</li>
+<li>为什么两个都要调：CubeMX 生成的初始化里默认都调一遍，保证定时器不会因为上一次的残留配置跑在从模式。</li>
+<li>写错会怎样：<code>SMS</code> 被写成非 0（例如被别的代码设成&quot;外部时钟模式&quot;）→ <code>CNT</code> 完全不涨，<code>CNT</code> 停着、中断不来，查半天以为是 <code>PSC</code> 算错。</li>
+</ul>
+<h3>第 5 句：<code>HAL_TIM_Base_MspInit()</code>（生成代码，<code>stm32f1xx_hal_msp.c</code>）</h3>
+<pre><code class="language-c">__HAL_RCC_TIM3_CLK_ENABLE();                       /* RCC-&gt;APB1ENR |= (1 &lt;&lt; 1) */
+HAL_NVIC_SetPriority(TIM3_IRQn, 0, 0);             /* NVIC-&gt;IP[29]（TIM3_IRQn = 29）*/
+HAL_NVIC_EnableIRQ(TIM3_IRQn);                     /* NVIC-&gt;ISER[0] bit29 */
+</code></pre>
+<ul>
+<li>做什么：开定时器时钟 + 把它的中断接到 NVIC。</li>
+<li>寄存器：<code>RCC-&gt;APB1ENR</code>、<code>NVIC-&gt;IP[29]</code>、<code>NVIC-&gt;ISER[0]</code>。</li>
+<li>为什么在这里而不是 <code>main.c</code>：MSP（MCU Support Package）就是&quot;外设依赖的底层配置&quot;，CubeMX 把它放在单独文件里，重新生成不会冲掉你的业务代码。</li>
+<li>写错会怎样：CubeMX 里没勾 NVIC 的 <code>TIM3 global interrupt</code> → 这句 <code>EnableIRQ</code> 不生成，<code>UIF</code> 一直置 1、灯不闪。</li>
+</ul>
+<h3>第 6 句：<code>HAL_TIM_Base_Start_IT(&amp;htim3)</code></h3>
+<pre><code class="language-c">__HAL_TIM_ENABLE_IT(&amp;htim3, TIM_IT_UPDATE);    /* TIM3-&gt;DIER |= (1 &lt;&lt; 0)：UIE */
+__HAL_TIM_ENABLE(&amp;htim3);                      /* TIM3-&gt;CR1  |= (1 &lt;&lt; 0)：CEN */
+</code></pre>
+<ul>
+<li>做什么：开更新中断 + 启动计数，两句，顺序不能反。</li>
+<li>寄存器：<code>DIER</code> 的 bit0、<code>CR1</code> 的 bit0。</li>
+<li>为什么必须带 <code>_IT</code>：不带 <code>_IT</code> 的 <code>HAL_TIM_Base_Start()</code> 只置 <code>CEN</code>，<code>UIF</code> 会一直涨但没人理——现象是&quot;CNT 在跑、灯不闪&quot;，非常好认。</li>
+<li>写错会怎样：先置 <code>CEN</code> 再置 <code>UIE</code> 也没问题，但如果两句都不写，前面的配置再完美也只是&quot;配好了一台不启动的马达&quot;。</li>
+</ul>
+<h3>第 7~9 句：<code>TIM3_IRQHandler()</code> → <code>HAL_TIM_IRQHandler()</code> → 回调</h3>
+<pre><code class="language-c">void TIM3_IRQHandler(void)              /* stm32f1xx_it.c */
+{
+  HAL_TIM_IRQHandler(&amp;htim3);
+}
+
+void HAL_TIM_IRQHandler(TIM_HandleTypeDef *htim)
+{
+  if (__HAL_TIM_GET_FLAG(htim, TIM_FLAG_UPDATE) != RESET)   /* 读 SR 的 UIF */
+  {
+    if (__HAL_TIM_GET_IT_SOURCE(htim, TIM_IT_UPDATE) != RESET)  /* 读 DIER 的 UIE */
+    {
+      __HAL_TIM_CLEAR_IT(htim, TIM_IT_UPDATE);              /* SR 的 UIF 写 0 */
+      HAL_TIM_PeriodElapsedCallback(htim);                  /* 分发给你 */
+    }
+  }
+}
+</code></pre>
+<ul>
+<li>做什么：判断是哪个事件、清标志、再调你的回调。三道判断缺一不可。</li>
+<li>寄存器：读 <code>SR</code>、读 <code>DIER</code>、写 <code>SR</code>。</li>
+<li>为什么清标志必须在回调之前：先清再干活，即使回调里耗时较长，也不会在返回时&quot;重入&quot;一次（EXTI 也是同样的顺序）。</li>
+<li>写错会怎样：自己在回调里再清一次 <code>UIF</code> 不会出错，但如果你绕过 HAL 直接写 <code>TIM3_IRQHandler</code> 又忘了清 → 中断风暴，主循环一行都跑不到。</li>
+</ul>
+<h3>第 10 句：<code>HAL_TIM_PeriodElapsedCallback()</code></h3>
+<pre><code class="language-c">if (htim-&gt;Instance == TIM3) { g_tim3_cnt++; HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13); }
+</code></pre>
+<ul>
+<li>做什么：所有定时器的更新中断都汇到这里，用 <code>Instance</code> 分辨是谁。</li>
+<li>寄存器：<code>GPIOC-&gt;BSRR</code>（翻转最终落到这里）。</li>
+<li>为什么必须判断 <code>Instance</code>：HAL 只提供一个全局回调；不判断的话，TIM2 做 PWM 时的更新事件也会来翻 LED。</li>
+<li>写错会怎样：写成 <code>if (htim == &amp;htim3)</code> 也行，但更常见的错是<strong>漏了判断</strong>——现象是&quot;一个定时器在跑，两个灯一起闪&quot;。</li>
+</ul>
+<h3>第 11 句：<code>Blink_Init()</code></h3>
+<pre><code class="language-c">HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);   /* GPIOC-&gt;BSRR = 1 &lt;&lt; 13 */
+</code></pre>
+<ul>
+<li>做什么：上电先把 LED 置成&quot;灭&quot;，让初始状态由代码定死。</li>
+<li>寄存器：<code>GPIOC-&gt;BSRR</code>。</li>
+<li>为什么单独一个函数：<code>MX_GPIO_Init()</code> 里虽然也写了一次，但那属于 CubeMX 生成的内容，重新生成可能变；放在 App 层是&quot;业务要求的初始状态&quot;。</li>
+<li>写错会怎样：不写 → PC13 复位后输出低（低电平点亮），上电先亮一下再进入 1 秒闪的节奏，容易误判成&quot;程序跑飞了&quot;。</li>
+</ul>
+<hr>
 
 <section class="callout exercise"><h3 class="callout-title">练习 1：算参数</h3><p>要产生 10kHz 的定时中断（每 100μs 一次），PSC 和 ARR 怎么配？要求 PSC 尽可能小。</p>
 
@@ -755,7 +1070,7 @@ void Error_Handler(void)
 <p><strong>这个练习的意义</strong>：定时器&quot;定时准&quot;是相对的。做时钟产品必须考虑晶振精度和温度漂移，这是硬件问题，软件补不了。</p>
 </div></details></section>
 <hr>
-<h2 id="sec-9">附：PPT 原图对照</h2>
+<h2 id="sec-10">附：PPT 原图对照</h2>
 <p><img src="../assets/ppt/057.png" alt="PPT · 定时中断基本结构"></p>
 <p><em>PPT 第 57 页：定时中断的基本结构，和正文第 2 节的三部件图完全对应，只是把时钟源和更新事件的两条支路也画全了。</em></p>
 <p><img src="../assets/ppt/058.png" alt="PPT · 预分频器时序"></p>
@@ -764,7 +1079,7 @@ void Error_Handler(void)
 <p><em>PPT 第 59 页：计数器溢出时序。能看清 CNT 数到 ARR 后清零、同时产生更新事件的全过程。</em></p>
 <p><img src="../assets/ppt/061.png" alt="PPT · 计数器有预装时序"></p>
 <p><em>PPT 第 61 页：有预装载和无预装载的对比波形。这页比文字更能说明&quot;为什么中途改 ARR 会多出一个超长周期&quot;。</em></p>
-<h2 id="sec-10">9. 本课小结</h2>
+<h2 id="sec-11">9. 本课小结</h2>
 <ul>
 <li>定时器本质是计数器：PSC 分频 → CNT 计数 → 到 ARR 清零并产生更新事件。</li>
 <li><strong>两个 +1 必须记住</strong>：实际分频 = PSC+1，实际周期数 = ARR+1。</li>

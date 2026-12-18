@@ -23,7 +23,7 @@
     <span class="badge ghost">60 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. SysTick 是什么</a></li><li><a href="#sec-2">2. HAL 在 HAL_Init() 里做了什么</a></li><li><a href="#sec-3">3. HAL_Delay 的两个致命缺陷</a></li><li><a href="#sec-4">4. 解法：时间戳差值法</a></li><li><a href="#sec-5">5. 三任务并行：把框架搭起来</a></li><li><a href="#sec-6">6. 动手项目</a></li><li><a href="#sec-7">7. 本课小结</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. SysTick 是什么</a></li><li><a href="#sec-2">2. HAL 在 HAL_Init() 里做了什么</a></li><li><a href="#sec-3">3. HAL_Delay 的两个致命缺陷</a></li><li><a href="#sec-4">4. 解法：时间戳差值法</a></li><li><a href="#sec-5">5. 三任务并行：把框架搭起来</a></li><li><a href="#sec-6">6. 动手项目</a></li><li><a href="#sec-7">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-8">7. 本课小结</a></li></ol></nav>
   
 <section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
 <li><code>Core/Inc/main.h</code>（引脚标号宏，不手写）</li>
@@ -43,12 +43,15 @@
 </section>
 <h2 id="sec-0">这一课要解决的问题</h2>
 
-<section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：说清 SysTick 的三个寄存器怎么工作；解释 <code>HAL_Delay</code> 的实现和两个致命缺陷；用&quot;时间戳差值法&quot;写出同时跑三个周期任务的非阻塞框架；知道 49 天溢出的坑怎么绕。</p>
+<section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：说清 SysTick 的四个寄存器怎么工作；解释 <code>HAL_Delay</code> 的实现和两个致命缺陷；用&quot;时间戳差值法&quot;写出同时跑三个周期任务的非阻塞框架；知道 49 天溢出的坑怎么绕。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>前面的代码里，<code>HAL_Delay(500)</code> 已经用了三次，但它是<strong>阻塞</strong>的。这一课把这件事解决掉，顺便把&quot;中断&quot;的门推开一条缝。</p>
 <hr>
 <h2 id="sec-1">1. SysTick 是什么</h2>
-<p>SysTick 是 <strong>Cortex-M3 内核自带</strong>的定时器，不属于任何厂商的外设。它只有三个寄存器：</p>
+<p>SysTick 是 <strong>Cortex-M3 内核自带</strong>的定时器，不属于任何厂商的外设。它有四个寄存器，排在一起，从 <code>0xE000_E010</code> 开始：</p>
 <table>
 <thead>
 <tr>
@@ -67,6 +70,10 @@
 <tr>
 <td><code>CTRL</code></td>
 <td>控制：使能、时钟源选择、中断使能</td>
+</tr>
+<tr>
+<td><code>CALIB</code></td>
+<td>只读校准值（<code>TENMS</code>）。F103 上通常读回 0，本课不用，认识它就行</td>
 </tr>
 </tbody></table>
 <p>工作方式：<code>VAL</code> 从 <code>LOAD</code> 开始<strong>递减</strong>到 0 → 产生一次中断 → 自动重装 <code>LOAD</code> → 继续。</p>
@@ -114,6 +121,100 @@
 <p>要 1000 次计数（1ms），就填 999。填 1000 会变成 1001 次，慢 0.1%。</p>
 <p>这个&quot;+1&quot;在定时器和 SysTick 里到处都是，是计算题最常见的失分点。记住：<strong>寄存器值 = 想要的计数次数 − 1</strong>；LOAD/ARR 都要减 1。</p>
 </section>
+<h3>底层原理（HAL 视角）</h3>
+<p>SysTick 的四个寄存器是连着的，基地址 <code>0xE000_E010</code>，在内核私有外设区，<strong>不走 APB 总线</strong>（所以开不开 RCC 时钟都和它无关）：</p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>地址</th>
+<th>位域</th>
+<th>一句话</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CTRL</code></td>
+<td><code>0xE000_E010</code></td>
+<td>bit0 <code>ENABLE</code>、bit1 <code>TICKINT</code>、bit2 <code>CLKSOURCE</code>、bit16 <code>COUNTFLAG</code>（只读）</td>
+<td>开不开、要不要中断、用哪个时钟</td>
+</tr>
+<tr>
+<td><code>LOAD</code></td>
+<td><code>0xE000_E014</code></td>
+<td>只有低 24 位有效（<code>RELOAD</code>）</td>
+<td>从多少开始倒数</td>
+</tr>
+<tr>
+<td><code>VAL</code></td>
+<td><code>0xE000_E018</code></td>
+<td>低 24 位</td>
+<td>现在数到几；<strong>写任意值 = 清零</strong></td>
+</tr>
+<tr>
+<td><code>CALIB</code></td>
+<td><code>0xE000_E01C</code></td>
+<td>bit23:0 <code>TENMS</code>、bit30 <code>SKEW</code>、bit31 <code>NOREF</code></td>
+<td>只读校准值，F103 上通常读回 0，本课不用</td>
+</tr>
+</tbody></table>
+<p><code>CTRL</code> 里真正要管的就三位：</p>
+<table>
+<thead>
+<tr>
+<th>位</th>
+<th>名字</th>
+<th>置 1 的意思</th>
+<th>写错会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>bit0</td>
+<td><code>ENABLE</code></td>
+<td>计数器开始跑</td>
+<td>不置 1：<code>VAL</code> 永远是 0，<code>uwTick</code> 不涨，<code>HAL_Delay</code> 死等</td>
+</tr>
+<tr>
+<td>bit1</td>
+<td><code>TICKINT</code></td>
+<td>数到 0 时产生中断</td>
+<td>不置 1：计数器照跑、<code>VAL</code> 照样回绕，但 <code>SysTick_Handler</code> 一次都不进</td>
+</tr>
+<tr>
+<td>bit2</td>
+<td><code>CLKSOURCE</code></td>
+<td>用内核时钟 <code>HCLK</code> = 72MHz；清 0 改用 <code>HCLK/8</code> = 9MHz</td>
+<td>配成 0 而 <code>LOAD</code> 还按 72MHz 算：一个 tick 变 8ms，<code>HAL_Delay(500)</code> 要等 4 秒</td>
+</tr>
+</tbody></table>
+<p><strong>为什么 <code>LOAD</code> 要填「次数 − 1」</strong>：计数器从 <code>LOAD</code> 数到 0 是<strong>闭区间</strong>，<code>LOAD</code>、<code>LOAD−1</code>、…、1、0 一共 <code>LOAD+1</code> 个数。要 72000 个 72MHz 周期（= 1ms），就填 71999；填 72000 会变成 72001 次，慢 0.0014%。</p>
+<p><strong>为什么单次最多只能定时 233ms</strong>：<code>LOAD</code> 只有 24 位，最大 <code>0x00FF_FFFF</code> = 16777215，共 16777216 个周期：</p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>T</mi><mrow><mi>m</mi><mi>a</mi><mi>x</mi></mrow></msub><mo>=</mo><mfrac><mrow><mn>16</mn><mtext> </mtext><mn>777</mn><mtext> </mtext><mn>216</mn></mrow><mrow><mn>72</mn><mtext> </mtext><mn>000</mn><mtext> </mtext><mn>000</mn></mrow></mfrac><mo>≈</mo><mn>0.233</mn><mtext> s</mtext></mrow><annotation encoding="application/x-tex">T_{max} = \frac{16\,777\,216}{72\,000\,000} \approx 0.233\text{ s}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.13889em;">T</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.1389em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">ma</span><span class="mord mathnormal mtight">x</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.0074em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3214em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">72</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">16</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">777</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">216</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">0.233</span><span class="mord text"><span class="mord"> s</span></span></span></span></span></span></p>
+<p>所以 SysTick 天生做不了&quot;一次等 1 秒&quot;——<code>HAL_Delay(1000)</code> 是靠<strong>累计 1000 次 1ms 中断</strong>实现的。同理，想做 500ms 的&quot;一次定时&quot;，只能让中断记数（<code>if (++n &gt;= 500)</code>），不能改 <code>LOAD</code>。</p>
+<p><code>HAL_Init()</code> 里那几行配置，写成寄存器就是：</p>
+<pre><code class="language-c">/* HAL_SYSTICK_Config(SystemCoreClock / 1000) 的等价代码 */
+SysTick-&gt;LOAD = 72000 - 1;                    /* 0xE000_E014：72000 个周期 = 1ms */
+SysTick-&gt;VAL  = 0;                            /* 0xE000_E018：清零，顺手清 COUNTFLAG */
+SysTick-&gt;CTRL = SysTick_CTRL_CLKSOURCE_Msk    /* bit2 = 1，用 72MHz HCLK */
+              | SysTick_CTRL_TICKINT_Msk      /* bit1 = 1，数到 0 进中断 */
+              | SysTick_CTRL_ENABLE_Msk;      /* bit0 = 1，开始倒数 */
+
+SCB-&gt;SHP[11] = (uint8_t)(15U &lt;&lt; 4);           /* SysTick_IRQn = -1，优先级落在 SHPR3 的 bit31:24 */
+</code></pre>
+<p>SysTick 的优先级<strong>不在 <code>NVIC-&gt;IP[]</code> 里</strong>：<code>SysTick_IRQn</code> 是内核异常号 <strong>−1</strong>，<code>HAL_NVIC_SetPriority()</code> 遇到负数会改去写 <code>SCB-&gt;SHP[11]</code>（<code>SHPR3</code> 的 bit31:24，字节地址 <code>0xE000_ED23</code>）。<code>SVCall</code>、<code>PendSV</code> 同理。所以查&quot;为什么 SysTick 优先级没生效&quot;时，别在 <code>NVIC</code> 区找。</p>
+<p><code>uwTick</code> 这条链只有三个环节，而且<strong>没有第二个寄存器要碰</strong>：</p>
+<pre><code class="language-text">SysTick 数到 0（硬件置 COUNTFLAG、NVIC 挂起）
+  → SysTick_Handler()      /* Core/Src/stm32f1xx_it.c；进异常时挂起位由硬件自动清 */
+      → HAL_IncTick()      /* Drivers/.../stm32f1xx_hal.c：uwTick += uwTickFreq */
+          → uwTick         /* volatile uint32_t，开机以来的毫秒数 */
+              → HAL_GetTick()   /* 就一句 return uwTick; */
+                  → HAL_Delay() /* 忙等：反复比较 (HAL_GetTick() - tickstart) &lt; wait */
+</code></pre>
+<ul>
+<li><code>HAL_IncTick()</code> 是 <code>__weak</code> 函数，允许你重写（比如顺便喂狗）。重写时<strong>必须保留 <code>uwTick += uwTickFreq;</code></strong>，丢了它全工程的 <code>HAL_GetTick()</code> 都停在 0。</li>
+<li><code>uwTickFreq</code> 默认是 <code>HAL_TICK_FREQ_1KHZ</code>（值 1），所以&quot;1 个 tick = 1ms&quot;。<code>HAL_InitTick()</code> 的重装值 = <code>SystemCoreClock / (1000 / uwTickFreq)</code>；主频改了而没重算，延时就会整体按比例偏。</li>
+<li><strong>中断里不用清标志</strong>：SysTick 的 <code>COUNTFLAG</code> 只在读 <code>CTRL</code> 时有意义，中断挂起位在进入异常时由硬件清掉。这一点和 EXTI 的 <code>PR</code>（必须手写 1 清，s8 讲）正好相反，是最容易混的一处。</li>
+</ul>
+<p>为什么 <code>HAL_Init()</code> 必须写在 <code>SystemClock_Config()</code> 前面：<code>HAL_Init()</code> 这一次按复位后的 8MHz 算出 <code>LOAD = 7999</code>；紧接着 <code>SystemClock_Config()</code> 里的 <code>HAL_RCC_ClockConfig()</code> <strong>结尾会再调一次 <code>HAL_InitTick()</code></strong>，按新的 72MHz 重算成 71999。所以这个顺序是写死的。反过来说，如果你绕过 HAL、直接改 RCC 寄存器把主频抬上去，<code>LOAD</code> 仍停在按 8MHz 算的 7999——一个 tick 只剩 <code>8000/72MHz ≈ 111μs</code>，<code>HAL_Delay(1000)</code> 会只等约 111ms，所有时间相关的逻辑快 9 倍。</p>
 <hr>
 <h2 id="sec-2">2. HAL 在 <code>HAL_Init()</code> 里做了什么</h2>
 <pre><code class="language-text">HAL_Init()                                          /* Core/Src/main.c 第一句，CubeMX 生成 */
@@ -968,6 +1069,201 @@ void Error_Handler(void)
 <p><strong>哪些没写</strong>：<code>SysTick_Handler()</code> 在 <code>Core/Src/stm32f1xx_it.c</code>（内容只有 <code>HAL_IncTick()</code>），<code>HAL_Init()</code> 里的 1ms 配置也都由 CubeMX 生成；<code>APP_SCHED_MAX</code> 之外的动态增删、优先级、栈隔离都没有——那是 FreeRTOS 的活。</p>
 <p><strong>验收对照</strong>：Live Expressions 里同时放 <code>g_beat</code>、<code>uwTick</code>、<code>GPIOA-&gt;IDR</code> 的第 0 位；按住按键时第 0 位变 0，松手瞬间 <code>g_beat</code> 归零，而闪灯节奏完全不受影响。</p>
 </section>
+<h2 id="sec-7">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>先看总表（顺序就是上电后实际执行的顺序），再逐条拆：</p>
+<table>
+<thead>
+<tr>
+<th>调用</th>
+<th>实际动作</th>
+<th>碰的寄存器/地址</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HAL_Init()</code></td>
+<td>设优先级分组 + 配 1ms 时基 + 设 SysTick 优先级</td>
+<td><code>SCB-&gt;AIRCR</code>、<code>SysTick-&gt;LOAD/VAL/CTRL</code>、<code>SCB-&gt;SHP[11]</code></td>
+</tr>
+<tr>
+<td><code>HAL_GetTick()</code></td>
+<td><code>return uwTick;</code></td>
+<td>不碰硬件（读 SRAM 里的全局变量）</td>
+</tr>
+<tr>
+<td><code>HAL_Delay(n)</code></td>
+<td>忙等 <code>HAL_GetTick()</code> 的差值够 n</td>
+<td>同上，一个寄存器都不碰</td>
+</tr>
+<tr>
+<td><code>HAL_IncTick()</code></td>
+<td><code>uwTick += uwTickFreq;</code></td>
+<td>无</td>
+</tr>
+<tr>
+<td><code>SystemClock_Config()</code></td>
+<td>HSE + PLL×9、总线分频、Flash 等待</td>
+<td><code>RCC-&gt;CR</code>、<code>RCC-&gt;CFGR</code>、<code>FLASH-&gt;ACR</code></td>
+</tr>
+<tr>
+<td><code>__HAL_RCC_GPIOC_CLK_ENABLE()</code></td>
+<td>APB2ENR 的 bit4 置 1</td>
+<td><code>RCC-&gt;APB2ENR</code></td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_Init()</code></td>
+<td>按模式写 CRL/CRH 那 4 位</td>
+<td><code>GPIOC-&gt;CRL</code>、<code>GPIOA-&gt;CRL</code></td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_WritePin()</code></td>
+<td>置位写 BSRR 低位，复位写 BRR</td>
+<td><code>GPIOC-&gt;BSRR</code> / <code>BRR</code></td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_TogglePin()</code></td>
+<td>读 ODR 再写 BSRR</td>
+<td><code>GPIOC-&gt;ODR</code>、<code>BSRR</code></td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_ReadPin()</code></td>
+<td>读 IDR 的第 n 位</td>
+<td><code>GPIOA-&gt;IDR</code></td>
+</tr>
+<tr>
+<td><code>App_Sched_Init/Add/Run</code></td>
+<td>只读写 <code>s_tasks[]</code> 这个数组</td>
+<td>不碰硬件</td>
+</tr>
+</tbody></table>
+<h3>第 1 句：<code>HAL_Init()</code> —— 三件事，全在内核寄存器里</h3>
+<pre><code class="language-c">HAL_NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_4);   /* SCB-&gt;AIRCR：4 位全给抢占级 */
+HAL_InitTick(TICK_INT_PRIORITY);                      /* 见下一条 */
+</code></pre>
+<ul>
+<li>做什么：定优先级分组、把 SysTick 配成 1ms 中断、把它的优先级压到最低（15）。</li>
+<li>寄存器：<code>SCB-&gt;AIRCR</code>（写它要带 <code>0x05FA</code> 钥匙）、<code>SysTick</code> 的三个、<code>SCB-&gt;SHP[11]</code>。</li>
+<li>为什么：全工程的 <code>HAL_GetTick()</code> / <code>HAL_Delay()</code> 都靠这一个中断推进；分组决定后续所有 <code>HAL_NVIC_SetPriority</code> 怎么解释那个字节。</li>
+<li>写错会怎样：整句注释掉 → <code>uwTick</code> 恒为 0，<code>HAL_Delay</code> 死等，时间戳框架永远不触发（灯一次都不闪）。</li>
+</ul>
+<h3>第 2 句：<code>HAL_InitTick()</code> → <code>HAL_SYSTICK_Config()</code></h3>
+<pre><code class="language-c">HAL_SYSTICK_Config(SystemCoreClock / (1000U / uwTickFreq));   /* 72 000 000 / 1000 = 72000 */
+HAL_NVIC_SetPriority(SysTick_IRQn, 15, 0);
+</code></pre>
+<ul>
+<li>做什么：<code>HAL_SYSTICK_Config(72000)</code> 内部依次写 <code>LOAD = 72000 - 1</code>、<code>VAL = 0</code>、<code>CTRL = CLKSOURCE|TICKINT|ENABLE</code>。</li>
+<li>寄存器：<code>SysTick-&gt;LOAD/VAL/CTRL</code>；第二句写 <code>SCB-&gt;SHP[11]</code>（<code>SysTick_IRQn</code> 是 <strong>−1</strong>，属于内核异常，不落在 <code>NVIC-&gt;IP[]</code> 里）。</li>
+<li>为什么用 <code>SystemCoreClock</code> 而不是写死 72000：这个变量由 <code>SystemClock_Config()</code> 更新；写死的话，万一你以后把主频降到 36MHz，tick 就变成 2ms。</li>
+<li>写错会怎样：把 72000 直接当 <code>LOAD</code> 填进去 → 一个周期 72001 个时钟，慢 0.0014%（示波器看不出，做秒表一天差 1 秒多）。把优先级改成 0 → SysTick 每毫秒抢占一切中断，串口开始丢字节。</li>
+</ul>
+<h3>第 3 句：<code>HAL_GetTick()</code></h3>
+<pre><code class="language-c">__weak uint32_t HAL_GetTick(void) { return uwTick; }
+</code></pre>
+<ul>
+<li>做什么：返回开机以来的毫秒数。就一句。</li>
+<li>寄存器：<strong>没有</strong>。<code>uwTick</code> 是 <code>stm32f1xx_hal.c</code> 里的 <code>volatile uint32_t</code> 全局变量。</li>
+<li>为什么这么便宜：它只读一次内存（约几个周期），所以 <code>if (now - last &gt;= 500)</code> 这种判断放进主循环一点都不心疼。</li>
+<li>写错会怎样：自己另定义一个 <code>uint32_t tick;</code> 手工累加而忘了在中断里加 → 差值永远为 0，任务是&quot;永不触发&quot;；或者加了但没写 <code>volatile</code>，<code>while (HAL_GetTick() - t &lt; 500);</code> 可能被编译器优化成死循环。</li>
+</ul>
+<h3>第 4 句：<code>HAL_Delay()</code></h3>
+<pre><code class="language-c">uint32_t tickstart = HAL_GetTick();
+uint32_t wait      = Delay + (uint32_t)uwTickFreq;
+while ((HAL_GetTick() - tickstart) &lt; wait) { /* 空转 */ }
+</code></pre>
+<ul>
+<li>做什么：把&quot;现在&quot;记下来，然后死循环读 <code>uwTick</code> 直到差值够。</li>
+<li>寄存器：<strong>没有</strong>。这是纯软件等待，硬件只负责每 1ms 让 <code>uwTick</code> 加 1。</li>
+<li>为什么不能用 <code>for (i = 0; i &lt; 100000; i++);</code>：编译器可能直接删掉空循环，且循环次数和主频、优化等级强绑定。</li>
+<li>写错会怎样：在优先级高于 15 的中断里调用 → SysTick 抢不进来，<code>uwTick</code> 不动，死锁（本课 §3 缺陷二）。</li>
+</ul>
+<h3>第 5 句：<code>SysTick_Handler()</code> → <code>HAL_IncTick()</code></h3>
+<pre><code class="language-c">void SysTick_Handler(void) { HAL_IncTick(); }          /* stm32f1xx_it.c，CubeMX 生成 */
+void HAL_IncTick(void)     { uwTick += (uint32_t)uwTickFreq; }
+</code></pre>
+<ul>
+<li>做什么：每 1ms 让 <code>uwTick</code> 加 1。</li>
+<li>寄存器：<strong>不需要清任何标志</strong>。SysTick 的 <code>COUNTFLAG</code> 不用管，NVIC 的挂起位在进入异常时由硬件清掉。</li>
+<li>为什么单独一层 <code>HAL_IncTick</code>：它是 <code>__weak</code> 的，方便你在不改生成代码的前提下重写（例如顺便喂独立看门狗）。</li>
+<li>写错会怎样：把这个函数体改成空 → <code>uwTick</code> 不涨，<code>HAL_Delay</code>、本课所有任务、s8 的 20ms 消抖窗口全部失效（消抖判断变成&quot;永远超过 20ms&quot;，等于没消抖）。</li>
+</ul>
+<h3>第 6 句：<code>SystemClock_Config()</code> —— 谁把 8MHz 变成 72MHz</h3>
+<table>
+<thead>
+<tr>
+<th>语句</th>
+<th>寄存器动作</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>RCC_OscInitStruct.HSEState = RCC_HSE_ON</code></td>
+<td><code>RCC-&gt;CR</code> 的 bit16 <code>HSEON</code> 置 1，然后等 bit17 <code>HSERDY</code></td>
+</tr>
+<tr>
+<td><code>PLL.PLLMUL = RCC_PLL_MUL9</code></td>
+<td><code>RCC-&gt;CFGR</code> 的 bit21:18 <code>PLLMUL = 0111</code>（×9）</td>
+</tr>
+<tr>
+<td><code>PLL.PLLSource = HSE</code></td>
+<td><code>RCC-&gt;CFGR</code> bit16 <code>PLLSRC = 1</code></td>
+</tr>
+<tr>
+<td><code>AHBCLKDivider = DIV1</code> / <code>APB1 = DIV2</code> / <code>APB2 = DIV1</code></td>
+<td><code>RCC-&gt;CFGR</code> 的 <code>HPRE</code>(bit7:4)、<code>PPRE1</code>(bit10:8)、<code>PPRE2</code>(bit13:11)</td>
+</tr>
+<tr>
+<td><code>SYSCLKSource = PLLCLK</code></td>
+<td><code>RCC-&gt;CFGR</code> bit1:0 <code>SW = 10</code>，等 bit3:2 <code>SWS</code> 跟上</td>
+</tr>
+<tr>
+<td><code>FLASH_LATENCY_2</code></td>
+<td><code>FLASH-&gt;ACR</code> 的 bit2:0 <code>LATENCY = 010</code>（72MHz 需要 2 个等待周期）</td>
+</tr>
+</tbody></table>
+<ul>
+<li>为什么 <code>APB1 = DIV2</code> 不影响定时器：<code>PCLK1 = 36MHz</code>，但 APB1 分频 ≠ 1 时定时器时钟会 ×2，TIM2/3/4 仍是 72MHz（s9 细讲）。SysTick 用的是 <code>HCLK</code>，和 APB1 无关，始终 72MHz。</li>
+<li>写错会怎样：<code>FLASH_LATENCY</code> 给少了 → 高频下取指出错，表现为随机 HardFault；把顺序写成先切 <code>SW</code> 再开 PLL → 切换失败，<code>HAL_RCC_ClockConfig</code> 返回错误，进 <code>Error_Handler()</code> 死循环。</li>
+</ul>
+<h3>第 7~8 句：<code>MX_GPIO_Init()</code> 里那几条</h3>
+<pre><code class="language-c">__HAL_RCC_GPIOA_CLK_ENABLE();       /* RCC-&gt;APB2ENR |= (1&lt;&lt;2) */
+__HAL_RCC_GPIOC_CLK_ENABLE();       /* RCC-&gt;APB2ENR |= (1&lt;&lt;4) */
+HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);  /* GPIOC-&gt;BSRR = 1&lt;&lt;13：先写电平 */
+HAL_GPIO_Init(GPIOC, &amp;GPIO_InitStruct);               /* GPIOC-&gt;CRH 的 bit23:20 ← 0b0010 */
+</code></pre>
+<ul>
+<li>为什么先 <code>WritePin</code> 再 <code>Init</code>：<code>ODR</code> 的初值决定引脚一变成输出就输出什么电平。反过来的话，配置完成的瞬间会输出复位值（低），PC13 是低电平点亮，灯会闪一下。</li>
+<li><code>GPIO_MODE_OUTPUT_PP</code> + <code>GPIO_SPEED_FREQ_LOW</code> → <code>CRH</code> 里那 4 位 <code>MODE=10</code>（2MHz）、<code>CNF=00</code>（推挽）。</li>
+<li>写错会怎样：漏掉 <code>__HAL_RCC_GPIOC_CLK_ENABLE()</code> → 写 <code>CRH</code> 无效、读 <code>IDR</code> 恒 0，灯怎么都不亮。</li>
+</ul>
+<h3>第 9 句：<code>Key_Scan()</code> 里的两句</h3>
+<pre><code class="language-c">if (HAL_GetTick() - last_scan &lt; KEY_SCAN_MS) return KEY_NONE;   /* 只读内存，不阻塞 */
+raw = (HAL_GPIO_ReadPin(KEY_GPIO_Port, KEY_Pin) == GPIO_PIN_SET) ? 1 : 0;  /* 读 GPIOA-&gt;IDR bit0 */
+</code></pre>
+<ul>
+<li>做什么：10ms 才采一次样，采到的是 <code>IDR</code> 的实时电平。</li>
+<li>寄存器：<code>GPIOA-&gt;IDR</code>（只读）。注意<strong>不是</strong> <code>ODR</code>——读错了拿到的是&quot;自己输出什么&quot;，输入模式下没意义。</li>
+<li>为什么用时间戳而不是 <code>HAL_Delay(10)</code>：<code>HAL_Delay</code> 会让整个主循环停 10ms，闪灯和计数都被拖慢；时间戳只多一次内存读。</li>
+<li>写错会怎样：把 <code>KEY_SCAN_MS</code> 设成 0 → 每圈主循环都采样，抖动会被当成多次按键（消抖的&quot;连续 2 次确认&quot;就失效了）。</li>
+</ul>
+<h3>第 10 句：<code>App_Sched_Add()</code> / <code>App_Sched_Run()</code></h3>
+<pre><code class="language-c">s_tasks[s_count].last = HAL_GetTick();                   /* 登记时刻 = 计时起点 */
+if (HAL_GetTick() - s_tasks[i].last &gt;= s_tasks[i].period)  /* 到点了吗 */
+{ s_tasks[i].last = HAL_GetTick(); s_tasks[i].task(); }     /* 先记时间，再干活 */
+</code></pre>
+<ul>
+<li>寄存器：<strong>没有</strong>。整个调度器只是 SRAM 里一个 8 元素的数组 + 一次函数指针调用。</li>
+<li>为什么这样写不阻塞：没有到点的任务时，循环体只有一次减法和一次比较，几个时钟周期就过。</li>
+<li>写错会怎样：把 <code>last</code> 改成 <code>+= period</code> 之前没想清楚 → 任务超时后会连续补跑；把 <code>&gt;=</code> 写成 <code>==</code> → 主循环跨过那一刻就永远等不到，任务&quot;卡死&quot;。</li>
+</ul>
+<h3>第 11 句：<code>HAL_GPIO_TogglePin()</code></h3>
+<pre><code class="language-c">/* HAL 内部：读 ODR，按位取反，写 BSRR */
+GPIOC-&gt;BSRR = (uint32_t)(~GPIOC-&gt;ODR &amp; GPIO_PIN_13) | (uint32_t)(GPIOC-&gt;ODR &amp; GPIO_PIN_13) &lt;&lt; 16;
+</code></pre>
+<ul>
+<li>做什么：一条语句里同时&quot;置位&quot;和&quot;复位&quot;，只动目标那一位。</li>
+<li>寄存器：读 <code>GPIOC-&gt;ODR</code>，写 <code>GPIOC-&gt;BSRR</code>。</li>
+<li>为什么不用 <code>ODR ^= (1&lt;&lt;13)</code>：那是读—改—写三步，如果中断里也在改同一个端口，可能丢操作；BSRR 是单次写、硬件保证原子。</li>
+<li>写错会怎样：手动写成 <code>GPIOC-&gt;ODR ^= 1;</code> 却算错了位号 → 翻转的是别的脚，现象是&quot;灯不闪，另一个引脚在闪&quot;。</li>
+</ul>
+<hr>
 
 <section class="callout exercise"><h3 class="callout-title">练习 1：算 LOAD</h3><p>系统 72MHz，想让 SysTick 每 1ms 中断一次，<code>LOAD</code> 应该填多少？如果想让它是 10μs 一次呢？</p>
 
@@ -992,7 +1288,7 @@ void Error_Handler(void)
 <p>所以 <code>if (now - last &gt;= interval)</code> 在溢出边界上依然准确，不需要任何特殊处理。这正是这种写法必须成为习惯的原因。</p>
 </div></details></section>
 <hr>
-<h2 id="sec-7">7. 本课小结</h2>
+<h2 id="sec-8">7. 本课小结</h2>
 <ul>
 <li>SysTick 是内核自带的 24 位<strong>递减</strong>计数器，三个寄存器：<code>LOAD</code>/<code>VAL</code>/<code>CTRL</code>。</li>
 <li>想要的计数次数 = 寄存器值 + 1，所以 <code>LOAD</code> 要减 1。</li>

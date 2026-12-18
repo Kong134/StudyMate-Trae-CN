@@ -23,7 +23,7 @@
     <span class="badge ghost">80 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 四个振荡源</a></li><li><a href="#sec-2">2. 时钟树：从 8MHz 到 72MHz 的三步</a></li><li><a href="#sec-3">3. 三个最容易记错的数字</a></li><li><a href="#sec-4">4. 那个反直觉的点：定时器为什么还是 72MHz</a></li><li><a href="#sec-5">5. 代码：SystemClock_Config() 逐段读</a></li><li><a href="#sec-6">6. HSE 挂了会发生什么</a></li><li><a href="#sec-7">7. 想改主频怎么办</a></li><li><a href="#sec-8">附：PPT 原图对照</a></li><li><a href="#sec-9">8. 本课小结</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 四个振荡源</a></li><li><a href="#sec-2">2. 时钟树：从 8MHz 到 72MHz 的三步</a></li><li><a href="#sec-3">3. 三个最容易记错的数字</a></li><li><a href="#sec-4">4. 那个反直觉的点：定时器为什么还是 72MHz</a></li><li><a href="#sec-5">5. 代码：SystemClock_Config() 逐段读</a></li><li><a href="#sec-6">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-7">6. HSE 挂了会发生什么</a></li><li><a href="#sec-8">7. 想改主频怎么办</a></li><li><a href="#sec-9">附：PPT 原图对照</a></li><li><a href="#sec-10">8. 本课小结</a></li></ol></nav>
   
 <section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
 <li><code>Core/Src/main.c</code>（系统时钟配置与验证）</li>
@@ -35,6 +35,9 @@
 <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：说出四个振荡源各自的用途；画出 HSE→PLL→SYSCLK 的完整路径；算出 AHB/APB1/APB2 的频率；解释为什么 APB1 只有 36MHz 而定时器仍按 72MHz 计算；知道 HSE 起振失败时会发生什么。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>前四课你一直在说&quot;72MHz&quot;，但没问过它从哪来。这一课回答这个问题。</p>
 <p>为什么值得花 80 分钟单独讲？因为<strong>时钟是所有外设的基准</strong>：定时长短、波特率、PWM 频率、ADC 采样率，全都从这个 72MHz 分频出来。时钟理解错了，后面每个外设都会跟着错，而且是那种&quot;看起来能跑、数值差一点&quot;的错，最难查。</p>
@@ -190,6 +193,189 @@
 APB1 上的外设（I²C、USART2/3、SPI2）本身跑不了那么快，总线做窄做慢可以省功耗、省面积。而 APB2 要伺候 GPIO 和 ADC，必须全速。</p>
 <p>这是芯片设计的取舍，不是&quot;配错了&quot;。你要做的只是<strong>记住哪个外设在哪个总线上</strong>——因为开时钟时要往对应的寄存器写位（<code>RCC-&gt;APB1ENR</code> 还是 <code>RCC-&gt;APB2ENR</code>）。</p>
 </section>
+<h3>底层原理：RCC_CR、RCC_CFGR 与那次&quot;等 SWS&quot;</h3>
+<p>上面那张图是&quot;人话版&quot;，这一节是&quot;寄存器版&quot;。所有时钟配置最终只落到 <strong>两个寄存器 + 一个 Flash 寄存器</strong> 上。</p>
+<p><strong>① <code>RCC_CR</code>：谁在起振（开关位 + 就绪位）</strong></p>
+<table>
+<thead>
+<tr>
+<th>位</th>
+<th>名字</th>
+<th>谁置 1</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0</td>
+<td>HSION</td>
+<td>软件</td>
+<td>开内部 8MHz RC</td>
+</tr>
+<tr>
+<td>1</td>
+<td>HSIRDY</td>
+<td><strong>硬件</strong></td>
+<td>内部 RC 稳定了，你现在可以把它当时钟源</td>
+</tr>
+<tr>
+<td>16</td>
+<td>HSEON</td>
+<td>软件</td>
+<td>开外部晶振</td>
+</tr>
+<tr>
+<td>17</td>
+<td>HSERDY</td>
+<td><strong>硬件</strong></td>
+<td>晶振起振完成（这是 HAL 等的那个标志）</td>
+</tr>
+<tr>
+<td>18</td>
+<td>HSEBYP</td>
+<td>软件</td>
+<td>旁路模式：不接晶振，直接灌外部时钟信号</td>
+</tr>
+<tr>
+<td>19</td>
+<td>CSSON</td>
+<td>软件</td>
+<td>时钟安全系统：HSE 挂了自动切回 HSI 并触发中断</td>
+</tr>
+<tr>
+<td>24</td>
+<td>PLLON</td>
+<td>软件</td>
+<td>开 PLL</td>
+</tr>
+<tr>
+<td>25</td>
+<td>PLLRDY</td>
+<td><strong>硬件</strong></td>
+<td>PLL 锁定完成</td>
+</tr>
+</tbody></table>
+<p>规律很整齐：<strong>每个 <code>xxON</code> 后面紧跟的那一位就是 <code>xxRDY</code></strong>。你写 <code>xxON</code> 请求开机，硬件把 <code>xxRDY</code> 置 1 表示&quot;我准备好了&quot;。所有&quot;等&quot;都在等 <code>RDY</code>。</p>
+<p><strong>② <code>RCC_CFGR</code>：倍频多少、怎么分频、用谁</strong></p>
+<table>
+<thead>
+<tr>
+<th>位段</th>
+<th>名字</th>
+<th>本课的值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>1:0</code></td>
+<td>SW[1:0]</td>
+<td><code>10</code></td>
+<td>请求把 SYSCLK 切到 PLL</td>
+</tr>
+<tr>
+<td><code>3:2</code></td>
+<td>SWS[1:0]</td>
+<td>读回 <code>10</code></td>
+<td>实际现在用的是 PLL（<code>00</code>=HSI，<code>01</code>=HSE，<code>10</code>=PLL）</td>
+</tr>
+<tr>
+<td><code>7:4</code></td>
+<td>HPRE[3:0]</td>
+<td><code>0000</code> = /1</td>
+<td>AHB 分频，得 HCLK</td>
+</tr>
+<tr>
+<td><code>10:8</code></td>
+<td>PPRE1[2:0]</td>
+<td><code>100</code> = /2</td>
+<td>APB1 分频，得 PCLK1</td>
+</tr>
+<tr>
+<td><code>13:11</code></td>
+<td>PPRE2[2:0]</td>
+<td><code>000</code> = /1</td>
+<td>APB2 分频，得 PCLK2</td>
+</tr>
+<tr>
+<td><code>16</code></td>
+<td>PLLSRC</td>
+<td><code>1</code></td>
+<td>PLL 输入取 HSE（0 则取 HSI/2）</td>
+</tr>
+<tr>
+<td><code>17</code></td>
+<td>PLLXTPRE</td>
+<td><code>0</code></td>
+<td>HSE 进 PLL 前不再二分频</td>
+</tr>
+<tr>
+<td><code>21:18</code></td>
+<td>PLLMUL[3:0]</td>
+<td><code>0111</code> = ×9</td>
+<td>倍频系数（<code>0111</code> 就是 ×9，不是&quot;第 7 档&quot;）</td>
+</tr>
+</tbody></table>
+<p><strong>③ 一次配置的计算式</strong></p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>HSE </mtext><mn>8</mn><mtext>MHz</mtext><mover><mo stretchy="true" minsize="3.0em">→</mo><mpadded width="+0.6em" lspace="0.3em"><mrow><mtext> </mtext><mo>÷</mo><mn>1</mn><mtext> </mtext></mrow></mpadded></mover><mn>8</mn><mtext>MHz</mtext><mover><mo stretchy="true" minsize="3.0em">→</mo><mpadded width="+0.6em" lspace="0.3em"><mrow><mtext> </mtext><mo>×</mo><mn>9</mn><mtext> </mtext></mrow></mpadded></mover><mn>72</mn><mtext>MHz</mtext><mo>=</mo><mtext>SYSCLK</mtext></mrow><annotation encoding="application/x-tex">\text{HSE } 8\text{MHz} \xrightarrow{\ \div 1\ } 8\text{MHz} \xrightarrow{\ \times 9\ } 72\text{MHz} = \text{SYSCLK}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1.0841em;vertical-align:-0.011em;"></span><span class="mord text"><span class="mord">HSE </span></span><span class="mord">8</span><span class="mord text"><span class="mord">MHz</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel x-arrow"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.0731em;"><span style="top:-3.322em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight x-arrow-pad"><span class="mord mtight"><span class="mspace mtight"><span class="mtight"> </span></span><span class="mord mtight">÷</span><span class="mord mtight">1</span><span class="mspace mtight"><span class="mtight"> </span></span></span></span></span><span class="svg-align" style="top:-2.689em;"><span class="pstrut" style="height:2.7em;"></span><span class="hide-tail" style="height:0.522em;min-width:1.469em;"><svg xmlns="http://www.w3.org/2000/svg" width='400em' height='0.522em' viewBox='0 0 400000 522' preserveAspectRatio='xMaxYMin slice'><path d='M0 241v40h399891c-47.3 35.3-84 78-110 128
+-16.7 32-27.7 63.7-33 95 0 1.3-.2 2.7-.5 4-.3 1.3-.5 2.3-.5 3 0 7.3 6.7 11 20
+ 11 8 0 13.2-.8 15.5-2.5 2.3-1.7 4.2-5.5 5.5-11.5 2-13.3 5.7-27 11-41 14.7-44.7
+ 39-84.5 73-119.5s73.7-60.2 119-75.5c6-2 9-5.7 9-11s-3-9-9-11c-45.3-15.3-85
+-40.5-119-75.5s-58.3-74.8-73-119.5c-4.7-14-8.3-27.3-11-40-1.3-6.7-3.2-10.8-5.5
+-12.5-2.3-1.7-7.5-2.5-15.5-2.5-14 0-21 3.7-21 11 0 2 2 10.3 6 25 20.7 83.3 67
+ 151.7 139 205zm0 0v40h399900v-40z'/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.011em;"><span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1.0841em;vertical-align:-0.011em;"></span><span class="mord">8</span><span class="mord text"><span class="mord">MHz</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel x-arrow"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.0731em;"><span style="top:-3.322em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight x-arrow-pad"><span class="mord mtight"><span class="mspace mtight"><span class="mtight"> </span></span><span class="mord mtight">×</span><span class="mord mtight">9</span><span class="mspace mtight"><span class="mtight"> </span></span></span></span></span><span class="svg-align" style="top:-2.689em;"><span class="pstrut" style="height:2.7em;"></span><span class="hide-tail" style="height:0.522em;min-width:1.469em;"><svg xmlns="http://www.w3.org/2000/svg" width='400em' height='0.522em' viewBox='0 0 400000 522' preserveAspectRatio='xMaxYMin slice'><path d='M0 241v40h399891c-47.3 35.3-84 78-110 128
+-16.7 32-27.7 63.7-33 95 0 1.3-.2 2.7-.5 4-.3 1.3-.5 2.3-.5 3 0 7.3 6.7 11 20
+ 11 8 0 13.2-.8 15.5-2.5 2.3-1.7 4.2-5.5 5.5-11.5 2-13.3 5.7-27 11-41 14.7-44.7
+ 39-84.5 73-119.5s73.7-60.2 119-75.5c6-2 9-5.7 9-11s-3-9-9-11c-45.3-15.3-85
+-40.5-119-75.5s-58.3-74.8-73-119.5c-4.7-14-8.3-27.3-11-40-1.3-6.7-3.2-10.8-5.5
+-12.5-2.3-1.7-7.5-2.5-15.5-2.5-14 0-21 3.7-21 11 0 2 2 10.3 6 25 20.7 83.3 67
+ 151.7 139 205zm0 0v40h399900v-40z'/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.011em;"><span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">72</span><span class="mord text"><span class="mord">MHz</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord text"><span class="mord">SYSCLK</span></span></span></span></span></span></p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>SYSCLK</mtext><mover><mo stretchy="true" minsize="3.0em">→</mo><mpadded width="+0.6em" lspace="0.3em"><mrow><mtext> AHB</mtext><mo>÷</mo><mn>1</mn><mtext> </mtext></mrow></mpadded></mover><mtext>HCLK</mtext><mo>=</mo><mn>72</mn><mtext>MHz</mtext><mover><mo stretchy="true" minsize="3.0em">→</mo><mpadded width="+0.6em" lspace="0.3em"><mrow><mtext> APB2</mtext><mo>÷</mo><mn>1</mn><mtext> </mtext></mrow></mpadded></mover><mtext>PCLK2</mtext><mo>=</mo><mn>72</mn><mtext>MHz</mtext><mo separator="true">,</mo><mspace width="1em"/><mover><mo stretchy="true" minsize="3.0em">→</mo><mpadded width="+0.6em" lspace="0.3em"><mrow><mtext> APB1</mtext><mo>÷</mo><mn>2</mn><mtext> </mtext></mrow></mpadded></mover><mtext>PCLK1</mtext><mo>=</mo><mn>36</mn><mtext>MHz</mtext></mrow><annotation encoding="application/x-tex">\text{SYSCLK} \xrightarrow{\ \text{AHB} \div 1\ } \text{HCLK}=72\text{MHz} \xrightarrow{\ \text{APB2} \div 1\ } \text{PCLK2}=72\text{MHz},\quad \xrightarrow{\ \text{APB1} \div 2\ } \text{PCLK1}=36\text{MHz}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1.1113em;vertical-align:-0.011em;"></span><span class="mord text"><span class="mord">SYSCLK</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel x-arrow"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.1003em;"><span style="top:-3.322em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight x-arrow-pad"><span class="mord mtight"><span class="mspace mtight"><span class="mtight"> </span></span><span class="mord text mtight"><span class="mord mtight">AHB</span></span><span class="mbin mtight">÷</span><span class="mord mtight">1</span><span class="mspace mtight"><span class="mtight"> </span></span></span></span></span><span class="svg-align" style="top:-2.689em;"><span class="pstrut" style="height:2.7em;"></span><span class="hide-tail" style="height:0.522em;min-width:1.469em;"><svg xmlns="http://www.w3.org/2000/svg" width='400em' height='0.522em' viewBox='0 0 400000 522' preserveAspectRatio='xMaxYMin slice'><path d='M0 241v40h399891c-47.3 35.3-84 78-110 128
+-16.7 32-27.7 63.7-33 95 0 1.3-.2 2.7-.5 4-.3 1.3-.5 2.3-.5 3 0 7.3 6.7 11 20
+ 11 8 0 13.2-.8 15.5-2.5 2.3-1.7 4.2-5.5 5.5-11.5 2-13.3 5.7-27 11-41 14.7-44.7
+ 39-84.5 73-119.5s73.7-60.2 119-75.5c6-2 9-5.7 9-11s-3-9-9-11c-45.3-15.3-85
+-40.5-119-75.5s-58.3-74.8-73-119.5c-4.7-14-8.3-27.3-11-40-1.3-6.7-3.2-10.8-5.5
+-12.5-2.3-1.7-7.5-2.5-15.5-2.5-14 0-21 3.7-21 11 0 2 2 10.3 6 25 20.7 83.3 67
+ 151.7 139 205zm0 0v40h399900v-40z'/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.011em;"><span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord text"><span class="mord">HCLK</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1.1113em;vertical-align:-0.011em;"></span><span class="mord">72</span><span class="mord text"><span class="mord">MHz</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel x-arrow"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.1003em;"><span style="top:-3.322em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight x-arrow-pad"><span class="mord mtight"><span class="mspace mtight"><span class="mtight"> </span></span><span class="mord text mtight"><span class="mord mtight">APB2</span></span><span class="mbin mtight">÷</span><span class="mord mtight">1</span><span class="mspace mtight"><span class="mtight"> </span></span></span></span></span><span class="svg-align" style="top:-2.689em;"><span class="pstrut" style="height:2.7em;"></span><span class="hide-tail" style="height:0.522em;min-width:1.469em;"><svg xmlns="http://www.w3.org/2000/svg" width='400em' height='0.522em' viewBox='0 0 400000 522' preserveAspectRatio='xMaxYMin slice'><path d='M0 241v40h399891c-47.3 35.3-84 78-110 128
+-16.7 32-27.7 63.7-33 95 0 1.3-.2 2.7-.5 4-.3 1.3-.5 2.3-.5 3 0 7.3 6.7 11 20
+ 11 8 0 13.2-.8 15.5-2.5 2.3-1.7 4.2-5.5 5.5-11.5 2-13.3 5.7-27 11-41 14.7-44.7
+ 39-84.5 73-119.5s73.7-60.2 119-75.5c6-2 9-5.7 9-11s-3-9-9-11c-45.3-15.3-85
+-40.5-119-75.5s-58.3-74.8-73-119.5c-4.7-14-8.3-27.3-11-40-1.3-6.7-3.2-10.8-5.5
+-12.5-2.3-1.7-7.5-2.5-15.5-2.5-14 0-21 3.7-21 11 0 2 2 10.3 6 25 20.7 83.3 67
+ 151.7 139 205zm0 0v40h399900v-40z'/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.011em;"><span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord text"><span class="mord">PCLK2</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1.2948em;vertical-align:-0.1944em;"></span><span class="mord">72</span><span class="mord text"><span class="mord">MHz</span></span><span class="mpunct">,</span><span class="mspace" style="margin-right:1em;"></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel x-arrow"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.1003em;"><span style="top:-3.322em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight x-arrow-pad"><span class="mord mtight"><span class="mspace mtight"><span class="mtight"> </span></span><span class="mord text mtight"><span class="mord mtight">APB1</span></span><span class="mbin mtight">÷</span><span class="mord mtight">2</span><span class="mspace mtight"><span class="mtight"> </span></span></span></span></span><span class="svg-align" style="top:-2.689em;"><span class="pstrut" style="height:2.7em;"></span><span class="hide-tail" style="height:0.522em;min-width:1.469em;"><svg xmlns="http://www.w3.org/2000/svg" width='400em' height='0.522em' viewBox='0 0 400000 522' preserveAspectRatio='xMaxYMin slice'><path d='M0 241v40h399891c-47.3 35.3-84 78-110 128
+-16.7 32-27.7 63.7-33 95 0 1.3-.2 2.7-.5 4-.3 1.3-.5 2.3-.5 3 0 7.3 6.7 11 20
+ 11 8 0 13.2-.8 15.5-2.5 2.3-1.7 4.2-5.5 5.5-11.5 2-13.3 5.7-27 11-41 14.7-44.7
+ 39-84.5 73-119.5s73.7-60.2 119-75.5c6-2 9-5.7 9-11s-3-9-9-11c-45.3-15.3-85
+-40.5-119-75.5s-58.3-74.8-73-119.5c-4.7-14-8.3-27.3-11-40-1.3-6.7-3.2-10.8-5.5
+-12.5-2.3-1.7-7.5-2.5-15.5-2.5-14 0-21 3.7-21 11 0 2 2 10.3 6 25 20.7 83.3 67
+ 151.7 139 205zm0 0v40h399900v-40z'/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.011em;"><span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord text"><span class="mord">PCLK1</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">36</span><span class="mord text"><span class="mord">MHz</span></span></span></span></span></span></p>
+<p>外设的时钟门是另外三个寄存器，和频率无关，只管&quot;通不通电&quot;：<code>RCC-&gt;AHBENR</code>（偏移 <code>0x14</code>）、<code>RCC-&gt;APB2ENR</code>（<code>0x18</code>）、<code>RCC-&gt;APB1ENR</code>（<code>0x1C</code>）。</p>
+<p><strong>④ <code>HAL_RCC_OscConfig()</code> 内部干了什么</strong></p>
+<p>按顺序做四件事，每件都带超时（超时靠 <code>HAL_GetTick()</code>）：</p>
+<ol>
+<li>若 PLL 正在被当作时钟源，先把 SYSCLK 切回 HSI（否则没法改 PLL 参数）；</li>
+<li>写 <code>RCC-&gt;CR</code> 的 HSEON=1，然后循环等 <code>HSERDY</code>（约 100ms 超时）；</li>
+<li>写 <code>RCC-&gt;CFGR</code> 的 PLLSRC / PLLXTPRE / PLLMUL；</li>
+<li>写 <code>RCC-&gt;CR</code> 的 PLLON=1，然后等 <code>PLLRDY</code>。</li>
+</ol>
+<p>任一步超时就返回 <code>HAL_ERROR</code>——<strong>这是&quot;晶振坏了&quot;唯一能变成一句人话的地方</strong>。</p>
+<p><strong>⑤ <code>HAL_RCC_ClockConfig()</code> 内部干了什么</strong></p>
+<p>顺序比 OscConfig 更讲究，因为它要动&quot;正在给 CPU 供血的管子&quot;：</p>
+<ol>
+<li>算出目标分频值；</li>
+<li>如果&quot;新分频下当前时钟源会超规格&quot;，先把 SYSCLK 切到 HSI（72MHz 切 72MHz 时这步通常跳过）；</li>
+<li>写 <code>RCC-&gt;CFGR</code> 的 HPRE / PPRE1 / PPRE2；</li>
+<li>写 <code>FLASH-&gt;ACR</code> 的 LATENCY（72MHz 要 2 个等待周期）并打开预取；</li>
+<li>写 <code>RCC-&gt;CFGR</code> 的 SW=<code>10</code>，请求切到 PLL；</li>
+<li><strong>循环等 <code>SWS</code> 也变成 <code>10</code></strong>；</li>
+<li>更新全局变量 <code>SystemCoreClock</code>，再调一次 <code>HAL_InitTick()</code> 按新主频重算 SysTick。</li>
+</ol>
+<p><strong>⑥ 为什么第 6 步必须等 <code>SWS</code></strong></p>
+<p><code>SW</code> 只是&quot;我想要&quot;，切换要等 PLL 输出稳定、总线时钟无缝交接，需要几个周期到几十微秒。<code>SWS</code> 才是&quot;现在实际用什么&quot;。</p>
+<p>如果不等就往下走，会出现两种典型故障：</p>
+<ul>
+<li>立刻去改 PLL 参数或关 HSE → 切换中途时钟源被抽掉，CPU 取不到指令，直接 HardFault；</li>
+<li>立刻用 72MHz 去算延时 → 但实际还在 8MHz，算出来的时间全错。</li>
+</ul>
+<p>所以&quot;写 SW 之后死等 SWS&quot;是时钟切换的固定动作，不是 HAL 啰嗦。</p>
 <hr>
 <h2 id="sec-3">3. 三个最容易记错的数字</h2>
 <table>
@@ -376,7 +562,137 @@ void Error_Handler(void)
 <p>哪些没写：<code>HAL_Init()</code>（Flash 预取 + SysTick 初始化）、<code>SystemInit()</code>（复位后由启动文件调用，先把时钟拉回 HSI）、栈/堆大小（<code>startup_stm32f103xb.s</code> 里的 1KB/512B）都不在这个函数里。<code>FLASH_LATENCY_2</code> 也不用你算，CubeMX 按 HCLK 自动生成——但如果你手工改了时钟树却忘了重新生成代码，它就会留着旧值，这是&quot;改了主频后一切时间都错&quot;的一个隐藏来源。</p>
 </section>
 <hr>
-<h2 id="sec-6">6. HSE 挂了会发生什么</h2>
+<h2 id="sec-6">代码逐行讲：每个函数改了哪个寄存器</h2>
+<table>
+<thead>
+<tr>
+<th>调用</th>
+<th>一句话动作</th>
+<th>碰到的寄存器</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HAL_Init()</code></td>
+<td>按复位后的 8MHz 配出 1ms SysTick</td>
+<td><code>SysTick-&gt;LOAD/CTRL</code>、<code>SCB-&gt;AIRCR</code></td>
+</tr>
+<tr>
+<td><code>RCC_OscInitTypeDef ... = {0}</code></td>
+<td>把栈上结构体清零，<strong>不碰硬件</strong></td>
+<td>无</td>
+</tr>
+<tr>
+<td><code>HAL_RCC_OscConfig(&amp;RCC_OscInitStruct)</code></td>
+<td>开 HSE → 等 HSERDY → 配 PLL → 开 PLL → 等 PLLRDY</td>
+<td><code>RCC-&gt;CR</code>、<code>RCC-&gt;CFGR</code></td>
+</tr>
+<tr>
+<td><code>HAL_RCC_ClockConfig(&amp;RCC_ClkInitStruct, FLASH_LATENCY_2)</code></td>
+<td>写三条分频 → 写 Flash 等待 → 切 SW → 等 SWS → 重算 <code>SystemCoreClock</code> → 重配 SysTick</td>
+<td><code>RCC-&gt;CFGR</code>、<code>FLASH-&gt;ACR</code>、<code>SysTick</code></td>
+</tr>
+<tr>
+<td><code>Error_Handler()</code></td>
+<td>关中断后死循环</td>
+<td><code>PRIMASK</code></td>
+</tr>
+</tbody></table>
+<h3>第 1 句：<code>= {0}</code> 清零</h3>
+<pre><code class="language-c">RCC_OscInitTypeDef RCC_OscInitStruct = {0};
+RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：两个结构体是栈上的局部变量，<code>{0}</code> 把每个字段显式写 0。</li>
+<li><strong>对应寄存器</strong>：不碰硬件，纯内存操作。</li>
+<li><strong>为什么这么写</strong>：HAL 会把结构体里的<strong>每个</strong>字段读一遍再决定写什么。不清零就是&quot;上一段代码留在栈上的垃圾值&quot;，可能变成 <code>APB1 = /16</code> 这种荒唐配置。</li>
+<li><strong>写错会怎样</strong>：去掉 <code>{0}</code>，现象是&quot;同一份代码有时正常、有时跑飞&quot;，重启几次表现还不一样——最难查的一类。</li>
+</ul>
+<h3>第 2 句：<code>OscillatorType</code> 与 <code>HSEState</code></h3>
+<pre><code class="language-c">RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE;
+RCC_OscInitStruct.HSEState       = RCC_HSE_ON;
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：告诉 HAL&quot;这次只配 HSE，并且要打开它&quot;。</li>
+<li><strong>对应寄存器</strong>：<code>RCC-&gt;CR</code> 的 HSEON(bit16)，然后等 HSERDY(bit17)。</li>
+<li><strong>为什么这么写</strong>：只列 HSE，HSI/LSI/LSE 一概不动，避免顺手动到 RTC 的时钟。</li>
+<li><strong>写错会怎样</strong>：改成 <code>RCC_OSCILLATORTYPE_HSI</code>，晶振根本不启动，PLL 没有输入，系统停在 8MHz（有 <code>Error_Handler</code> 时则直接卡住）。</li>
+</ul>
+<h3>第 3 句：<code>HSEPredivValue = DIV1</code></h3>
+<ul>
+<li><strong>做什么</strong>：HSE 进 PLL 之前不做二分频。</li>
+<li><strong>对应寄存器</strong>：<code>RCC-&gt;CFGR</code> 的 PLLXTPRE(bit17) = 0。</li>
+<li><strong>为什么这么写</strong>：8MHz 本身就在 PLL 输入范围内，二分频纯属自损。</li>
+<li><strong>写错会怎样</strong>：改成 <code>DIV2</code>，PLL 输入变 4MHz，×9 只有 36MHz，所有定时慢一倍，串口全乱码。</li>
+</ul>
+<h3>第 4 句：<code>PLL.PLLSource</code> 与 <code>PLL.PLLMUL = MUL9</code></h3>
+<ul>
+<li><strong>做什么</strong>：选 HSE 作 PLL 输入、倍频 9 倍，得到 72MHz。</li>
+<li><strong>对应寄存器</strong>：<code>RCC-&gt;CFGR</code> 的 PLLSRC(bit16) = 1、PLLMUL<a href="bit21~18">3:0</a> = <code>0b0111</code>。</li>
+<li><strong>为什么这么写</strong>：8×9=72 正好是 F103 的额定上限；<code>0b0111</code> 是 ×9 的编码，不是&quot;第 7 档&quot;。</li>
+<li><strong>写错会怎样</strong>：多写一位变成 <code>0b1111</code>（×16），PLL 输出 128MHz 超规格，可能&quot;看起来能跑&quot;，温度一高就随机死机；写成 ×8 则是 64MHz，一切时间慢 12%。</li>
+</ul>
+<h3>第 5 句：<code>ClockType</code> 与 <code>SYSCLKSource</code></h3>
+<pre><code class="language-c">RCC_ClkInitStruct.ClockType    = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK
+                               | RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2;
+RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：<code>ClockType</code> 是&quot;只改这四项&quot;，<code>SYSCLKSource</code> 是&quot;把内核时钟切到 PLL&quot;。</li>
+<li><strong>对应寄存器</strong>：<code>RCC-&gt;CFGR</code> 的 SW<a href="bit1~0">1:0</a> = <code>10</code>，然后等 SWS<a href="bit3~2">1:0</a> 也变成 <code>10</code>。</li>
+<li><strong>为什么这么写</strong>：<code>ClockType</code> 漏写某一项，HAL 就不动那条总线的分频，它会保留 CubeMX 上次的旧值——改了时钟树却&quot;少了一项&quot;，现象是某条总线频率和你想的不一样。</li>
+<li><strong>写错会怎样</strong>：<code>SYSCLKSource</code> 填 <code>RCC_SYSCLKSOURCE_HSE</code>，系统跑在 8MHz 直连（PLL 白配了），所有定时慢 9 倍。</li>
+</ul>
+<h3>第 6~8 句：<code>AHBCLKDivider</code> / <code>APB1CLKDivider</code> / <code>APB2CLKDivider</code></h3>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>寄存器位</th>
+<th>本课值</th>
+<th>写错的后果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>AHBCLKDivider = RCC_SYSCLK_DIV1</code></td>
+<td><code>RCC-&gt;CFGR</code> HPRE[3:0]</td>
+<td><code>0000</code> → 72MHz</td>
+<td>改成 /2：内核、SRAM、DMA 全降到 36MHz</td>
+</tr>
+<tr>
+<td><code>APB1CLKDivider = RCC_HCLK_DIV2</code></td>
+<td><code>RCC-&gt;CFGR</code> PPRE1[2:0]</td>
+<td><code>100</code> → 36MHz</td>
+<td>改成 /1：超 36MHz 上限，<code>ClockConfig</code> 直接返回错误</td>
+</tr>
+<tr>
+<td><code>APB2CLKDivider = RCC_HCLK_DIV1</code></td>
+<td><code>RCC-&gt;CFGR</code> PPRE2[2:0]</td>
+<td><code>000</code> → 72MHz</td>
+<td>改成 /2：GPIO 变成 36MHz，串口 1 波特率算错</td>
+</tr>
+</tbody></table>
+<ul>
+<li><strong>为什么 APB1 必须 /2</strong>：芯片规格上限 36MHz，这是硬约束，不是惯例。</li>
+<li><strong>注意定时器</strong>：APB1 分频 ≠ 1 时，定时器时钟会被硬件自动 ×2 补回 72MHz（第 4 节讲的补偿通路），它不是寄存器位，不用你写。</li>
+</ul>
+<h3>第 9 句：<code>FLASH_LATENCY_2</code></h3>
+<pre><code class="language-c">HAL_RCC_ClockConfig(&amp;RCC_ClkInitStruct, FLASH_LATENCY_2);
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：告诉 Flash 接口&quot;CPU 跑 72MHz 了，读你的时候要等 2 个周期&quot;。</li>
+<li><strong>对应寄存器</strong>：<code>FLASH-&gt;ACR</code> 的 LATENCY<a href="bit2~0">2:0</a> = <code>0b010</code>，同时打开预取缓冲。</li>
+<li><strong>为什么这么写</strong>：72MHz 下一个周期 13.9ns，而 Flash 读出数据要几十 ns。搭配预取缓冲，等 2 周期几乎不影响性能。</li>
+<li><strong>写错会怎样</strong>：填 <code>FLASH_LATENCY_0</code>，CPU 在等待周期没到时就读 Flash，取到错误指令——上电就 HardFault 或跑飞；填 <code>3</code> 只是稍慢，不报错。这个值是<strong>按主频算出来的</strong>，手改时钟树后必须回头看它。</li>
+</ul>
+<h3>第 10 句：<code>Error_Handler()</code></h3>
+<ul>
+<li><strong>做什么</strong>：两步初始化任一返回非 <code>HAL_OK</code> 就停在这里。</li>
+<li><strong>对应寄存器</strong>：<code>__disable_irq()</code> 置 <code>PRIMASK</code>，屏蔽全部可屏蔽中断。</li>
+<li><strong>为什么这么写</strong>：初始化失败后继续跑，会拿着一个错的时钟去配外设，故障出现在很远的地方，极难定位。</li>
+<li><strong>写错会怎样</strong>：删掉 <code>Error_Handler()</code> 的调用（不检查返回值），HSE 坏了就悄悄回落到 HSI 8MHz，现象是&quot;一切正常，只是慢 9 倍&quot;。</li>
+</ul>
+<hr>
+<h2 id="sec-7">6. HSE 挂了会发生什么</h2>
 <p><code>HAL_RCC_OscConfig()</code> 内部会等待 HSE 起振标志（HSERDY），超时约 100ms 后返回 <code>HAL_ERROR</code>。</p>
 <p>此时如果代码里有 <code>Error_Handler()</code>，程序会停在死循环里。CubeMX 默认生成的就是上面那份 <code>main.c</code> 末尾这一段（原型声明在 <code>main.h</code>）：</p>
 <p><strong>文件：<code>Core/Src/main.c</code></strong>（文件末尾，和上一块中的同名函数完全一样）</p>
@@ -422,7 +738,7 @@ void Error_Handler(void)
 <p>这个坑参考视频里作者亲身遇到过：他画的板子晶振两脚焊短路，定时器定 1 秒实际 10 秒。</p>
 </section>
 <hr>
-<h2 id="sec-7">7. 想改主频怎么办</h2>
+<h2 id="sec-8">7. 想改主频怎么办</h2>
 <p>CubeMX 的 Clock Configuration 页可以直接改数字，改完自动算分频。</p>
 <p>几个合法的组合（F103 上限 72MHz）：</p>
 <table>
@@ -503,10 +819,10 @@ void Error_Handler(void)
 <p>F103 的 72MHz 是数据手册标称的<strong>最大值</strong>，超过就是超规格使用，没有任何保证。</p>
 </div></details></section>
 <hr>
-<h2 id="sec-8">附：PPT 原图对照</h2>
+<h2 id="sec-9">附：PPT 原图对照</h2>
 <p><img src="../assets/ppt/062.png" alt="PPT · RCC 时钟树"></p>
 <p><em>PPT 第 62 页：完整的 RCC 时钟树。正文第 2 节的图是它的简化版；这一页能看到所有分频器和每个外设的时钟来源，建议放大对照一遍。</em></p>
-<h2 id="sec-9">8. 本课小结</h2>
+<h2 id="sec-10">8. 本课小结</h2>
 <ul>
 <li>四个振荡源：HSI(8M, 内部RC, ±1%)、HSE(8M, 外部晶振, ±20ppm)、LSI(40k, 看门狗)、LSE(32.768k, RTC)。</li>
 <li>路径：HSE 8M → PLL ×9 → SYSCLK 72M → AHB /1 → APB1 /2 = 36M、APB2 /1 = 72M。</li>

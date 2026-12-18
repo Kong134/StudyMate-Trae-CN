@@ -23,7 +23,7 @@
     <span class="badge ghost">80 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 12 位是什么意思：一把 4096 格的尺子</a></li><li><a href="#sec-2">2. ADC 内部怎么&amp;quot;量&amp;quot;：逐次逼近</a></li><li><a href="#sec-3">3. 采样时间：为什么读数会偏低</a></li><li><a href="#sec-4">4. DMA：让数据自己搬</a></li><li><a href="#sec-5">5. CubeMX 配置（两路 ADC + DMA）</a></li><li><a href="#sec-6">6. HAL 代码</a></li><li><a href="#sec-7">7. 算一算</a></li><li><a href="#sec-8">8. 动手项目</a></li><li><a href="#sec-9">9. 本课小结</a></li><li><a href="#sec-10">10. 下一课预告</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 12 位是什么意思：一把 4096 格的尺子</a></li><li><a href="#sec-2">2. ADC 内部怎么&amp;quot;量&amp;quot;：逐次逼近</a></li><li><a href="#sec-3">3. 采样时间：为什么读数会偏低</a></li><li><a href="#sec-4">4. DMA：让数据自己搬</a></li><li><a href="#sec-5">5. CubeMX 配置（两路 ADC + DMA）</a></li><li><a href="#sec-6">6. HAL 代码</a></li><li><a href="#sec-7">7. 算一算</a></li><li><a href="#sec-8">8. 动手项目</a></li><li><a href="#sec-9">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-10">9. 本课小结</a></li><li><a href="#sec-11">10. 下一课预告</a></li></ol></nav>
   
 <section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
 <li><code>Core/Src/main.c</code>（调用初始化与主循环）</li>
@@ -47,6 +47,9 @@
 <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：把一个 0<del>3.3V 的电压读成 0</del>4095 的数字并换算回电压；说清采样时间不够时为什么读数偏低；用 DMA 让 ADC 连续采多个通道、CPU 完全不参与；知道 1 个 LSB 是多少毫伏、12 位到底够不够用。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>前面所有外设处理的都是&quot;0 和 1&quot;。但真实世界是连续的：电池电压、光照、温度、电位器的位置。<strong>ADC 就是单片机的&quot;感官&quot;</strong>，把模拟电压翻译成数字。</p>
 <hr>
@@ -192,6 +195,131 @@ float ADC_BSP_GetVoltage(uint8_t ch)
 <p>采样 13.5 周期时：</p>
 <p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mo stretchy="false">(</mo><mn>13.5</mn><mo>+</mo><mn>12.5</mn><mo stretchy="false">)</mo><mo>×</mo><mfrac><mn>1</mn><mrow><mn>12</mn><mi>M</mi><mi>H</mi><mi>z</mi></mrow></mfrac><mo>=</mo><mn>26</mn><mo>×</mo><mn>83.3</mn><mi>n</mi><mi>s</mi><mo>≈</mo><mn>2.17</mn><mi>μ</mi><mi>s</mi></mrow><annotation encoding="application/x-tex">(13.5 + 12.5) \times \frac{1}{12MHz} = 26 \times 83.3ns \approx 2.17\mu s</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">(</span><span class="mord">13.5</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">12.5</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:2.0074em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3214em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">12</span><span class="mord mathnormal" style="margin-right:0.10903em;">M</span><span class="mord mathnormal" style="margin-right:0.04398em;">Hz</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">26</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">83.3</span><span class="mord mathnormal">n</span><span class="mord mathnormal">s</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8389em;vertical-align:-0.1944em;"></span><span class="mord">2.17</span><span class="mord mathnormal">μ</span><span class="mord mathnormal">s</span></span></span></span></span></p>
 <p>即单通道最高约 <strong>460k 次/秒</strong>。多通道轮流采，每个通道的速度再除以通道数。</p>
+<h3>底层原理（HAL 视角）：ADC1 + DMA1 通道 1 的寄存器全景</h3>
+<p><strong>先说时钟</strong>。ADC 的时钟不是直接等于 PCLK2，而是从 <code>RCC-&gt;CFGR</code> 的 <code>ADCPRE[1:0]</code> 分频出来，可选 <code>/2</code>、<code>/4</code>、<code>/6</code>、<code>/8</code>。F103 规定 <strong>ADCCLK 不得超过 14MHz</strong>，72MHz 主频下只能选 <code>/6</code>：</p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mfrac><mrow><mn>72</mn><mtext>MHz</mtext></mrow><mn>6</mn></mfrac><mo>=</mo><mn>12</mn><mtext>MHz</mtext><mo>≤</mo><mn>14</mn><mtext>MHz</mtext></mrow><annotation encoding="application/x-tex">\frac{72\text{MHz}}{6} = 12\text{MHz} \le 14\text{MHz}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:2.0463em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3603em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">6</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">72</span><span class="mord text"><span class="mord">MHz</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8193em;vertical-align:-0.136em;"></span><span class="mord">12</span><span class="mord text"><span class="mord">MHz</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≤</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">14</span><span class="mord text"><span class="mord">MHz</span></span></span></span></span></span></p>
+<p>选 <code>/4</code> 就是 18MHz——超规格。现象不是&quot;立刻坏&quot;，而是<strong>读数精度下降、通道间串扰变大</strong>，有的片子还能跑，有的直接乱跳，属于&quot;今天能过、明天翻车&quot;的典型。</p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>管什么</th>
+<th>本课的取值</th>
+<th>配错的现象</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ADC1-&gt;CR1.SCAN</code></td>
+<td>扫描模式：一次转换序列跑多个通道</td>
+<td><code>1</code></td>
+<td><code>0</code> = 只转第一个通道，<code>s_adc_buf[1]</code> 永远不变</td>
+</tr>
+<tr>
+<td><code>ADC1-&gt;CR2.ADON</code></td>
+<td>ADC 上电</td>
+<td><code>1</code></td>
+<td><code>0</code> = 不转换，<code>DR</code> 一直是 0</td>
+</tr>
+<tr>
+<td><code>ADC1-&gt;CR2.CONT</code></td>
+<td>连续转换：一轮结束立刻开始下一轮</td>
+<td><code>1</code></td>
+<td><code>0</code> = 只转一轮就停，DMA 也只填一次（&quot;上电后有数、之后不更新&quot;）</td>
+</tr>
+<tr>
+<td><code>ADC1-&gt;CR2.DMA</code></td>
+<td>每次 EOC 发 DMA 请求</td>
+<td><code>1</code></td>
+<td><code>0</code> = DMA 收不到请求，数组永远不更新</td>
+</tr>
+<tr>
+<td><code>ADC1-&gt;CR2.EXTSEL</code> / <code>EXTTRIG</code></td>
+<td>触发源（软件/定时器/外部）</td>
+<td>软件触发</td>
+<td>配成外部触发但没接信号 → 永远不启动</td>
+</tr>
+<tr>
+<td><code>ADC1-&gt;CR2.ALIGN</code></td>
+<td>数据对齐</td>
+<td>右对齐（0）</td>
+<td>左对齐时 12 位结果被左移 4 位，必须 <code>&gt;&gt; 4</code> 才对</td>
+</tr>
+<tr>
+<td><code>ADC1-&gt;CR2.CAL</code> / <code>RSTCAL</code></td>
+<td>校准启动 / 校准复位</td>
+<td>各置 1 一次</td>
+<td>不校准：所有通道可能整体偏几十个 LSB</td>
+</tr>
+<tr>
+<td><code>ADC1-&gt;SMPR2</code> 的 <code>SMP0</code>/<code>SMP1</code></td>
+<td>通道 0 / 通道 1 的采样周期数</td>
+<td><code>13.5 cycles</code></td>
+<td>配 <code>1.5</code> 周期 → 高内阻信号读数只有真实值的八成</td>
+</tr>
+<tr>
+<td><code>ADC1-&gt;SQR1.L[3:0]</code></td>
+<td>序列长度 = 转换个数 − 1</td>
+<td><code>1</code>（表示 2 个）</td>
+<td>写成 0 就只转 1 个通道，第二路数据是上一轮的残值</td>
+</tr>
+<tr>
+<td><code>ADC1-&gt;SQR3</code> 的 <code>SQ1</code>/<code>SQ2</code></td>
+<td>第 1/2 个转换对应哪个通道</td>
+<td><code>0</code> / <code>1</code></td>
+<td>顺序反了，<code>s_adc_buf[0]</code> 里装的是 CH1 的值</td>
+</tr>
+<tr>
+<td><code>ADC1-&gt;DR</code></td>
+<td>转换结果（12 位右对齐）</td>
+<td>—</td>
+<td><strong>读 <code>DR</code> 会自动清 <code>SR.EOC</code></strong>；DMA 就是替你干这件事</td>
+</tr>
+<tr>
+<td><code>ADC1-&gt;SR</code> 的 <code>EOC</code> / <code>EOCAL</code> / <code>STRT</code></td>
+<td>转换完成 / 校准完成 / 已启动</td>
+<td>由硬件置位</td>
+<td>轮询方案里不查 <code>EOC</code> 就读 <code>DR</code>，读到的是上一次的旧值</td>
+</tr>
+<tr>
+<td><code>DMA1_Channel1-&gt;CCR</code></td>
+<td>通道使能、循环模式、地址递增、数据宽度</td>
+<td><code>EN=1, CIRC=1, MINC=1, PINC=0, 16 位</code></td>
+<td><code>MINC=0</code> → 数组只有一个元素被反复覆盖，两路数看起来一样</td>
+</tr>
+<tr>
+<td><code>DMA1_Channel1-&gt;CNDTR</code></td>
+<td>还要搬几次</td>
+<td><code>2</code></td>
+<td>写成字节数（4）→ 多搬两次，<strong>数组后面的变量被改写</strong></td>
+</tr>
+<tr>
+<td><code>DMA1_Channel1-&gt;CPAR</code></td>
+<td>外设地址 = <code>&amp;ADC1-&gt;DR</code></td>
+<td>固定不变</td>
+<td>递增了会去读 <code>DR</code> 后面的寄存器，数据全乱</td>
+</tr>
+<tr>
+<td><code>DMA1_Channel1-&gt;CMAR</code></td>
+<td>内存地址 = <code>s_adc_buf</code></td>
+<td>每搬一次 +2 字节</td>
+<td>指到栈上局部变量 → 函数返回后 DMA 往野地址写，随机 HardFault</td>
+</tr>
+</tbody></table>
+<p><strong>采样电容和源阻抗</strong>：ADC 内部有一个约 8pF 的采样保持电容，采样开关闭合后它要通过&quot;信号源内阻 + 内部开关电阻&quot;充电。充到 12 位精度需要约 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>9</mn><mi>ln</mi><mo>⁡</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">9\ln 2</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6944em;"></span><span class="mord">9</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop">ln</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">2</span></span></span></span> 个时间常数，所以</p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>t</mi><mrow><mi>s</mi><mi>a</mi><mi>m</mi><mi>p</mi><mi>l</mi><mi>e</mi></mrow></msub><mo>≥</mo><mo stretchy="false">(</mo><msub><mi>R</mi><mrow><mi>s</mi><mi>o</mi><mi>u</mi><mi>r</mi><mi>c</mi><mi>e</mi></mrow></msub><mo>+</mo><msub><mi>R</mi><mrow><mi>A</mi><mi>D</mi><mi>C</mi></mrow></msub><mo stretchy="false">)</mo><mo>×</mo><mi>C</mi><mo>×</mo><mi>ln</mi><mo>⁡</mo><mo stretchy="false">(</mo><msup><mn>2</mn><mn>13</mn></msup><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">t_{sample} \geq (R_{source} + R_{ADC}) \times C \times \ln(2^{13})</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.9221em;vertical-align:-0.2861em;"></span><span class="mord"><span class="mord mathnormal">t</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">s</span><span class="mord mathnormal mtight">am</span><span class="mord mathnormal mtight" style="margin-right:0.01968em;">pl</span><span class="mord mathnormal mtight">e</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≥</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0077em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">so</span><span class="mord mathnormal mtight">u</span><span class="mord mathnormal mtight">rce</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.0077em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">A</span><span class="mord mathnormal mtight" style="margin-right:0.02778em;">D</span><span class="mord mathnormal mtight" style="margin-right:0.07153em;">C</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.7667em;vertical-align:-0.0833em;"></span><span class="mord mathnormal" style="margin-right:0.07153em;">C</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.1141em;vertical-align:-0.25em;"></span><span class="mop">ln</span><span class="mopen">(</span><span class="mord"><span class="mord">2</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8641em;"><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">13</span></span></span></span></span></span></span></span></span><span class="mclose">)</span></span></span></span></span></p>
+<p>13.5 个周期 @12MHz = 1.125μs，够 10kΩ 量级的源；换成 100kΩ 电位器就要 27 周期以上，否则读数偏低。</p>
+<p><strong>12 位就是 4096 格</strong>：<code>0</code> 对应 0V，<code>4095</code> 对应 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>4095</mn><mi mathvariant="normal">/</mi><mn>4096</mn><mo>×</mo><mn>3.3</mn><mi>V</mi><mo>=</mo><mn>3.2992</mn><mi>V</mi></mrow><annotation encoding="application/x-tex">4095/4096 \times 3.3V = 3.2992V</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">4095/4096</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">3.3</span><span class="mord mathnormal" style="margin-right:0.22222em;">V</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">3.2992</span><span class="mord mathnormal" style="margin-right:0.22222em;">V</span></span></span></span>，每格</p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mn>1</mn><mtext> LSB</mtext><mo>=</mo><mfrac><mrow><mn>3.3</mn><mi>V</mi></mrow><mn>4096</mn></mfrac><mo>≈</mo><mn>0.806</mn><mi>m</mi><mi>V</mi></mrow><annotation encoding="application/x-tex">1\text{ LSB} = \frac{3.3V}{4096} \approx 0.806mV</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">1</span><span class="mord text"><span class="mord"> LSB</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.0463em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3603em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">4096</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">3.3</span><span class="mord mathnormal" style="margin-right:0.22222em;">V</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">0.806</span><span class="mord mathnormal" style="margin-right:0.22222em;">mV</span></span></span></span></span></p>
+<p>这也是为什么代码里除的是 4096 而不是 4095——ADC 的传递函数是&quot;码值 = 输入 / LSB 向下取整&quot;，满量程落在第 4096 格上，但码值最大只能到 4095。</p>
+<p><strong>校准（<code>RSTCAL</code> → <code>CAL</code> → 等 <code>EOCAL</code>）</strong>：ADC 内部比较器和 DAC 有制造偏差，上电后先做一次自校准，把偏移量记进内部寄存器。步骤是 <code>CR2.RSTCAL=1</code> 等它自动清零 → <code>CR2.CAL=1</code> 等 <code>SR.EOCAL=1</code>。不校准通常也能用，但如果发现<strong>所有通道都偏几十个 LSB</strong>，先补上这一步。</p>
+<p><strong><code>HAL_ADC_Start_DMA</code> 的启动顺序（这是最容易搞错的地方）</strong>：</p>
+<ol>
+<li>见 <code>CR2.ADON</code> 是否为 1，不是就先上电 ADC；</li>
+<li>调 <code>HAL_DMA_Start_IT(&amp;hdma_adc1, (uint32_t)&amp;hadc1.Instance-&gt;DR, (uint32_t)buf, 次数)</code>：把 <code>CPAR</code> 设成 <code>DR</code> 地址、<code>CMAR</code> 设成数组地址、<code>CNDTR</code> 设成 2，然后 <code>CCR.EN = 1</code>；</li>
+<li>把 <code>ADC1-&gt;CR2</code> 的 <code>DMA</code> 位置 1；</li>
+<li>最后写 <code>CR2.SWSTART</code>（或置 <code>EXTTRIG</code> 后由外部触发）真正开始转换。</li>
+</ol>
+<p><strong>顺序错了会怎样</strong>：先开 <code>CR2.DMA</code> 再配 DMA 通道，前几次 EOC 没有搬运目标，<code>SR.OVR</code> 直接溢出；反过来只配 DMA 不开 <code>CR2.DMA</code>，ADC 一直在采、数组永远是 0。</p>
 <hr>
 <h2 id="sec-4">4. DMA：让数据自己搬</h2>
 <h3>4.1 没有 DMA 的痛点</h3>
@@ -1107,8 +1235,112 @@ void Error_Handler(void)
 <li>进度条每 200ms 重画 100 个点。每个点 = <code>OLED_SetPos</code>（1 地址 + 4 命令 = 5 字节）+ <code>OLED_WriteData</code>（1 地址 + 1 控制 + 1 数据 = 3 字节）= 8 字节 = 72 个时钟 = 720μs；100 点约 72ms，200ms 周期下约占 36% 总线。想更快就把整行 100 列拼成一次 <code>OLED_WriteData</code>，这也是真实 OLED 库刷新的做法。</li>
 </ul>
 </section></section>
+<h2 id="sec-9">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>先看总表：</p>
+<table>
+<thead>
+<tr>
+<th>函数 / 调用</th>
+<th>做什么</th>
+<th>碰哪个寄存器</th>
+<th>写错会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HAL_ADC_Start_DMA</code></td>
+<td>上电 ADC → 配 DMA → 开 <code>CR2.DMA</code> → 启动转换</td>
+<td><code>CR2.ADON</code>、<code>DMA1_Channel1</code> 的 <code>CPAR/CMAR/CNDTR/CCR</code>、<code>CR2.DMA</code>、<code>CR2.SWSTART</code></td>
+<td>第三个参数写成 <code>sizeof(buf)</code>（字节数）→ 多搬两次，数组后面的变量被改写</td>
+</tr>
+<tr>
+<td><code>ADC_BSP_GetRaw</code></td>
+<td>读 DMA 落点数组</td>
+<td>不碰寄存器（读 RAM）</td>
+<td>数组漏 <code>volatile</code> → 编译器把读提到循环外，永远是旧值</td>
+</tr>
+<tr>
+<td><code>ADC_BSP_GetVoltage</code></td>
+<td>码值 → 电压</td>
+<td>不碰寄存器</td>
+<td>除 4095 而不是 4096，满量程算出 3.3008V（差 1 个 LSB）</td>
+</tr>
+<tr>
+<td><code>ADC_Filter</code></td>
+<td>8 次滑动平均</td>
+<td>不碰寄存器</td>
+<td><code>idx</code> 不分通道 → 两路历史互相覆盖，读数更抖</td>
+</tr>
+<tr>
+<td><code>App_AdcLoop</code></td>
+<td>200ms 取一次值、拼字符串、刷屏</td>
+<td>间接碰 <code>I2C1</code> 的 <code>DR</code>/<code>CR1</code></td>
+<td>去掉 200ms 限速 → 每轮都刷屏，主循环被 I2C 阻塞</td>
+</tr>
+<tr>
+<td><code>OLED_ShowString</code> / <code>OLED_ShowNum</code></td>
+<td>写字符</td>
+<td><code>I2C1-&gt;DR</code> 等（见 s13）</td>
+<td>字符表越界 → 显示乱码点</td>
+</tr>
+<tr>
+<td><code>OLED_Dot</code>（进度条）</td>
+<td>100 个点 = 100 次定位 + 100 次写</td>
+<td>同上</td>
+<td>每点 8 字节 = 720μs，100 点 72ms</td>
+</tr>
+</tbody></table>
+<h3><code>ADC_BSP_Start()</code>：一句调用，四步动作</h3>
+<pre><code class="language-c">HAL_ADC_Start_DMA(&amp;hadc1, (uint32_t *)s_adc_buf, ADC_CH_COUNT);
+</code></pre>
+<p>HAL 内部按顺序做：</p>
+<ol>
+<li><code>CR2.ADON = 1</code>（ADC 上电，第一次还要等稳定时间 <code>t_STAB</code>）；</li>
+<li><code>HAL_DMA_Start_IT(&amp;hdma_adc1, &amp;ADC1-&gt;DR, s_adc_buf, 2)</code>：写 <code>CPAR = &amp;ADC1-&gt;DR</code>、<code>CMAR = s_adc_buf</code>、<code>CNDTR = 2</code>，再 <code>CCR.EN = 1</code>；</li>
+<li><code>CR2.DMA = 1</code>：允许每次 <code>EOC</code> 发 DMA 请求；</li>
+<li><code>CR2.SWSTART = 1</code>（软件触发）：开始第一轮转换；因为 <code>CONT = 1</code>，之后由硬件自己一轮接一轮。</li>
+</ol>
+<ul>
+<li><strong>第三个参数是&quot;转换次数&quot;</strong>：<code>2</code> 表示搬 2 个半字。写成 <code>sizeof(s_adc_buf)</code>（= 4 字节）时 DMA 会搬 4 次，越过数组末尾继续写——现象是<strong>旁边的变量莫名其妙变化</strong>，最坏是踩到栈。</li>
+<li><strong>为什么只调一次</strong>：<code>CIRC = 1</code> 时 <code>CNDTR</code> 归零后硬件自动重装，永远不停。在回调里再调一次会返回 <code>HAL_BUSY</code>，还可能把正在跑的传输打断。</li>
+<li><strong>写错会怎样</strong>：漏了 <code>MX_DMA_Init()</code>（DMA1 时钟没开），第 2 步所有寄存器写入都无效，<code>HAL_ADC_Start_DMA</code> 返回 <code>HAL_ERROR</code>，数组一直是 0。</li>
+</ul>
+<h3><code>ADC_BSP_GetRaw()</code> / <code>ADC_BSP_GetVoltage()</code>：只读 RAM</h3>
+<pre><code class="language-c">static volatile uint16_t s_adc_buf[ADC_CH_COUNT];
+return (ch &lt; ADC_CH_COUNT) ? s_adc_buf[ch] : 0U;
+</code></pre>
+<ul>
+<li>这里<strong>完全没有寄存器访问</strong>：数据早就被 DMA 搬进 RAM 了，CPU 只是读内存。这就是 DMA 的价值——CPU 不参与搬运，也就不需要等任何标志。</li>
+<li><strong><code>volatile</code> 不能省</strong>：数组由 DMA（硬件）改写，编译器看不到&quot;有人写它&quot;，<code>-O2</code> 下会把 <code>s_adc_buf[0]</code> 的读取提到循环外，现象是<strong>电压永远显示同一个数</strong>。</li>
+<li>换算：<code>raw / 4096 × 3.3 × 分压比</code>。<code>ADC_DIV_RATIO</code> 默认 1.0，接 10k+20k 分压测 5V 时改成 1.5。</li>
+<li><strong>写错会怎样</strong>：<code>ADC_BSP_GetRaw(2)</code> 越界访问，读到数组后面的内存（可能是别的变量），电压显示成乱数；函数里的 <code>ch &lt; ADC_CH_COUNT</code> 判断就是防这个。</li>
+</ul>
+<h3><code>ADC_Filter()</code>：滑动平均，注意三个细节</h3>
+<pre><code class="language-c">static uint16_t hist[ADC_CH_COUNT][ADC_FILTER_N];
+static uint8_t  idx[ADC_CH_COUNT];
+hist[ch][idx[ch]] = raw;
+for (i = 0; i &lt; N; i++) sum += hist[ch][i];
+if (++idx[ch] &gt;= N) idx[ch] = 0;
+</code></pre>
+<ul>
+<li><strong><code>idx</code> 必须按通道分开</strong>：只用一个 <code>static idx</code> 时，CH0 写第 3 格、CH1 也写第 3 格，两路历史互相覆盖，现象是&quot;滤波后反而更抖&quot;。</li>
+<li><strong><code>sum</code> 用 <code>uint32_t</code></strong>：8 × 4095 = 32760，已经贴着 <code>uint16_t</code> 上限（65535 的一半），改成 16 次平均就溢出。</li>
+<li><strong>上电前 8 次偏低</strong>：<code>hist</code> 初值全 0，平均时把 0 也算进去。等 8 个采样周期（本课 200ms 一次 → 1.6 秒）就正常；要立刻准，就加一个&quot;已填充个数&quot;做除数。</li>
+<li>这个函数<strong>也不碰任何寄存器</strong>，纯软件，所以可以脱离硬件单独测。</li>
+</ul>
+<h3><code>App_AdcLoop()</code>：拼字符串 + 画进度条</h3>
+<pre><code class="language-c">if (HAL_GetTick() - last &lt; 200U) return;
+raw = ADC_BSP_GetRaw(0);
+mv  = (uint32_t)(ADC_BSP_GetVoltage(0) * 1000.0f + 0.5f);
+</code></pre>
+<ul>
+<li><code>HAL_GetTick()</code> 读的是 SysTick 的毫秒计数（见 s6），这里只做软件限速，没有外设寄存器动作。</li>
+<li>手动拼 <code>&quot;x.xxV&quot;</code> 是为了避开 <code>printf(&quot;%f&quot;)</code> 不链接浮点格式化的问题；<code>+0.5f</code> 是四舍五入。</li>
+<li>进度条：<code>bar = mv * 100 / 3300</code>，然后固定画 100 个点（<code>i &lt; bar</code> 亮，否则灭）。<strong>写错会怎样</strong>：只画亮的部分、不把多余的点熄灭，电压下降时旧的点会留在屏上，看起来&quot;进度条只会变长&quot;。</li>
+<li><strong>每点 8 字节 = 720μs，100 点 = 72ms</strong>（<code>OLED_SetPos</code> 5 字节 + <code>OLED_WriteData</code> 3 字节，100kHz 下 1 字节 9 个时钟 = 90μs）。200ms 周期里这 72ms 是纯阻塞的，占 36%——所以真实的 OLED 库都改成&quot;整行一次写&quot;。</li>
+<li><strong>写错会怎样</strong>：把这个函数放进定时器中断里刷屏，72ms 的中断会把串口接收、按键全部拖垮。</li>
+</ul>
 <hr>
-<h2 id="sec-9">9. 本课小结</h2>
+<h2 id="sec-10">9. 本课小结</h2>
 <ul>
 <li>12 位 ADC = 把 0~3.3V 切成 4096 格，<strong>1 LSB ≈ 0.806mV</strong>；电压 = <code>adc / 4096 × 3.3</code>。</li>
 <li>输入<strong>绝不能超过 3.3V</strong>，超了先分压，分压比按最高电压算。</li>
@@ -1132,7 +1364,7 @@ void Error_Handler(void)
 </ul>
 </section>
 <hr>
-<h2 id="sec-10">10. 下一课预告</h2>
+<h2 id="sec-11">10. 下一课预告</h2>
 <p>到这里，<strong>采集、通信、显示</strong>的主干都通了：能测电压、能发串口、能驱动屏幕、能存 Flash。</p>
 <p>但一个真正能交付的产品还缺三件事：<strong>死机了怎么办、怎么省电、参数存哪</strong>。</p>
 <p>下一课 <code>s16 看门狗、低功耗与 Flash 参数存储</code>：这三件事看着不相关，其实都是&quot;<strong>让设备在无人值守时还能活下去</strong>&quot;。</p>

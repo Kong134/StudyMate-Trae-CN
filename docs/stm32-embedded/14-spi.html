@@ -23,7 +23,7 @@
     <span class="badge ghost">70 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 四根线，各管一件事</a></li><li><a href="#sec-2">2. 四种模式：CPOL 和 CPHA</a></li><li><a href="#sec-3">3. W25Q64：SPI 的&amp;quot;Hello World&amp;quot;</a></li><li><a href="#sec-4">4. I2C 和 SPI 怎么选</a></li><li><a href="#sec-5">5. 算一算</a></li><li><a href="#sec-6">6. 动手项目</a></li><li><a href="#sec-7">7. 本课小结</a></li><li><a href="#sec-8">8. 下一课预告</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 四根线，各管一件事</a></li><li><a href="#sec-2">2. 四种模式：CPOL 和 CPHA</a></li><li><a href="#sec-3">3. W25Q64：SPI 的&amp;quot;Hello World&amp;quot;</a></li><li><a href="#sec-4">4. I2C 和 SPI 怎么选</a></li><li><a href="#sec-5">5. 算一算</a></li><li><a href="#sec-6">6. 动手项目</a></li><li><a href="#sec-7">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-8">7. 本课小结</a></li><li><a href="#sec-9">8. 下一课预告</a></li></ol></nav>
   
 <section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
 <li><code>Core/Src/main.c</code>（调用初始化与主循环）</li>
@@ -45,6 +45,9 @@
 <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：说清 SPI 四根线各干什么、为什么它能全双工；根据 CPOL/CPHA 判断设备该用模式 0/1/2/3；用 SPI 读 W25Q64 的 ID、擦除扇区、写读数据；说清 I2C 和 SPI 各自适合什么场合。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>上一课 I2C 用两根线换来了&quot;多设备&quot;，代价是慢。SPI 反过来：<strong>多用两根线，换速度</strong>。</p>
 <hr>
@@ -209,6 +212,120 @@
 </tr>
 </tbody></table>
 </section>
+<h3>底层原理（HAL 视角）：SPI1 的寄存器只有三张表</h3>
+<p>SPI1 挂在 <strong>APB2</strong> 上，本课 <code>PCLK2 = 72MHz</code>，波特率预分频 8 → <strong>SPI 时钟 9MHz</strong>。CubeMX 填的每一项，最终都落到 <code>SPI1-&gt;CR1</code>、<code>SPI1-&gt;CR2</code>、<code>SPI1-&gt;SR</code> 这三个寄存器里。</p>
+<table>
+<thead>
+<tr>
+<th>寄存器位</th>
+<th>管什么</th>
+<th>本课的取值</th>
+<th>配错的现象</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CR1.MSTR</code></td>
+<td>主机 / 从机</td>
+<td><code>1</code> = 主机（自己产生 SCK）</td>
+<td><code>0</code> = 从机，没有外部时钟就一个 bit 都不动</td>
+</tr>
+<tr>
+<td><code>CR1.SPE</code></td>
+<td>SPI 使能</td>
+<td><code>1</code></td>
+<td><code>0</code> = 外设关着，SCK 不动、<code>DR</code> 写了也没人发</td>
+</tr>
+<tr>
+<td><code>CR1.BR[2:0]</code></td>
+<td>SCK 分频</td>
+<td><code>010</code> = /8 → 9MHz</td>
+<td>改 <code>000</code>（/2 = 36MHz）后杜邦线撑不住，<strong>时好时坏、跑一会儿就错</strong>；W25Q64 的 <code>0x03</code> 读命令本身也只保证 50MHz</td>
+</tr>
+<tr>
+<td><code>CR1.CPOL</code></td>
+<td>空闲电平</td>
+<td><code>0</code> = 低</td>
+<td>反了 → MISO 上是错位或全 0/全 1</td>
+</tr>
+<tr>
+<td><code>CR1.CPHA</code></td>
+<td>第几个沿采样</td>
+<td><code>0</code> = 第一个沿</td>
+<td>反了 → <strong>每个字节整体错一位</strong>（读回值差 2 倍或一半）</td>
+</tr>
+<tr>
+<td><code>CR1.LSBFIRST</code></td>
+<td>位序</td>
+<td><code>0</code> = MSB 先行</td>
+<td><code>1</code> = 低位先发，W25Q64 完全认不出命令</td>
+</tr>
+<tr>
+<td><code>CR1.DFF</code></td>
+<td>数据帧长度</td>
+<td><code>0</code> = 8 位</td>
+<td><code>1</code> = 16 位，命令和地址全被拼成一帧</td>
+</tr>
+<tr>
+<td><code>CR1.SSM</code> + <code>CR1.SSI</code></td>
+<td>软件管理 NSS</td>
+<td><code>1</code> + <code>1</code></td>
+<td>用硬件 NSS 时 <code>SSI</code> 必须配好，否则一使能就进&quot;模式错误&quot;（<code>SR.MODF</code>）</td>
+</tr>
+<tr>
+<td><code>CR1.RXONLY</code> / <code>CR2</code></td>
+<td>只收模式 / 中断与 DMA 使能</td>
+<td>都是 0（轮询）</td>
+<td>开了 <code>RXONLY</code> 后 <code>Transmit</code> 失效</td>
+</tr>
+<tr>
+<td><code>SR.TXE</code></td>
+<td>发送缓冲空，可以写 <code>DR</code></td>
+<td>硬件置 1</td>
+<td>不等就写 → 覆盖上一个字节</td>
+</tr>
+<tr>
+<td><code>SR.RXNE</code></td>
+<td>收到一个字节，<code>DR</code> 里可取</td>
+<td>读 <code>DR</code> 后自动清</td>
+<td>不读 → <code>SR.OVR</code> 溢出，数据丢</td>
+</tr>
+<tr>
+<td><code>SR.BSY</code></td>
+<td>总线忙（移位寄存器还有数据）</td>
+<td>传输中为 1</td>
+<td><code>BSY=1</code> 时拉高 CS → 最后一字节被截断</td>
+</tr>
+</tbody></table>
+<p><strong>四种模式和 W25Q64 为什么用模式 0（也兼容模式 3）</strong>：CPOL/CPHA 就是 <code>CR1</code> 里相邻的两个位。</p>
+<ul>
+<li>Mode 0：<code>CPOL=0, CPHA=0</code> → 空闲低，第 1 个沿（上升）采样，下降沿改数据；</li>
+<li>Mode 3：<code>CPOL=1, CPHA=1</code> → 空闲高，第 2 个沿（上升）采样，下降沿改数据。</li>
+</ul>
+<p>两者的<strong>采样沿都是上升沿</strong>，差别只在&quot;两次传输之间的空闲电平&quot;，所以 W25Q64 两种都能通。本课用 Mode 0，因为 CubeMX 默认就是它，而且逻辑分析仪上&quot;空闲低、上升沿有效&quot;最直观。</p>
+<p><strong>全双工就必须发哑字节</strong>：<code>DR</code> 一写进去，硬件立刻开始用 SCK 把这 8 位移出去；同时 MISO 上的 8 位被移进接收移位寄存器。<strong>没有时钟就没有输入</strong>，所以&quot;只读&quot;也必须写点什么（<code>0xFF</code> 或 <code>0x00</code>）来产生时钟。这就是 <code>HAL_SPI_Receive</code> 内部做的事情：它替你往 <code>DR</code> 写哑字节，再把收到的字节读走。</p>
+<p><strong><code>HAL_SPI_TransmitReceive</code> 和&quot;先 Transmit 再 Receive&quot;的差别</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>写法</th>
+<th>实际动作</th>
+<th>差别</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HAL_SPI_TransmitReceive(tx, rx, n)</code></td>
+<td>每 8 位：写 <code>DR = tx[i]</code>，等 <code>RXNE</code>，读 <code>DR</code> 存 <code>rx[i]</code></td>
+<td>一块里同时收发，一个函数调用，空档最小，DMA 友好</td>
+</tr>
+<tr>
+<td><code>HAL_SPI_Transmit</code> 后接 <code>HAL_SPI_Receive</code></td>
+<td>先连发 N 字节（只写 <code>DR</code>），收尾时读 <code>DR</code>+读 <code>SR</code> 清 <code>OVR</code>；再连发 N 个哑字节并读回</td>
+<td>两次调用，中间有几十个周期的空档</td>
+</tr>
+</tbody></table>
+<p><strong>只要 CS 一直保持低，分开调用也不会错位</strong>：SPI 是从机的&quot;同步移位&quot;总线，SCK 停了从机就等着，命令字节和数据字节之间允许任意长的空闲。命令阶段 MISO 上回来的垃圾字节，会被 <code>HAL_SPI_Transmit</code> 收尾时的那次读 <code>DR</code>（清 <code>OVR</code>）丢掉，所以 <code>Receive</code> 拿到的第一个字节还是从机的第一个真实数据。</p>
+<p>那为什么还是推荐 <code>TransmitReceive</code>？<strong>不是正确性，是效率</strong>：少一次函数调用、少一段空档，读 4KB 时能省下几十微秒；而且它天然适合 DMA。本课&quot;读 ID 只有 3 个字节&quot;，用分开写更好读，性能差不了。</p>
+<p><strong>CS 必须是普通 GPIO</strong>：硬件 NSS（<code>CR1.SSM=0</code>）在每次传输结束时自动放开片选，W25Q64 会把&quot;命令 + 地址&quot;当成一帧、把后面的数据当成新命令的开始，现象是<strong>只有第一个字节生效</strong>。软件 CS（<code>SSM=1, SSI=1</code>，<code>NSS</code> 引脚释放成普通 GPIO）才能保证&quot;命令 + 地址 + 数据&quot;是一个完整事务。</p>
 <hr>
 <h2 id="sec-3">3. W25Q64：SPI 的&quot;Hello World&quot;</h2>
 <p>W25Q64 是一颗 <strong>8MB（64Mbit）</strong> 的 SPI Flash，价格便宜、引脚少，几乎每块开发板都带。它的操作流程能覆盖 SPI 的所有要点。</p>
@@ -1057,8 +1174,153 @@ void Error_Handler(void)
 <li><code>main.c</code> 只剩初始化 + 主循环，<code>Config_t</code> 按 CubeMX 的习惯放 <code>main.h</code> 的 <code>USER CODE BEGIN ET</code>，重新生成代码不会被覆盖。</li>
 </ul>
 </section></section>
+<h2 id="sec-7">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>先看总表：</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>做什么</th>
+<th>碰哪个寄存器</th>
+<th>写错会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CS_LOW()</code> / <code>CS_HIGH()</code></td>
+<td>拉低/拉高 PA4 片选</td>
+<td><code>GPIOA-&gt;BSRR</code> 低 16 位（拉低）或高 16 位（拉高）</td>
+<td>用硬件 NSS → 每次函数调用结束自动放片选，长事务被拆断</td>
+</tr>
+<tr>
+<td><code>W25Q_Send</code></td>
+<td>发 N 字节，只产生时钟</td>
+<td><code>SPI1-&gt;DR</code> 写（每次先等 <code>SR.TXE</code>）</td>
+<td>用 <code>TransmitReceive</code> 但不管返回数据，功能没错，只是多占栈</td>
+</tr>
+<tr>
+<td><code>W25Q_Recv</code></td>
+<td>发 N 个哑字节并读回</td>
+<td><code>SR.TXE</code>/<code>SR.RXNE</code> + <code>DR</code> 读写</td>
+<td>写成 <code>HAL_SPI_Transmit</code> → 一个字节也读不到</td>
+</tr>
+<tr>
+<td><code>W25Q_WriteEnable</code></td>
+<td>单独一个事务发 <code>0x06</code></td>
+<td>同上，长度 1</td>
+<td>和后面的擦/写命令拼在一个事务里 → WEL 还没生效，写被忽略</td>
+</tr>
+<tr>
+<td><code>W25Q_ReadStatus</code></td>
+<td>发 <code>0x05</code> 再读 1 字节</td>
+<td>同上</td>
+<td>读成 <code>0x00</code> 就永远等不到 BUSY，擦除会立刻返回</td>
+</tr>
+<tr>
+<td><code>W25Q_ReadID</code></td>
+<td>发 <code>0x9F</code> 再读 3 字节</td>
+<td>同上</td>
+<td>7 个模式/位序配错时得到 <code>FF FF FF</code></td>
+</tr>
+<tr>
+<td><code>W25Q_Read</code></td>
+<td>发 <code>0x03</code>+24 位地址，再连续读</td>
+<td>同上</td>
+<td>地址高低字节写反 → 读到不相干的区域</td>
+</tr>
+<tr>
+<td><code>W25Q_SectorErase</code></td>
+<td><code>0x06</code> → <code>0x20</code>+地址 → 轮询 BUSY</td>
+<td>同上</td>
+<td>忘 <code>0x06</code> → 擦除被忽略，读回还是旧数据</td>
+</tr>
+<tr>
+<td><code>W25Q_PageProgram</code></td>
+<td><code>0x06</code> → <code>0x02</code>+地址+数据 → 轮询 BUSY</td>
+<td>同上</td>
+<td>超 256 字节 → 页内回卷，覆盖自己刚写的数据</td>
+</tr>
+<tr>
+<td><code>App_CfgSave</code></td>
+<td>先擦扇区再写结构体</td>
+<td>间接调用上面几个</td>
+<td>不擦就写 → 新旧数据按位与，读出乱码</td>
+</tr>
+<tr>
+<td><code>Key_Scan</code></td>
+<td>读 PA0 电平做消抖</td>
+<td><code>GPIOA-&gt;IDR</code></td>
+<td>没配上拉，松开时读数随机</td>
+</tr>
+<tr>
+<td><code>HAL_SPI_Transmit</code> 的超时</td>
+<td>100ms</td>
+<td>内部查 <code>SR.TXE</code>/<code>SR.BSY</code></td>
+<td>写 1ms，调试器一暂停就误超时返回 <code>HAL_TIMEOUT</code></td>
+</tr>
+</tbody></table>
+<h3><code>W25Q_Send()</code> / <code>W25Q_Recv()</code>：全双工的两个方向</h3>
+<pre><code class="language-c">HAL_SPI_Transmit(&amp;hspi1, (uint8_t *)buf, len, 100);
+HAL_SPI_Receive(&amp;hspi1, buf, len, 100);
+</code></pre>
+<ul>
+<li><code>HAL_SPI_Transmit</code> 的循环：等 <code>SR.TXE = 1</code> → 写 <code>DR = buf[i]</code>；全部写完再等 <code>TXE</code>，然后（2 线模式下）读 <code>DR</code>、读 <code>SR</code> 清 <code>OVR</code>。</li>
+<li><code>HAL_SPI_Receive</code> 的循环：写 <code>DR = 0xFF</code>（哑字节，只是为了产生时钟）→ 等 <code>SR.RXNE = 1</code> → 读 <code>DR</code> 存进 <code>buf[i]</code>。</li>
+<li><strong>为什么&quot;收&quot;也要先&quot;发&quot;</strong>：SPI 是同步总线，没有 SCK 就没有移位；从机不会主动发数据。</li>
+<li><strong>写错会怎样</strong>：把 <code>HAL_SPI_Receive</code> 换成 <code>HAL_SPI_Transmit(NULL, ...)</code>（只想发时钟不发数据），HAL 会对空指针做校验直接返回 <code>HAL_ERROR</code>，现象是&quot;后面读到的全是 0&quot;。</li>
+</ul>
+<h3><code>W25Q_WriteEnable()</code>：为什么必须单独一次事务</h3>
+<pre><code class="language-c">CS_LOW();  W25Q_Send(&amp;cmd, 1);  CS_HIGH();
+</code></pre>
+<ul>
+<li>W25Q64 收到 <code>0x06</code> 后，在<strong>片选上升沿</strong>把 <code>WEL</code> 位置 1，这个位只对&quot;紧接着的下一个写/擦命令&quot;有效。</li>
+<li><strong>写错会怎样</strong>：把 <code>0x06</code> 和 <code>0x20</code>（扇区擦除）写进同一个 <code>CS_LOW/CS_HIGH</code> 里，芯片会把它们当成&quot;一条命令 + 一个多余字节&quot;，<code>WEL</code> 没来得及置位，擦除被静默忽略——<strong>函数返回成功、读回来还是 0xFF</strong>。</li>
+</ul>
+<h3><code>W25Q_ReadStatus()</code> / <code>W25Q_ReadID()</code>：读的方向</h3>
+<pre><code class="language-c">W25Q_Send(&amp;cmd, 1);
+W25Q_Recv(&amp;sr, 1);
+</code></pre>
+<ul>
+<li>命令阶段 <code>MISO</code> 上回来的字节没人要（<code>Transmit</code> 收尾时已经清掉），<code>Recv</code> 阶段的第一个字节才是状态寄存器的真实内容。</li>
+<li><code>ReadID</code> 读 3 个字节后拼成 32 位：<code>id[0] &lt;&lt; 16 | id[1] &lt;&lt; 8 | id[2]</code>。</li>
+<li><strong>写错会怎样</strong>：把 <code>Recv</code> 放在 <code>CS_HIGH()</code> 之后，片选已经放开，从机不再驱动 MISO，读到的是上拉/浮空的 <code>0xFF</code>，现象是&quot;ID 永远是 FFFFFF&quot;，很多人会误以为芯片坏了。</li>
+</ul>
+<h3><code>W25Q_Read()</code>：24 位地址必须高字节先发</h3>
+<pre><code class="language-c">cmd[1] = addr &gt;&gt; 16;  cmd[2] = addr &gt;&gt; 8;  cmd[3] = addr;
+</code></pre>
+<ul>
+<li>W25Q64 的地址是<strong>大端</strong>（高字节先发）。<code>addr &gt;&gt; 16</code> 再截成 8 位，就是最高字节。</li>
+<li>发完 4 个字节后<strong>不用重新发命令</strong>，芯片会自己连续递增地址，所以 <code>W25Q_Recv(buf, len)</code> 一次能读任意长度（不受页限制）。</li>
+<li><strong>写错会怎样</strong>：发成低字节先，读到的地址和预期完全不相干：现象是&quot;写进去的数据在别的地方出现&quot;，或者&quot;读出来全是 0xFF&quot;。</li>
+</ul>
+<h3><code>W25Q_SectorErase()</code> / <code>W25Q_PageProgram()</code>：两个 BUSY 轮询</h3>
+<pre><code class="language-c">while (W25Q_ReadStatus() &amp; 0x01U) { }
+</code></pre>
+<ul>
+<li><code>SR1.bit0</code> 是 <code>BUSY</code>：芯片正在内部擦/写，期间<strong>除了读状态寄存器，其它命令全被忽略</strong>。</li>
+<li>擦一个扇区典型 45ms，页写典型 0.7ms。轮询比固定 <code>HAL_Delay(45)</code> 好：快的芯片提前走，慢的芯片也不会漏等。</li>
+<li><strong>写错会怎样</strong>：把 <code>&amp; 0x01U</code> 写成 <code>&amp; 0x02U</code>（那是 <code>WEL</code>），循环条件永远不成立，等于没等 BUSY，连续两次页写会丢掉后一次。</li>
+<li><code>PageProgram</code> 开头那两句检查（<code>len &gt; 256</code>、跨页）不是防御性冗余，而是<strong>功能正确性</strong>：芯片在页尾会自动回卷，越界写入会覆盖本页开头。</li>
+</ul>
+<h3><code>App_CfgInit()</code> / <code>App_CfgSave()</code>：业务层怎么用驱动</h3>
+<pre><code class="language-c">W25Q_SectorErase(CFG_FLASH_ADDR);
+W25Q_PageProgram(CFG_FLASH_ADDR, (const uint8_t *)&amp;s_cfg, sizeof(s_cfg));
+</code></pre>
+<ul>
+<li><code>App_CfgSave</code> 里没有任何 SPI 寄存器操作，只按&quot;擦 → 写&quot;的顺序调驱动。结构体直接按内存布局写进 Flash，所以<strong>结构体里的字段顺序一旦改动，旧数据就解析错了</strong>（工程上加版本号或 <code>magic</code> 能挡住）。</li>
+<li><code>s_flash_ok</code> 为 0 时直接返回：ID 读不对（没接线/模式错）就不去写，避免把一颗好 Flash 写花。</li>
+<li><strong>写错会怎样</strong>：先 <code>PageProgram</code> 后 <code>SectorErase</code>，写完立刻被擦掉，现象是&quot;每次上电 <code>boot_count</code> 都是 0&quot;。</li>
+</ul>
+<h3><code>Key_Scan()</code>：和 SPI 无关，但共用同一条主循环节奏</h3>
+<pre><code class="language-c">if (now != s_last) { s_last = now; s_cnt = 0; return 0; }
+if (now == 0U &amp;&amp; s_cnt &lt; 3U) { s_cnt++; if (s_cnt == 3U) return 1; }
+</code></pre>
+<ul>
+<li>读的是 <code>GPIOA-&gt;IDR</code> 的 bit0（PA0，CubeMX 配输入上拉）。连续 3 次（30ms）读到低才认一次按下。</li>
+<li><strong>为什么必须固定 10ms 调一次</strong>：<code>s_cnt == 3</code> 对应 30ms，主循环被 <code>printf</code> 拖慢就会变成&quot;要按很久才响应&quot;。</li>
+<li><strong>写错会怎样</strong>：<code>s_cnt</code> 在松手时没清零，下次按下 <code>s_cnt</code> 已经是 3，<code>if (s_cnt == 3)</code> 不再成立，现象是<strong>只有第一次按键有效</strong>。</li>
+</ul>
 <hr>
-<h2 id="sec-7">7. 本课小结</h2>
+<h2 id="sec-8">7. 本课小结</h2>
 <ul>
 <li>SPI 四根线：<strong>SCK / MOSI / MISO / CS</strong>；无地址，靠 CS 选设备；推挽、全双工、速度快。</li>
 <li>全双工的本质是<strong>两个移位寄存器连成环</strong>，所以&quot;读&quot;必须&quot;发 dummy 字节&quot;。</li>
@@ -1082,7 +1344,7 @@ void Error_Handler(void)
 </ul>
 </section>
 <hr>
-<h2 id="sec-8">8. 下一课预告</h2>
+<h2 id="sec-9">8. 下一课预告</h2>
 <p>到这里，三大通信（串口、I2C、SPI）讲完了。它们解决的都是&quot;<strong>数字量</strong>&quot;的传输。</p>
 <p>下一课 <code>s15 ADC 采样与 DMA</code>：把<strong>模拟电压</strong>变成数字。你会看到&quot;12 位分辨率&quot;到底意味着多少毫伏，也会第一次用 DMA 让数据&quot;自己搬&quot;，CPU 完全不参与。</p>
 

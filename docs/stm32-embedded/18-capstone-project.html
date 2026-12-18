@@ -23,7 +23,7 @@
     <span class="badge ghost">180 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 先把需求写成人话</a></li><li><a href="#sec-2">2. 画一张系统框图，先看全局</a></li><li><a href="#sec-3">3. 引脚分配表：动手前必须填完</a></li><li><a href="#sec-4">4. 分层：别把一切塞进 main.c</a></li><li><a href="#sec-5">5. 用一个状态机管页面</a></li><li><a href="#sec-6">6. 调试顺序：一定按这个顺序来</a></li><li><a href="#sec-7">7. 联调最常见的四个坑</a></li><li><a href="#sec-8">8. 验收、演示与项目说明</a></li><li><a href="#sec-9">9. 动手项目</a></li><li><a href="#sec-10">10. 本课小结</a></li><li><a href="#sec-11">11. 下一课预告</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 先把需求写成人话</a></li><li><a href="#sec-2">2. 画一张系统框图，先看全局</a></li><li><a href="#sec-3">3. 引脚分配表：动手前必须填完</a></li><li><a href="#sec-4">4. 分层：别把一切塞进 main.c</a></li><li><a href="#sec-5">5. 用一个状态机管页面</a></li><li><a href="#sec-6">6. 调试顺序：一定按这个顺序来</a></li><li><a href="#sec-7">7. 联调最常见的四个坑</a></li><li><a href="#sec-8">8. 验收、演示与项目说明</a></li><li><a href="#sec-9">9. 动手项目</a></li><li><a href="#sec-10">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-11">10. 本课小结</a></li><li><a href="#sec-12">11. 下一课预告</a></li></ol></nav>
   
 <section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
 <li><code>Core/Src/main.c</code>（调用初始化与主循环）</li>
@@ -57,6 +57,9 @@
 <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>这一课不教新外设。它要解决的是另一个问题：<strong>学过的十几种东西，怎么拼成一个能跑、能演示、能在面试里讲的项目</strong>。读完你能独立完成需求拆解、引脚分配、模块划分、分阶段调试，并写出一份像样的项目说明。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>很多人卡在这一步：单个实验都会做，一到&quot;做个完整的东西&quot;就不知道从哪下手，最后堆成一坨 <code>main.c</code>，改一个地方崩三个地方。</p>
 <p><strong>项目能力 = 拆分能力 + 调试顺序 + 验收标准。</strong> 这一课就练这三件事。</p>
@@ -322,6 +325,306 @@
 <li><code>App/app_page.c</code> 只做&quot;按键事件 → 页面迁移&quot;，不关心是硬件 I2C 还是软件 I2C。</li>
 </ul>
 <p>好处：换屏幕只改 <code>bsp_oled.c</code>；换传感器只改 <code>bsp_adc.c</code>。面试官问&quot;你的代码结构&quot;，这就是答案。</p>
+<h3>底层原理（HAL 视角）</h3>
+<p>这一节把&quot;框图上每根线、代码里每个模块&quot;落到寄存器层。看懂这张表，你就知道每个 HAL 调用到底动了什么。</p>
+<p><strong>① 引脚 → GPIO 寄存器</strong></p>
+<p>每个脚占 <code>CRL</code>/<code>CRH</code> 里的 4 位（<code>CNF[1:0]</code> + <code>MODE[1:0]</code>），脚号 0<del>7 在 <code>CRL</code>、8</del>15 在 <code>CRH</code>，位移 = <code>(脚号 % 8) × 4</code>：</p>
+<table>
+<thead>
+<tr>
+<th>引脚</th>
+<th>功能</th>
+<th>写的寄存器（位段）</th>
+<th>4 位值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>PA0</td>
+<td>ADC1_IN0</td>
+<td><code>GPIOA-&gt;CRL</code> bit3:0</td>
+<td><code>0b1000</code></td>
+<td><code>CNF=10</code> 模拟输入，<code>MODE=00</code></td>
+</tr>
+<tr>
+<td>PA9</td>
+<td>USART1_TX</td>
+<td><code>GPIOA-&gt;CRH</code> bit7:4</td>
+<td><code>0b1011</code></td>
+<td><code>CNF=10</code> 复用推挽 + 50MHz</td>
+</tr>
+<tr>
+<td>PA10</td>
+<td>USART1_RX</td>
+<td><code>GPIOA-&gt;CRH</code> bit11:8</td>
+<td><code>0b1000</code></td>
+<td>输入模式（上拉由 <code>ODR</code> bit10=1 决定）</td>
+</tr>
+<tr>
+<td>PB6</td>
+<td>I2C1_SCL</td>
+<td><code>GPIOB-&gt;CRL</code> bit27:24</td>
+<td><code>0b1111</code></td>
+<td><code>CNF=11</code> 复用开漏 + 50MHz</td>
+</tr>
+<tr>
+<td>PB7</td>
+<td>I2C1_SDA</td>
+<td><code>GPIOB-&gt;CRL</code> bit31:28</td>
+<td><code>0b1111</code></td>
+<td>同上</td>
+</tr>
+<tr>
+<td>PB0 / PB1</td>
+<td>按键 EXTI0/1</td>
+<td><code>GPIOB-&gt;CRL</code> bit3:0 / bit7:4</td>
+<td><code>0b1000</code></td>
+<td>输入 + 上拉（<code>ODR</code> bit0/bit1 = 1）</td>
+</tr>
+<tr>
+<td>PB5</td>
+<td>蜂鸣器</td>
+<td><code>GPIOB-&gt;CRL</code> bit23:20</td>
+<td><code>0b0011</code></td>
+<td>推挽输出 50MHz</td>
+</tr>
+<tr>
+<td>PC13</td>
+<td>板载 LED</td>
+<td><code>GPIOC-&gt;CRH</code> bit23:20</td>
+<td><code>0b0011</code></td>
+<td>推挽输出 50MHz（低电平亮）</td>
+</tr>
+</tbody></table>
+<p>EXTI 这条链还多两个寄存器：<strong>哪根线接哪个端口</strong>在 <code>AFIO-&gt;EXTICR[0]</code>（bit3:0 = 0b0011 表示 EXTI0 来自 PB，bit7:4 同理给 EXTI1），<strong>使能和边沿</strong>在 <code>EXTI-&gt;IMR</code>（bit0/bit1）和 <code>EXTI-&gt;FTSR</code>（下降沿）。</p>
+<p><strong>② ADC1：12 位、单通道、软件触发</strong></p>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>寄存器/位</th>
+<th>本课的值</th>
+<th>为什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>时钟使能</td>
+<td><code>RCC-&gt;APB2ENR</code> bit9</td>
+<td>1</td>
+<td>不开时钟，<code>ADC1-&gt;DR</code> 永远读 0</td>
+</tr>
+<tr>
+<td>ADC 时钟</td>
+<td><code>RCC-&gt;CFGR</code> <code>ADCPRE[15:14]</code></td>
+<td><code>10</code>（PCLK2/6）</td>
+<td>72/6 = <strong>12MHz</strong>，ADC 时钟上限 14MHz</td>
+</tr>
+<tr>
+<td>采样时间</td>
+<td><code>ADC1-&gt;SMPR2</code> bit2:0</td>
+<td><code>100</code>（55.5 周期）</td>
+<td>热敏电阻分压内阻高，采久一点更稳</td>
+</tr>
+<tr>
+<td>规则组长度</td>
+<td><code>ADC1-&gt;SQR1</code> <code>L[3:0]</code></td>
+<td>0（1 个转换）</td>
+<td>只采 IN0</td>
+</tr>
+<tr>
+<td>通道号</td>
+<td><code>ADC1-&gt;SQR3</code> <code>SQ1[4:0]</code></td>
+<td>0</td>
+<td>对应 PA0</td>
+</tr>
+<tr>
+<td>开 ADC / 软件启动</td>
+<td><code>ADC1-&gt;CR2</code> 的 <code>ADON</code>(bit0)、<code>SWSTART</code>(bit22)</td>
+<td>1 / 1</td>
+<td><code>SWSTART</code> 写 1 开始一次转换</td>
+</tr>
+<tr>
+<td>校准</td>
+<td><code>ADC1-&gt;CR2</code> 的 <code>CAL</code>(bit2)、<code>RSTCAL</code>(bit3)</td>
+<td>依次写 1</td>
+<td>上电校一次，消掉内部电容偏差</td>
+</tr>
+<tr>
+<td>转换结束</td>
+<td><code>ADC1-&gt;SR</code> 的 <code>EOC</code>(bit1)</td>
+<td>轮询</td>
+<td><code>HAL_ADC_PollForConversion</code> 就是等它</td>
+</tr>
+<tr>
+<td>结果</td>
+<td><code>ADC1-&gt;DR</code> bit11:0</td>
+<td>0~4095</td>
+<td>12 位右对齐</td>
+</tr>
+</tbody></table>
+<p>一次转换耗时 =（55.5 + 12.5）个 ADC 周期 ÷ 12MHz ≈ <strong>5.7μs</strong>；本课 8 次平均，一次读数约 45μs。</p>
+<p><strong>③ I2C1：400kHz 快速模式</strong></p>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>寄存器/位</th>
+<th>本课的值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>时钟使能</td>
+<td><code>RCC-&gt;APB1ENR</code> bit21</td>
+<td>1（PCLK1 = 36MHz）</td>
+</tr>
+<tr>
+<td>输入时钟频率</td>
+<td><code>I2C1-&gt;CR2</code> <code>FREQ[5:0]</code></td>
+<td>36（单位 MHz，I2C 靠它算时序）</td>
+</tr>
+<tr>
+<td>速度模式</td>
+<td><code>I2C1-&gt;CCR</code> <code>FS</code>(bit15)</td>
+<td>1 = Fast-mode（≤400kHz）；0 是 Standard（≤100kHz）</td>
+</tr>
+<tr>
+<td>占空比</td>
+<td><code>I2C1-&gt;CCR</code> <code>DUTY</code>(bit14)</td>
+<td>0 = <code>Tlow/Thigh = 2</code></td>
+</tr>
+<tr>
+<td>分频值</td>
+<td><code>I2C1-&gt;CCR</code> <code>CCR[11:0]</code></td>
+<td>36MHz / (400k × 3) = <strong>30</strong></td>
+</tr>
+<tr>
+<td>上升时间</td>
+<td><code>I2C1-&gt;TRISE</code></td>
+<td>36 × 300ns + 1 = <strong>12</strong>（快速模式上限 300ns）</td>
+</tr>
+<tr>
+<td>使能/应答</td>
+<td><code>I2C1-&gt;CR1</code> 的 <code>PE</code>(bit0)、<code>ACK</code>(bit10)</td>
+<td>1 / 1</td>
+</tr>
+<tr>
+<td>起停</td>
+<td><code>I2C1-&gt;CR1</code> 的 <code>START</code>(bit8)、<code>STOP</code>(bit9)</td>
+<td>由 HAL 置位，硬件清</td>
+</tr>
+<tr>
+<td>状态</td>
+<td><code>I2C1-&gt;SR1</code>/<code>SR2</code></td>
+<td><code>SB</code>、<code>ADDR</code>、<code>TxE</code>、<code>BTF</code>、<code>BUSY</code></td>
+</tr>
+</tbody></table>
+<p><code>HAL_I2C_Master_Transmit()</code> 的时序就是把这些状态位走一遍：等 <code>BUSY=0</code> → 置 <code>START</code> → 等 <code>SB</code> → 写 <code>DR</code>（地址+W）→ 等 <code>ADDR</code> → 读 <code>SR1/SR2</code> 清标志 → 逐字节写 <code>DR</code> 等 <code>TxE</code> → 等 <code>BTF</code> → 置 <code>STOP</code>。</p>
+<p>给 OLED 的两类字节别搞混：<strong>控制字节 <code>0x00</code> 后面跟命令，<code>0x40</code> 后面跟显存数据</strong>（<code>OledCmd()</code> 发 <code>{0x00, cmd}</code>，<code>OledData()</code> 发 <code>{0x40, ...}</code>）。</p>
+<p><strong>④ USART1：115200-8-N-1</strong></p>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>寄存器/位</th>
+<th>本课的值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>时钟使能</td>
+<td><code>RCC-&gt;APB2ENR</code> bit14</td>
+<td>1（PCLK2 = 72MHz）</td>
+</tr>
+<tr>
+<td>波特率</td>
+<td><code>USART1-&gt;BRR</code></td>
+<td>72 000 000 / 115200 = <strong>625</strong> = <code>0x271</code></td>
+</tr>
+<tr>
+<td>使能/收发</td>
+<td><code>USART1-&gt;CR1</code> 的 <code>UE</code>(13)、<code>TE</code>(3)、<code>RE</code>(2)</td>
+<td>1</td>
+</tr>
+<tr>
+<td>收中断</td>
+<td><code>USART1-&gt;CR1</code> 的 <code>RXNEIE</code>(5) + <code>NVIC-&gt;ISER</code></td>
+<td>1</td>
+</tr>
+<tr>
+<td>状态</td>
+<td><code>USART1-&gt;SR</code> 的 <code>TXE</code>(7)、<code>RXNE</code>(5)</td>
+<td>发送写 <code>DR</code> 前等 <code>TXE</code>，接收读 <code>DR</code> 前等 <code>RXNE</code></td>
+</tr>
+</tbody></table>
+<p><strong>⑤ 时基、看门狗与数据流</strong></p>
+<p><code>HAL_Delay</code>/<code>HAL_GetTick</code> 的 1ms 来自 <code>SysTick</code>（<code>SysTick-&gt;LOAD = 72000-1</code>，<code>SysTick_Handler</code> → <code>HAL_IncTick()</code>）；IWDG 由 <code>MX_IWDG_Init()</code> 配成 2 秒（<code>PR=4</code>、<code>RLR=1250</code>），<code>HAL_IWDG_Refresh()</code> 写 <code>IWDG-&gt;KR = 0xAAAA</code>。</p>
+<p>裸机项目的&quot;任务划分&quot;就是<strong>主循环里按时间戳分频</strong>：</p>
+<pre><code>EXTI0/1 中断 → s_exti_flag ─────────────┐
+ADC1 采样 → s_temp_c10 ─────────────────┤
+USART1 RXNE → 环形缓冲 → 一整行 ────────┤
+                                        ▼
+                    App_Loop()（每 10ms 一圈）
+                      ├─ BSP_KeyScan()   → App_PageTick()  状态机迁移
+                      ├─ App_TestCmd()   → 调试命令（M2~M6 单测入口）
+                      ├─ Measure()  500ms → s_temp_c10
+                      ├─ Alarm()    每圈  → 蜂鸣器 PB5 / LED PC13
+                      ├─ SaveIfDirty()  → Param_Save()  Flash 页擦 + 半字写
+                      ├─ Render()   1s/脏页 → s_buf → I2C 刷整屏
+                      ├─ Report()   1s  → AA 55 帧 → USART1-&gt;DR
+                      └─ HAL_IWDG_Refresh()
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>任务</th>
+<th>触发方式</th>
+<th>周期/预算</th>
+<th>阻塞多久</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>按键</td>
+<td>EXTI 置标志 + 主循环消抖</td>
+<td>事件驱动，响应 &lt; 50ms</td>
+<td>20ms（消抖延时）</td>
+</tr>
+<tr>
+<td>采样</td>
+<td><code>HAL_GetTick()</code> 分频</td>
+<td>500ms，8 次 ADC ≈ 45μs</td>
+<td>不阻塞</td>
+</tr>
+<tr>
+<td>报警</td>
+<td>每圈</td>
+<td>&lt; 1μs</td>
+<td>不阻塞</td>
+</tr>
+<tr>
+<td>存参数</td>
+<td><code>dirty</code> 标志</td>
+<td>事件驱动</td>
+<td><strong>页擦 20~40ms（会卡住别人）</strong></td>
+</tr>
+<tr>
+<td>显示</td>
+<td>1s / 页面变化 200ms</td>
+<td>I2C 整屏约 30ms</td>
+<td>阻塞（轮询 I2C）</td>
+</tr>
+<tr>
+<td>上报</td>
+<td>1s</td>
+<td>8 字节 ≈ 0.7ms</td>
+<td>阻塞（轮询发送）</td>
+</tr>
+<tr>
+<td>喂狗</td>
+<td>每圈末尾</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody></table>
+<p>这张表就是 §7&quot;联调四个坑&quot;的根源：<strong>所有事都在一个循环里串行做</strong>，谁阻塞久了别人就迟到；参数页擦那 40ms 也是 §9.6 里&quot;不立即写 Flash&quot;的原因。</p>
 <hr>
 <h2 id="sec-5">5. 用一个状态机管页面</h2>
 <p>界面是典型的<strong>状态机</strong>：当前在第几页，按键后跳到第几页。它放在 <code>App/app_page.c</code>，只处理&quot;事件 → 页面迁移&quot;，不碰硬件。</p>
@@ -1827,7 +2130,235 @@ void EXTI1_IRQHandler(void)
 <p><strong>哪些没写、默认值是多少</strong>：<code>gpio.c</code> 里 PB0/PB1 是上拉输入 + 下降沿 EXTI、NVIC 优先级 4；<code>i2c.c</code> 是 400kHz、7 位地址；<code>adc.c</code> 是 ADC1_IN0、12 位、采样时间 55.5 周期、ADC 时钟 12MHz（由 <code>HAL_RCCEx_PeriphCLKConfig</code> 配 6 分频）；<code>usart.c</code> 是 115200-8-N-1 并开启 RXNE 中断；<code>system_stm32f1xx.c</code> 决定 <code>SystemInit</code> 的时钟和 <code>VECT_TAB_OFFSET</code>（本课为 0）。这些默认值任一配错，现象分别是：按键没反应、OLED 无应答、温度跳变、串口乱码。启动文件、链接脚本、<code>Drivers/</code> 全部由 CubeMX 生成，不要手改。</p>
 </section>
 <hr>
-<h2 id="sec-10">10. 本课小结</h2>
+<h2 id="sec-10">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>先看总表（顺序就是上电后实际执行的顺序），再逐条拆：</p>
+<table>
+<thead>
+<tr>
+<th>调用</th>
+<th>实际动作</th>
+<th>碰的寄存器</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HAL_Init()</code></td>
+<td>NVIC 分组 + <code>SysTick</code> 1ms 时基</td>
+<td><code>SCB-&gt;AIRCR</code>、<code>SysTick-&gt;LOAD/CTRL</code></td>
+</tr>
+<tr>
+<td><code>MX_GPIO_Init()</code>（生成）</td>
+<td>8 个引脚写 <code>CRL/CRH</code>，PB0/PB1 配 EXTI</td>
+<td><code>GPIOx-&gt;CRL/CRH/ODR</code>、<code>AFIO-&gt;EXTICR</code>、<code>EXTI-&gt;IMR/FTSR</code></td>
+</tr>
+<tr>
+<td><code>MX_I2C1_Init()</code>（生成）</td>
+<td>400kHz 快速模式</td>
+<td><code>I2C1-&gt;CR2/CCR/TRISE/CR1</code></td>
+</tr>
+<tr>
+<td><code>MX_ADC1_Init()</code>（生成）</td>
+<td>12 位、IN0、55.5 周期、12MHz</td>
+<td><code>RCC-&gt;CFGR</code>、<code>ADC1-&gt;SMPR2/SQR1/SQR3/CR1/CR2</code></td>
+</tr>
+<tr>
+<td><code>MX_USART1_UART_Init()</code>（生成）</td>
+<td>115200、开 RXNE 中断</td>
+<td><code>USART1-&gt;BRR/CR1</code>、<code>NVIC-&gt;ISER</code></td>
+</tr>
+<tr>
+<td><code>MX_IWDG_Init()</code>（生成）</td>
+<td>2 秒看门狗</td>
+<td><code>IWDG-&gt;KR/PR/RLR/SR</code></td>
+</tr>
+<tr>
+<td><code>HAL_ADCEx_Calibration_Start()</code></td>
+<td>ADC 自校准</td>
+<td><code>ADC1-&gt;CR2</code> 的 <code>RSTCAL</code>(bit3)、<code>CAL</code>(bit2)</td>
+</tr>
+<tr>
+<td><code>HAL_ADC_Start()</code> / <code>HAL_ADC_PollForConversion()</code> / <code>HAL_ADC_GetValue()</code></td>
+<td>软件启动 → 等 <code>EOC</code> → 读 <code>DR</code></td>
+<td><code>ADC1-&gt;CR2</code> 的 <code>SWSTART</code>、<code>ADC1-&gt;SR</code> 的 <code>EOC</code>、<code>ADC1-&gt;DR</code></td>
+</tr>
+<tr>
+<td><code>HAL_I2C_Master_Transmit()</code></td>
+<td>起停 + 地址 + 数据，全程轮询状态位</td>
+<td><code>I2C1-&gt;CR1</code>(START/STOP)、<code>SR1</code>、<code>SR2</code>、<code>DR</code></td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_EXTI_IRQHandler()</code></td>
+<td>写 1 清 <code>EXTI-&gt;PR</code>，再调回调</td>
+<td><code>EXTI-&gt;PR</code></td>
+</tr>
+<tr>
+<td><code>BSP_KeyScan()</code></td>
+<td>先看标志，再 <code>HAL_Delay(20)</code> 后读 <code>IDR</code></td>
+<td><code>GPIOB-&gt;IDR</code>（读引脚）</td>
+</tr>
+<tr>
+<td><code>HAL_GPIO_WritePin()</code></td>
+<td>置/清 <code>ODR</code> 的对应位</td>
+<td><code>GPIOB-&gt;ODR</code>、<code>GPIOC-&gt;ODR</code>（或 <code>BSRR</code>）</td>
+</tr>
+<tr>
+<td><code>Param_Load()</code> / <code>Param_Save()</code></td>
+<td>直接读 Flash / 解锁→擦页→半字写→上锁</td>
+<td><code>FLASH-&gt;KEYR/CR/AR/SR</code></td>
+</tr>
+<tr>
+<td><code>BSP_UartPrintf()</code> / <code>BSP_UartSendFrame()</code></td>
+<td>逐个字节写 <code>DR</code> 并等 <code>TXE</code></td>
+<td><code>USART1-&gt;DR</code>、<code>USART1-&gt;SR</code></td>
+</tr>
+<tr>
+<td><code>HAL_GetTick()</code> / <code>HAL_Delay()</code></td>
+<td>读/等 <code>uwTick</code></td>
+<td>变量 <code>uwTick</code>（<code>SysTick</code> 中断累加）</td>
+</tr>
+<tr>
+<td><code>HAL_IWDG_Refresh()</code></td>
+<td><code>IWDG-&gt;KR = 0xAAAA</code></td>
+<td><code>IWDG-&gt;KR</code></td>
+</tr>
+</tbody></table>
+<h3>第 1 句：<code>HAL_Init()</code></h3>
+<pre><code class="language-c">HAL_Init();   /* 内部：HAL_NVIC_SetPriorityGrouping + HAL_InitTick(1ms, 优先级 0) */
+</code></pre>
+<ul>
+<li>做什么：设中断优先级分组、启动 <code>SysTick</code> 做 1ms 时基。</li>
+<li>寄存器：<code>SCB-&gt;AIRCR</code>（<code>PRIGROUP</code>）、<code>SysTick-&gt;LOAD = 71999</code>、<code>SysTick-&gt;CTRL = 0x7</code>。</li>
+<li>为什么放第一句：后面所有 <code>HAL_Delay()</code> 都依赖它；<code>HAL_Init()</code> 之前调 <code>HAL_Delay</code> 会死等。</li>
+<li>写错会怎样：不调 → <code>HAL_Delay</code> 永远不返回，现象是&quot;程序卡在第一个初始化函数里&quot;。</li>
+</ul>
+<h3>第 2 句：<code>MX_GPIO_Init()</code> 里每个引脚</h3>
+<pre><code class="language-c">/* PB5 推挽输出：CRL 的 bit23:20 = 0b0011 */
+GPIOB-&gt;CRL = (GPIOB-&gt;CRL &amp; ~(0xFU &lt;&lt; 20)) | (0x3U &lt;&lt; 20);
+/* PB0 上拉输入 + EXTI0 来自端口 B */
+GPIOB-&gt;CRL = (GPIOB-&gt;CRL &amp; ~(0xFU &lt;&lt; 0)) | (0x8U &lt;&lt; 0);
+GPIOB-&gt;ODR |= GPIO_PIN_0;                 /* ODR 写 1 = 上拉 */
+AFIO-&gt;EXTICR[0] = (AFIO-&gt;EXTICR[0] &amp; ~0xFU) | 0x3U;
+EXTI-&gt;IMR  |= 0x1U;                       /* 开 EXTI0 */
+EXTI-&gt;FTSR |= 0x1U;                       /* 下降沿触发 */
+</code></pre>
+<ul>
+<li>做什么：8 个引脚各写 4 位；按键那条线再配 AFIO 映射和 EXTI 边沿。</li>
+<li>寄存器：<code>GPIOx-&gt;CRL/CRH</code>、<code>GPIOB-&gt;ODR</code>、<code>AFIO-&gt;EXTICR[0]</code>、<code>EXTI-&gt;IMR/FTSR</code>。</li>
+<li>为什么上拉要靠 <code>ODR</code>：F1 没有独立的上/下拉寄存器，输入模式下 <code>ODR</code> 那一位当&quot;接上拉还是下拉&quot;的开关。</li>
+<li>写错会怎样：<code>EXTICR</code> 写成 0 → EXTI0 指向 PA0（PA0 是 ADC 脚），按键完全没反应；<code>FTSR</code> 没置 → 只有松开时进中断，消抖逻辑全乱。</li>
+</ul>
+<h3>第 3 句：<code>BSP_AdcInit()</code> → <code>HAL_ADCEx_Calibration_Start(&amp;hadc1)</code></h3>
+<pre><code class="language-c">ADC1-&gt;CR2 |= ADC_CR2_RSTCAL;               /* 复位校准寄存器 */
+while (ADC1-&gt;CR2 &amp; ADC_CR2_RSTCAL) { }
+ADC1-&gt;CR2 |= ADC_CR2_CAL;                  /* 开始校准 */
+while (ADC1-&gt;CR2 &amp; ADC_CR2_CAL) { }
+</code></pre>
+<ul>
+<li>做什么：上电校准一次 ADC，消掉内部采样电容的偏差。</li>
+<li>寄存器：<code>ADC1-&gt;CR2</code> 的 bit3 <code>RSTCAL</code>、bit2 <code>CAL</code>。</li>
+<li>为什么必须在校准前 <code>ADON=1</code>：ADC 没上电时校准位无效，HAL 里已经先做了 <code>ADON</code>。</li>
+<li>写错会怎样：不校准 → 读数整体偏 10~30 个码值，温度看着总是差一两度，很难查。</li>
+</ul>
+<h3>第 4 句：<code>HAL_ADC_Start</code> / <code>PollForConversion</code> / <code>GetValue</code></h3>
+<pre><code class="language-c">ADC1-&gt;CR2 |= ADC_CR2_SWSTART;              /* bit22：软件启动一次转换 */
+while (!(ADC1-&gt;SR &amp; ADC_SR_EOC)) { }       /* bit1：等转换结束 */
+uint16_t v = (uint16_t)ADC1-&gt;DR;           /* 读 DR 同时清 EOC */
+</code></pre>
+<ul>
+<li>做什么：单次转换的三步，<code>BSP_AdcReadMv()</code> 循环 8 次取平均。</li>
+<li>寄存器：<code>ADC1-&gt;CR2</code>（<code>SWSTART</code>）、<code>ADC1-&gt;SR</code>（<code>EOC</code>）、<code>ADC1-&gt;DR</code>。</li>
+<li>为什么读 <code>DR</code> 就清了 <code>EOC</code>：这个标志是&quot;读清除&quot;，不用手动写 0。</li>
+<li>写错会怎样：超时给 10ms 却忘了 <code>HAL_ADC_Stop()</code> → 下一次 <code>HAL_ADC_Start</code> 返回 <code>HAL_BUSY</code>，读数一直是 0。</li>
+</ul>
+<h3>第 5 句：<code>BSP_OledInit()</code> 与 <code>OledCmd()</code></h3>
+<pre><code class="language-c">uint8_t b[2] = {0x00, cmd};                                   /* 0x00 = 后面是命令 */
+HAL_I2C_Master_Transmit(&amp;hi2c1, (uint16_t)(OLED_ADDR &lt;&lt; 1), b, 2U, 50U);
+</code></pre>
+<ul>
+<li>做什么：把 SSD1306 的初始化命令序列一条条发出去（关显示、设对比度、设寻址模式、开电荷泵、开显示）。</li>
+<li>寄存器（STM32 侧）：<code>I2C1-&gt;CR1</code>（<code>START</code>/<code>STOP</code>/<code>ACK</code>）、<code>I2C1-&gt;DR</code>、<code>SR1</code>/<code>SR2</code>。</li>
+<li>为什么地址要 <code>&lt;&lt; 1</code>：HAL 要的是 8 位地址（含读写位），SSD1306 手册给的是 7 位 <code>0x3C</code>。</li>
+<li>写错会怎样：<code>0x00</code> 和 <code>0x40</code> 写反 → 命令被当成显存数据，屏幕全黑或满屏雪花。</li>
+</ul>
+<h3>第 6 句：<code>BSP_OledRefresh()</code> 的三条定位命令</h3>
+<pre><code class="language-c">OledCmd(0xB0 + p);   /* 页地址 0~7 */
+OledCmd(0x00);       /* 列地址低 4 位 */
+OledCmd(0x10);       /* 列地址高 4 位 */
+OledData(s_buf[p], OLED_WIDTH);   /* 0x40 + 128 字节显存 */
+</code></pre>
+<ul>
+<li>做什么：逐页设好写入位置，再把 128 字节显存一次性推过去。</li>
+<li>寄存器：<code>I2C1-&gt;DR</code>（数据）、<code>SR1.TxE</code>（每字节等一次）。</li>
+<li>为什么先写显存再整屏刷：<code>s_buf</code> 是 RAM 里的 1KB 图像，改字符只改 RAM，刷新才碰 I2C——I2C 慢，不能每个字都刷屏。</li>
+<li>写错会怎样：<code>0x10</code> 那半句漏了 → 列地址高位永远是 0，只有前 16 列被刷新，现象是&quot;屏幕右边一半是旧内容&quot;。</li>
+</ul>
+<h3>第 7 句：<code>HAL_GPIO_EXTI_Callback</code> 与 <code>BSP_KeyScan</code></h3>
+<pre><code class="language-c">void HAL_GPIO_EXTI_Callback(uint16_t pin) { s_exti_flag = 1; }   /* 中断里只置标志 */
+
+if (s_exti_flag == 0U) { return KEY_NONE; }
+s_exti_flag = 0;
+HAL_Delay(20);                                                    /* 消抖 */
+if (HAL_GPIO_ReadPin(KEY1_GPIO_Port, KEY1_Pin) == GPIO_PIN_RESET) { return KEY1_SHORT; }
+</code></pre>
+<ul>
+<li>做什么：中断只置一个 <code>volatile</code> 标志，真正的判断在主循环里做（等 20ms 再读电平）。</li>
+<li>寄存器：中断侧 <code>EXTI-&gt;PR</code>（写 1 清）；主循环侧 <code>GPIOB-&gt;IDR</code>（读引脚真实电平）。</li>
+<li>为什么不在中断里直接翻页：抖动会让一次按下进两次中断，现象是&quot;按一下跳两页&quot;。</li>
+<li>写错会怎样：<code>s_exti_flag</code> 忘了 <code>volatile</code> → <code>-O2</code> 下主循环把它的判断优化成常量，按键永远无反应。</li>
+</ul>
+<h3>第 8 句：<code>HAL_GPIO_WritePin()</code>（蜂鸣器与 LED）</h3>
+<pre><code class="language-c">HAL_GPIO_WritePin(GPIOB, GPIO_PIN_5, GPIO_PIN_SET);      /* 内部：GPIOB-&gt;BSRR = (1&lt;&lt;5) */
+HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_RESET);   /* 内部：GPIOC-&gt;BRR = (1&lt;&lt;13) */
+</code></pre>
+<ul>
+<li>做什么：按参数选 <code>BSRR</code>（置高）或 <code>BRR</code>（拉低），一条写指令完成。</li>
+<li>寄存器：<code>GPIOx-&gt;BSRR</code> 低位 / <code>GPIOx-&gt;BRR</code>。</li>
+<li>为什么不用 <code>ODR &amp;= ~mask</code>：那是读-改-写三步，中断里改同一端口会丢操作。</li>
+<li>写错会怎样：LED 是高电平亮的板子却用了 <code>RESET</code> 表示&quot;亮&quot; → 报警时灯反而灭，演示时最容易被面试官追问。</li>
+</ul>
+<h3>第 9 句：<code>Param_Load()</code> / <code>Param_Save()</code></h3>
+<pre><code class="language-c">memcpy(p, (const void*)0x0800FC00U, sizeof(Param_t));   /* 内部 Flash 可直接当内存读 */
+HAL_FLASH_Unlock();                                     /* KEYR：0x45670123 → 0xCDEF89AB */
+HAL_FLASHEx_Erase(&amp;er, &amp;page_err);                      /* CR.PER → AR → CR.STRT */
+HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, addr+i*2, half);  /* CR.PG=1 → 写半字 */
+HAL_FLASH_Lock();                                       /* CR.LOCK=1 */
+</code></pre>
+<ul>
+<li>做什么：读是普通内存读；写要&quot;解锁 → 擦整页 → 按半字写 → 上锁&quot;。</li>
+<li>寄存器：<code>FLASH-&gt;KEYR</code>、<code>CR</code>（<code>PER</code>/<code>PG</code>/<code>STRT</code>/<code>LOCK</code>）、<code>AR</code>、<code>SR</code>（<code>BSY</code>/<code>PGERR</code>）。</li>
+<li>为什么只在 <code>dirty</code> 时写：页擦 20~40ms 会卡住整个循环，按键连加时每按一次都写就会丢按键。</li>
+<li>写错会怎样：忘了擦除 → 新值按位与旧值，读出来是乱码；<code>PageAddress</code> 不是 1KB 对齐 → 擦错页，把代码擦掉。</li>
+</ul>
+<h3>第 10 句：<code>BSP_UartPrintf()</code> / <code>BSP_UartSendFrame()</code></h3>
+<pre><code class="language-c">HAL_UART_Transmit(&amp;huart1, (uint8_t*)buf, (uint16_t)n, 100U);
+/* 内部：等 SR 的 TXE → 写 DR → 循环；发完等 TC */
+</code></pre>
+<ul>
+<li>做什么：轮询方式逐字节发出去，超时 100ms。</li>
+<li>寄存器：<code>USART1-&gt;DR</code>、<code>USART1-&gt;SR</code> 的 <code>TXE</code>(bit7) / <code>TC</code>(bit6)。</li>
+<li>为什么单帧手动拆高低字节：协议里约定高位在前，<code>memcpy</code> 一个 <code>uint16_t</code> 会变成小端（低字节在前），对端解错。</li>
+<li>写错会怎样：在 <code>RXNE</code> 中断里也调 <code>BSP_UartPrintf</code> → 中断里阻塞 100ms，接收缓冲区溢出，命令丢字节。</li>
+</ul>
+<h3>第 11 句：<code>HAL_GetTick()</code> / <code>HAL_Delay()</code> 的两种用法</h3>
+<pre><code class="language-c">if ((HAL_GetTick() - s_last_measure_ms) &lt; 500U) { return; }   /* 非阻塞，推荐 */
+HAL_Delay(10);                                                /* 阻塞，只用于&quot;慢一点&quot; */
+</code></pre>
+<ul>
+<li>做什么：前者是&quot;到点才干活&quot;的时间戳比较，后者是原地等。</li>
+<li>寄存器：不碰寄存器，读 <code>uwTick</code>（<code>SysTick_Handler</code> 每 1ms 加 1）。</li>
+<li>为什么用减法：<code>uint32_t</code> 49 天溢出时，<code>now - last</code> 仍然正确。</li>
+<li>写错会怎样：<code>if (now &lt; last + 500)</code> 在溢出那一刻会漏一次触发；把 <code>HAL_Delay(500)</code> 当成采样间隔 → 循环被拖慢，按键响应超标。</li>
+</ul>
+<h3>第 12 句：<code>HAL_IWDG_Refresh(&amp;hiwdg)</code></h3>
+<pre><code class="language-c">IWDG-&gt;KR = 0xAAAA;    /* 计数器重装回 1250，重新 2 秒倒计时 */
+</code></pre>
+<ul>
+<li>做什么：喂狗，代表&quot;这一圈所有关键动作都走完了&quot;。</li>
+<li>寄存器：<code>IWDG-&gt;KR</code>。</li>
+<li>为什么放在 <code>App_Loop()</code> 最后一句：前面五个函数都执行到，才算系统健康。</li>
+<li>写错会怎样：放在 <code>App_Loop()</code> 开头 → 后面任一函数卡死也照样喂狗，看门狗只剩心理安慰。</li>
+</ul>
+<hr>
+<h2 id="sec-11">10. 本课小结</h2>
 <ul>
 <li>项目能力 = <strong>需求拆解 + 分层 + 调试顺序 + 验收标准</strong>，不是&quot;会几个外设&quot;。</li>
 <li>先写<strong>功能需求 + 非功能需求</strong>，非功能需求才是面试里的&quot;难点&quot;。</li>
@@ -1851,7 +2382,7 @@ void EXTI1_IRQHandler(void)
 </ul>
 </section>
 <hr>
-<h2 id="sec-11">11. 下一课预告</h2>
+<h2 id="sec-12">11. 下一课预告</h2>
 <p>项目做完了，接下来要把它<strong>讲出去</strong>——简历上写什么、面试怎么答、被追问时怎么不慌。</p>
 <p>下一课 <code>s19 面试专题</code>：把 18 节课的知识压缩成&quot;高频问题 + 答题框架 + 项目讲述模板&quot;。</p>
 

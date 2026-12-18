@@ -23,7 +23,7 @@
     <span class="badge ghost">90 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 两分钟项目讲述：背下这个骨架</a></li><li><a href="#sec-2">2. C 语言：这 6 个必考</a></li><li><a href="#sec-3">3. 单片机原理：三个必考流程</a></li><li><a href="#sec-4">4. 通信与外设：一张对比表打天下</a></li><li><a href="#sec-5">5. RTOS：三个必答</a></li><li><a href="#sec-6">6. 不会的问题怎么接</a></li><li><a href="#sec-7">7. 模拟面试（先自己答，再看要点）</a></li><li><a href="#sec-8">8. 面试最后：反问什么</a></li><li><a href="#sec-9">9. 本课小结</a></li><li><a href="#sec-10">10. 下一课预告</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 两分钟项目讲述：背下这个骨架</a></li><li><a href="#sec-2">2. C 语言：这 6 个必考</a></li><li><a href="#sec-3">3. 单片机原理：三个必考流程</a></li><li><a href="#sec-4">4. 通信与外设：一张对比表打天下</a></li><li><a href="#sec-5">5. RTOS：三个必答</a></li><li><a href="#sec-6">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-7">6. 不会的问题怎么接</a></li><li><a href="#sec-8">7. 模拟面试（先自己答，再看要点）</a></li><li><a href="#sec-9">8. 面试最后：反问什么</a></li><li><a href="#sec-10">9. 本课小结</a></li><li><a href="#sec-11">10. 下一课预告</a></li></ol></nav>
   
 <section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><p>本课不涉及新建工程文件，代码片段只是示例。</p>
 <p><strong>在 CubeIDE 里</strong>：文件放进对应文件夹后按 <code>F5</code> 刷新即可参与编译；<strong>新建的文件夹</strong>还要在 <code>Properties → C/C++ Build → Settings → Tool Settings → MCU GCC Compiler → Include paths</code> 里加一次，否则报 <code>fatal error: xxx.h: No such file or directory</code>。</p>
@@ -33,6 +33,9 @@
 <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能：用 2 分钟把项目讲清楚（背景→方案→难点→结果）；答对 C 语言、单片机原理、通信协议、RTOS 四类高频题；遇到不会的问题知道怎么体面地接住；知道面试最后该反问什么。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>前面 18 课是&quot;把知识学会&quot;，这一课是&quot;把知识<strong>取出来</strong>&quot;。很多人会做不会说，面试时一紧张就只剩&quot;我用了 I2C 和 ADC&quot;。</p>
 <p>面试不是考试，是<strong>让对方相信你能干活</strong>。所以答题的结构比细节更重要。</p>
@@ -330,6 +333,169 @@ void hardfault_report(uint32_t *sp)
 <p><strong>为什么先用汇编写</strong>：C 函数一进门就可能压栈，而此刻栈指针本身可能已经坏了；更关键的是硬件不告诉你出错时用的是 MSP 还是 PSP，只能读 <code>LR</code> 的 <code>EXC_RETURN</code> 判断。<strong>为什么不用 <code>__get_MSP()</code> 直接读</strong>：那只能拿到主栈，RTOS 任务里出错（PSP）就取错了现场，PC 自然是错的。<strong>哪些没写</strong>：8 个寄存器的压栈是 Cortex-M 硬件自动做的，不用你保存；<code>stm32f1xx_it.c</code> 原本就有 <code>HardFault_Handler</code> 的空实现，直接用上面整个文件替换即可，别在别处重复定义。</p>
 <p><strong>排查思路</strong>：拿到 PC，在 <code>.map</code> 文件或反汇编里查这个地址属于哪个函数，基本就锁定了。</p>
 <p>常见原因：空指针、数组越界、栈溢出、函数指针没初始化、中断里调了禁止的 API。</p>
+<h3>底层原理（HAL 视角）</h3>
+<p>面试里&quot;寄存器级&quot;的追问几乎都落在这六处。每条都给到&quot;哪个寄存器、哪一位、写错会怎样&quot;。</p>
+<p><strong>① GPIO 模式：4 位编码决定一个脚的一生</strong></p>
+<p>每个脚占 <code>CRL</code>（脚 0<del>7）或 <code>CRH</code>（脚 8</del>15）的 4 位：高 2 位 <code>CNF[1:0]</code>、低 2 位 <code>MODE[1:0]</code>。</p>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>CNF</th>
+<th>MODE</th>
+<th>4 位值</th>
+<th>典型用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>模拟输入</td>
+<td><code>00</code></td>
+<td><code>00</code></td>
+<td><code>0x0</code></td>
+<td>ADC 采样脚（PA0）</td>
+</tr>
+<tr>
+<td>浮空输入</td>
+<td><code>01</code></td>
+<td><code>00</code></td>
+<td><code>0x4</code></td>
+<td>外部已有上下拉的信号</td>
+</tr>
+<tr>
+<td>上拉/下拉输入</td>
+<td><code>10</code></td>
+<td><code>00</code></td>
+<td><code>0x8</code></td>
+<td>按键（上拉还是下拉由 <code>ODR</code> 那位决定）</td>
+</tr>
+<tr>
+<td>推挽输出</td>
+<td><code>00</code></td>
+<td><code>11</code></td>
+<td><code>0x3</code></td>
+<td>点灯、驱动数字器件（50MHz 档）</td>
+</tr>
+<tr>
+<td>开漏输出</td>
+<td><code>01</code></td>
+<td><code>11</code></td>
+<td><code>0x7</code></td>
+<td>需要外部上拉的场合</td>
+</tr>
+<tr>
+<td>复用推挽</td>
+<td><code>10</code></td>
+<td><code>11</code></td>
+<td><code>0xB</code></td>
+<td>USART_TX、SPI_SCK</td>
+</tr>
+<tr>
+<td>复用开漏</td>
+<td><code>11</code></td>
+<td><code>11</code></td>
+<td><code>0xF</code></td>
+<td>I2C 的 SCL/SDA</td>
+</tr>
+</tbody></table>
+<p>数据寄存器三个：<code>ODR</code>（输出什么）、<code>IDR</code>（外面是什么）、<code>BSRR</code>/<code>BRR</code>（一条指令改一位，原子）。<strong>F1 没有独立的上下拉寄存器</strong>，输入模式下 <code>ODR</code> 那一位就是&quot;接上拉还是下拉&quot;的开关——这是最常被追问的一点。</p>
+<p><strong>② NVIC：四组寄存器 + 一个分组</strong></p>
+<table>
+<thead>
+<tr>
+<th>寄存器组</th>
+<th>地址（基址 <code>0xE000E100</code>）</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ISER[n]</code> / <code>ICER[n]</code></td>
+<td><code>0x100</code> / <code>0x180</code></td>
+<td>使能/关闭第 n 号中断（写 1 有效）</td>
+</tr>
+<tr>
+<td><code>ISPR[n]</code> / <code>ICPR[n]</code></td>
+<td><code>0x200</code> / <code>0x280</code></td>
+<td>挂起/清除挂起（写 1 有效）</td>
+</tr>
+<tr>
+<td><code>IPR[n]</code></td>
+<td><code>0x300</code></td>
+<td>每个中断一个字节，<strong>F1 只用高 4 位</strong>（16 级）</td>
+</tr>
+<tr>
+<td><code>AIRCR</code></td>
+<td><code>0xE000ED0C</code></td>
+<td><code>PRIGROUP[10:8]</code>：抢占优先级占几位、子优先级占几位</td>
+</tr>
+</tbody></table>
+<ul>
+<li><strong>数值越小优先级越高</strong>（和 FreeRTOS 的任务优先级正好相反）。F1 的 <code>IPR</code> 只有 4 位有效，所以优先级只有 0~15。</li>
+<li>抢占优先级决定&quot;能不能打断正在执行的 ISR&quot;，子优先级只在&quot;同时挂起&quot;时决定谁先跑，<strong>不能抢占</strong>。</li>
+<li><code>PRIMASK</code>（<code>CPSID i</code>）关掉除 NMI/HardFault 外的<strong>所有</strong>中断；<code>BASEPRI</code> 只关&quot;优先级数值 ≥ 设定值&quot;的中断——FreeRTOS 的临界区用的就是 <code>BASEPRI</code>。</li>
+</ul>
+<p><strong>③ 中断上下文：硬件压 8 个、软件压剩下的</strong></p>
+<p>进异常时硬件自动压栈 8 个寄存器，顺序固定：<code>R0, R1, R2, R3, R12, LR, PC, xPSR</code>（<code>PC</code> 是<strong>被打断的那条指令地址</strong>，不是下一条）。</p>
+<table>
+<thead>
+<tr>
+<th>用哪个栈</th>
+<th>判据</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>MSP</code>（主栈）</td>
+<td><code>EXC_RETURN</code> 的 bit2 = 0，或本来就在 Handler 模式</td>
+</tr>
+<tr>
+<td><code>PSP</code>（任务栈）</td>
+<td><code>EXC_RETURN</code> 的 bit2 = 1（FreeRTOS 任务被打断）</td>
+</tr>
+</tbody></table>
+<p>所以 <code>HardFault_Handler</code> 里必须先用 <code>tst lr, #4</code> 判断，否则 RTOS 任务里出错时抓到的 PC 是错的（就是 3.3 那段汇编写法的原因）。</p>
+<p>中断上下文的硬约束（面试必答）：<strong>不能阻塞、不能调用非 <code>FromISR</code> 的 RTOS API、不能长时间占用</strong>。原因是 ISR 跑在 MSP 上、优先级高于所有任务，它不返回，调度器就没有机会切任务。</p>
+<p><strong>④ volatile 与寄存器访问</strong></p>
+<pre><code class="language-c">#define LED_BSRR   (*(volatile uint32_t *)0x40010C10U)
+LED_BSRR = (1U &lt;&lt; 5);      /* 没有 volatile，-O2 可能把两次相同的写合并成一次 */
+</code></pre>
+<ul>
+<li><code>__IO</code> 就是 <code>volatile</code> 的宏别名（CMSIS 里定义），本质一样。</li>
+<li><code>volatile</code> 保证&quot;每次都真的读写内存&quot;，<strong>不保证原子性</strong>：<code>x++</code> 仍是读-改-写三步。</li>
+<li>要原子：用 <code>BSRR</code>（一条写指令）、关中断（<code>__disable_irq()</code>）、或用 <code>LDREX/STREX</code> 独占访问指令。</li>
+</ul>
+<p><strong>⑤ 栈溢出：为什么会踩到别人</strong></p>
+<p>F1 的栈从 <code>_estack</code>（20KB SRAM 的顶 <code>0x20005000</code>）<strong>向下增长</strong>，<code>_estack</code> 这个值就写在向量表第一个字里。布局从低到高是：<code>.data</code> → <code>.bss</code> → 堆（向上）→ …… ← 栈（向下）。</p>
+<ul>
+<li><strong>裸机</strong>：局部大数组（<code>char buf[2048]</code>）或深递归 → 栈越过 <code>_sbss</code>，把全局变量改掉，现象是&quot;某个不相关的变量莫名变了&quot;。</li>
+<li><strong>FreeRTOS</strong>：每个任务的栈是 <code>heap_4</code> 里的一块，栈溢出踩的是<strong>相邻任务的 TCB 或栈</strong>。<code>configCHECK_FOR_STACK_OVERFLOW = 2</code> 会在栈底附近检查 <code>0xA5</code> 魔数是否被改写；<code>uxTaskGetStackHighWaterMark()</code> 给出&quot;历史最小剩余字数&quot;。</li>
+<li>中断也会用栈：每进一次中断就在 <strong>MSP</strong> 上压 8 个字（+ 嵌套），裸机工程估算栈大小时必须把最深中断嵌套算进去。</li>
+</ul>
+<p><strong>⑥ 启动流程：从复位向量到 main</strong></p>
+<table>
+<thead>
+<tr>
+<th>地址</th>
+<th>内容</th>
+<th>谁写的</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>0x08000000</code></td>
+<td>初始 <strong>MSP</strong> = <code>_estack</code></td>
+<td>链接脚本 <code>_estack = ORIGIN(RAM) + LENGTH(RAM)</code></td>
+</tr>
+<tr>
+<td><code>0x08000004</code></td>
+<td><strong>Reset_Handler</strong> 地址（奇数，bit0=1 表示 Thumb）</td>
+<td>启动文件 <code>startup_stm32f103xb.s</code></td>
+</tr>
+<tr>
+<td><code>0x08000008</code> 起</td>
+<td>NMI、HardFault、…… 各中断向量</td>
+<td>同上</td>
+</tr>
+</tbody></table>
+<p><code>Reset_Handler</code> 干四件事：<code>SystemInit()</code>（设 <code>SCB-&gt;VTOR</code>、配时钟）→ 把 <code>.data</code> 的初值从 Flash（<code>_sidata</code>）拷到 RAM（<code>_sdata</code><del><code>_edata</code>）→ 把 <code>.bss</code>（<code>_sbss</code></del><code>_ebss</code>）清零 → <code>__libc_init_array()</code> → <code>main()</code>。</p>
+<p>F1 上 <code>0x00000000</code> 是被<strong>别名</strong>到启动区域的：<code>BOOT0=0</code> 时别名到 Flash，所以&quot;从 0x08000000 启动&quot;和&quot;从 0 启动&quot;其实是同一块存储。</p>
 <hr>
 <h2 id="sec-4">4. 通信与外设：一张对比表打天下</h2>
 <table>
@@ -400,7 +566,147 @@ void hardfault_report(uint32_t *sp)
 <li><strong>栈溢出怎么发现</strong>：FreeRTOS 在栈尾填魔数 <code>0xA5</code>，切换时检查；或 <code>uxTaskGetStackHighWaterMark</code> 看历史最小剩余。现象是随机 HardFault、变量被莫名改写。</li>
 </ol>
 <hr>
-<h2 id="sec-6">6. 不会的问题怎么接</h2>
+<h2 id="sec-6">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>本课没有完整工程，只有四段&quot;面试可直接念&quot;的示例代码。它们各自落到哪一层，看总表：</p>
+<table>
+<thead>
+<tr>
+<th>语句/调用</th>
+<th>实际动作</th>
+<th>碰的寄存器/内存</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>static volatile uint8_t g_rx_done</code></td>
+<td>每次访问都真读真写 RAM，不进寄存器缓存</td>
+<td>RAM（<code>.bss</code>）；编译器行为</td>
+</tr>
+<tr>
+<td><code>HAL_UART_Receive_IT(&amp;huart1, g_frame, 16)</code></td>
+<td>记下缓冲区指针和长度，置 <code>RXNEIE</code>（NVIC 使能在 <code>MspInit</code> 里）</td>
+<td><code>USART1-&gt;CR1</code> bit5、<code>NVIC-&gt;ISER[1]</code> bit5</td>
+</tr>
+<tr>
+<td><code>HAL_UART_RxCpltCallback()</code></td>
+<td>中断回调：读 <code>DR</code>、置满标志、停接收</td>
+<td><code>USART1-&gt;SR</code>/<code>DR</code>、<code>CR1</code></td>
+</tr>
+<tr>
+<td><code>App_IsLittleEndian()</code></td>
+<td>取 <code>uint16_t</code> 的低地址字节</td>
+<td>无（纯 RAM 运算）</td>
+</tr>
+<tr>
+<td><code>App_BitSet/Clear/Toggle/Field()</code></td>
+<td>位运算，纯函数</td>
+<td>无；真实写寄存器时要 <code>*(volatile uint32_t *)</code></td>
+</tr>
+<tr>
+<td><code>HardFault_Handler</code> 里的汇编</td>
+<td>读 <code>LR</code> 的 bit2 选 <code>MSP</code>/<code>PSP</code>，把栈指针当参数传给 C</td>
+<td><code>MSP</code>/<code>PSP</code>、硬件压栈的 8 个字</td>
+</tr>
+<tr>
+<td><code>hardfault_report()</code> 里 <code>sp[6]</code>、<code>sp[5]</code></td>
+<td>从压栈区取出错的 <code>PC</code> 和 <code>LR</code></td>
+<td>RAM 里的栈区</td>
+</tr>
+<tr>
+<td><code>HAL_IncTick()</code></td>
+<td><code>uwTick++</code></td>
+<td>变量 <code>uwTick</code>（<code>SysTick</code> 中断里累加）</td>
+</tr>
+<tr>
+<td><code>__disable_irq()</code> / <code>__enable_irq()</code></td>
+<td><code>CPSID i</code> / <code>CPSIE i</code></td>
+<td><code>PRIMASK</code></td>
+</tr>
+</tbody></table>
+<h3>第 1 句：<code>static volatile uint8_t g_rx_done</code></h3>
+<pre><code class="language-c">static volatile uint8_t g_rx_done = 0;    /* 中断写，主循环读 */
+</code></pre>
+<ul>
+<li>做什么：告诉编译器&quot;这个变量可能被中断改&quot;，每次判断都重新从 RAM 取值。</li>
+<li>寄存器：无。这是<strong>编译器约束</strong>，不是硬件寄存器。</li>
+<li>为什么 <code>static</code> 一起加：<code>static</code> 限本文件可见（C 的私有化），和 <code>volatile</code> 是两回事，两者经常一起出现。</li>
+<li>写错会怎样：漏 <code>volatile</code> → <code>-O2</code> 下主循环把判断优化成常量，现象是&quot;串口确实收了数据，程序就是不处理&quot;。</li>
+</ul>
+<h3>第 2 句：<code>HAL_UART_Receive_IT(&amp;huart1, g_frame, 16)</code></h3>
+<pre><code class="language-c">huart1.pRxBuffPtr = g_frame;    /* 记下缓冲区 */
+huart1.RxXferSize = 16;         /* 记下长度 */
+__HAL_UART_ENABLE_IT(&amp;huart1, UART_IT_RXNE);   /* USART1-&gt;CR1 |= (1&lt;&lt;5) */
+</code></pre>
+<ul>
+<li>做什么：启动&quot;中断接收&quot;，收满 16 字节后自动调回调。</li>
+<li>寄存器：<code>USART1-&gt;CR1</code> 的 <code>RXNEIE</code>(bit5)；中断能否进 CPU 还看 <code>NVIC-&gt;ISER</code> 里 USART1 那一位。</li>
+<li>为什么不能轮询代替：轮询要原地死等；中断方式下主循环可以干别的，这正是面试要的答法。</li>
+<li>写错会怎样：NVIC 里没使能 USART1 → <code>RXNEIE</code> 置了也没人响应，现象是&quot;接收一次都不进回调&quot;。</li>
+</ul>
+<h3>第 3 句：<code>HAL_UART_RxCpltCallback()</code></h3>
+<pre><code class="language-c">if (huart-&gt;Instance == USART1) { g_rx_done = 1; }
+</code></pre>
+<ul>
+<li>做什么：中断里只置一个标志，解析留给主循环。</li>
+<li>寄存器：回调前 HAL 已经读过 <code>USART1-&gt;DR</code>（<strong>读 <code>DR</code> 才清 <code>RXNE</code></strong>），所以这里不用手动清标志。</li>
+<li>为什么判断 <code>Instance</code>：这个回调是全局弱函数，多个串口共用，不判断就会张冠李戴。</li>
+<li>写错会怎样：在回调里做 <code>printf</code>/等锁/长循环 → 中断占用时间过长，后续字节被覆盖（<code>ORE</code> 溢出）。</li>
+</ul>
+<h3>第 4 句：<code>App_IsLittleEndian()</code></h3>
+<pre><code class="language-c">uint16_t x = 0x0001;                 /* 内存里：低地址 0x01、高地址 0x00 */
+return *(uint8_t *)&amp;x == 1;          /* 低地址是 1 → 小端 */
+</code></pre>
+<ul>
+<li>做什么：用&quot;低地址放低字节&quot;的定义直接验证。</li>
+<li>寄存器：无。<code>uint8_t *</code> 强转是按字节访问内存的标准手法。</li>
+<li>为什么用固定宽度类型：<code>int</code> 宽度随平台变，<code>uint16_t</code> 一定是 2 字节，结论可复现。</li>
+<li>写错会怎样：写成 <code>*(uint8_t *)&amp;x == 0x01</code>（对，但若用 <code>int</code> 并期望 4 字节）在别的平台就失效；面试被追问&quot;大端怎么判&quot;要答&quot;取高地址字节&quot;。</li>
+</ul>
+<h3>第 5 句：<code>App_BitSet/Clear/Toggle/Field()</code></h3>
+<pre><code class="language-c">reg |  BIT(n);              /* 置位 */
+reg &amp; ~BIT(n);              /* 清零 */
+reg ^  BIT(n);              /* 翻转 */
+(reg &amp; ~(0x3U &lt;&lt; 4)) | ((val &amp; 0x3U) &lt;&lt; 4);   /* 改连续位：先清后或 */
+</code></pre>
+<ul>
+<li>做什么：四个基本动作，真实代码里 <code>reg</code> 换成 <code>*(volatile uint32_t *)地址</code>。</li>
+<li>寄存器：真实使用时是 <code>GPIOA-&gt;ODR</code> 之类的寄存器；对 <code>BSRR</code>/<code>BRR</code> 这类&quot;写 1 有效&quot;的寄存器<strong>不要</strong>读-改-写。</li>
+<li>为什么&quot;改连续位&quot;必须先清零：直接或只能把位变 1，清不掉原来的 1，结果会是&quot;新旧值按位或&quot;。</li>
+<li>写错会怎样：<code>1 &lt;&lt; 31</code> 用有符号 <code>int</code> 是未定义行为（符号位），必须写 <code>1U &lt;&lt; 31</code>。</li>
+</ul>
+<h3>第 6 句：<code>HardFault_Handler</code> 里的汇编</h3>
+<pre><code class="language-asm">tst lr, #4          ; EXC_RETURN 的 bit2：0 = 用 MSP，1 = 用 PSP
+ite eq
+mrseq r0, msp       ; 把主栈指针当第一个参数
+mrsne r0, psp       ; 或任务栈指针
+b  hardfault_report ; 尾调用，不压栈
+</code></pre>
+<ul>
+<li>做什么：判断出错时用的是哪个栈，把栈指针交给 C 函数去解析。</li>
+<li>寄存器：<code>LR</code>（异常返回值 <code>EXC_RETURN</code>）、<code>MSP</code>、<code>PSP</code>。</li>
+<li>为什么必须用汇编：C 函数一进门就会压栈，而此刻 <code>SP</code> 可能已经坏了；且只有汇编能直接读 <code>MSP/PSP</code>。</li>
+<li>写错会怎样：直接用 <code>__get_MSP()</code> → RTOS 任务里出错（用的是 PSP）时抓到的是中断栈，<code>PC</code> 完全不对，查三天也查不出。</li>
+</ul>
+<h3>第 7 句：<code>hardfault_report(uint32_t *sp)</code> 里的 <code>sp[5]</code>/<code>sp[6]</code></h3>
+<pre><code class="language-c">volatile uint32_t pc = sp[6];   /* 硬件压栈顺序：R0,R1,R2,R3,R12,LR,PC,xPSR */
+volatile uint32_t lr = sp[5];
+</code></pre>
+<ul>
+<li>做什么：从硬件自动压栈的 8 个字里取出错的 <code>PC</code> 和 <code>LR</code>。</li>
+<li>寄存器：无，读的是栈内存（<code>sp</code> 指向压栈区开头）。</li>
+<li>为什么是 5 和 6：前 5 个是 <code>R0,R1,R2,R3,R12</code>，<code>LR</code> 排第 6（下标 5），<code>PC</code> 排第 7（下标 6）。</li>
+<li>写错会怎样：下标写成 <code>sp[0]</code> → 拿到的是 <code>R0</code>，把它当地址去 <code>.map</code> 里查，永远查不到。</li>
+</ul>
+<h3>第 8 句：<code>SysTick_Handler</code> 里的 <code>HAL_IncTick()</code></h3>
+<pre><code class="language-c">void SysTick_Handler(void) { HAL_IncTick(); }   /* uwTick++ */
+</code></pre>
+<ul>
+<li>做什么：每 1ms 把 <code>uwTick</code> 加 1，<code>HAL_GetTick</code>/<code>HAL_Delay</code> 全靠它。</li>
+<li>寄存器：<code>SysTick-&gt;CTRL</code>（硬件自动清 <code>COUNTFLAG</code>），不碰外设。</li>
+<li>为什么裸机里放这里、RTOS 里要搬走：上了 FreeRTOS，SysTick 归调度器，再让 HAL 用它就会和 tick 打架（本课 §5 已讲）。</li>
+<li>写错会怎样：重写成 <code>HAL_IncTick(); xPortSysTickHandler();</code> 两个都调 → <code>HAL_Delay(1000)</code> 实际约 500ms。</li>
+</ul>
+<hr>
+<h2 id="sec-7">6. 不会的问题怎么接</h2>
 <p>面试一定有不会的。<strong>硬编比不会更致命</strong>。</p>
 <p>三种接法：</p>
 <ol>
@@ -416,7 +722,7 @@ void hardfault_report(uint32_t *sp)
 </ul>
 </section>
 <hr>
-<h2 id="sec-7">7. 模拟面试（先自己答，再看要点）</h2>
+<h2 id="sec-8">7. 模拟面试（先自己答，再看要点）</h2>
 
 <section class="callout exercise"><h3 class="callout-title">练习 1</h3><p><code>volatile</code> 的作用是什么？<code>volatile</code> 能保证多线程安全吗？</p>
 
@@ -465,7 +771,7 @@ void hardfault_report(uint32_t *sp)
 <p>先量波形，比盯着乱码猜快得多。</p>
 </div></details></section>
 <hr>
-<h2 id="sec-8">8. 面试最后：反问什么</h2>
+<h2 id="sec-9">8. 面试最后：反问什么</h2>
 <p><strong>不要说&quot;没有了&quot;。</strong> 反问是展示你思考深度的机会：</p>
 <ul>
 <li>&quot;这个岗位主要负责哪类产品？是偏底层驱动还是应用逻辑？&quot;</li>
@@ -481,7 +787,7 @@ void hardfault_report(uint32_t *sp)
 </ul>
 </section>
 <hr>
-<h2 id="sec-9">9. 本课小结</h2>
+<h2 id="sec-10">9. 本课小结</h2>
 <ul>
 <li>项目讲述用<strong>背景→方案→难点→结果</strong>四段式，<strong>难点</strong>那段最值钱。</li>
 <li>C 语言六件套：<code>volatile</code>（可见性非原子）、<code>static</code>、<code>const</code>、<strong>大小端</strong>、内存五区、位操作。</li>
@@ -505,7 +811,7 @@ void hardfault_report(uint32_t *sp)
 </ul>
 </section>
 <hr>
-<h2 id="sec-10">10. 下一课预告</h2>
+<h2 id="sec-11">10. 下一课预告</h2>
 <p>课程的主线到这里就完整了：从点灯到综合项目，再到面试表达。</p>
 <p>最后一课是一个<strong>加分项</strong>，也是很多岗位的实际需求：<code>s20 进阶：Bootloader 与 IAP 固件升级</code>——怎么让设备在<strong>不拆机、不接 ST-Link</strong> 的情况下，通过串口自己升级固件。</p>
 

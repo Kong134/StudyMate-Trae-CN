@@ -11,6 +11,10 @@ duration: 90
 读完并动手做完，你能：把 ST-Link 正确接到蓝板上；在 CubeIDE 里从零建出一个工程；看懂 CubeMX 生成的每一行初始化代码在干什么；把程序烧进去让 PC13 的灯闪起来；用断点和 Live Expressions 看到程序内部的变量。
 :::
 
+::: note 这一课不需要配合视频
+原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。
+:::
+
 这一课是全程最重要的一课。不是因为它难，而是因为**后面 17 个知识点全部建立在"你能自己把程序烧进板子"这件事上**。这一步通了，剩下的都是往里加功能。
 
 ::: note 这是第二阶段：先用江协的标准库学完，再回来做这一课
@@ -333,7 +337,82 @@ void Error_Handler(void)
 
 **为什么这样拆**：`main()` 只负责"按顺序调用"——时钟实现在 `main.c`、引脚实现在 `gpio.c`、中断入口在 `stm32f1xx_it.c`。一个文件只管一件事，后面挂了十个外设，`main.c` 也不会变成几百行；重新生成代码时，`USER CODE` 之外的内容被重写也不会影响你的逻辑。
 
-三行初始化、一个死循环，一件事都不能少。逐个拆：
+三行初始化、一个死循环，一件事都不能少。逐个拆之前，先把"文件从哪来、谁先谁后、每句碰了哪些寄存器"讲清，后面就不会迷路。
+
+### 底层原理：这三行背后发生了什么
+
+**① CubeMX 生成的工程长什么样**
+
+| 文件 | 谁生成 | 里面是什么 | 你要不要改 |
+| --- | --- | --- | --- |
+| `Core/Src/main.c` | CubeMX | `main()` 骨架 + `SystemClock_Config()` + `Error_Handler()` | 只在 USER CODE 区里加 |
+| `Core/Src/gpio.c`、`Core/Inc/gpio.h` | CubeMX | `MX_GPIO_Init()` | 不改，改配置重新生成 |
+| `Core/Src/stm32f1xx_hal_msp.c` | CubeMX | `HAL_MspInit()`：开 AFIO 时钟、关 JTAG 只留 SWD | 基本不动 |
+| `Core/Src/stm32f1xx_it.c` | CubeMX | 所有中断入口，含 `SysTick_Handler()` | 一般不动 |
+| `Core/Inc/stm32f1xx_hal_conf.h` | CubeMX | 哪些 HAL 模块参与编译 | 用新外设时开对应宏 |
+| `startup_stm32f103xb.s` | CubeMX 按型号带进来 | 中断向量表、`Reset_Handler`、栈 1KB / 堆 512B | 不改 |
+
+**② 初始化顺序是一条依赖链，不是随手排的**
+
+1. `HAL_Init()`：先把**时基**和**中断优先级规则**定下来（SysTick 1ms、NVIC 分组）。
+2. `SystemClock_Config()`：再把主频从 HSI 8MHz 切到 72MHz。必须第二——HAL 里所有"等超时"都靠第一步开的 SysTick；第三步的外设频率又是从这里分出来的。
+3. `MX_GPIO_Init()`：最后配引脚，此时时钟树已定型。
+
+顺序反了的后果很具体：先配 GPIO 再改主频，引脚照样能用（GPIO 对时钟频率不挑），但凡是"按频率算时间"的外设（串口波特率、定时器、ADC 采样）全部按错的频率算，实测偏 9 倍。
+
+**③ `HAL_Init()` 落到哪几个寄存器**
+
+| 它做的事 | 落到哪 | 本课的值 |
+| --- | --- | --- |
+| 打开 Flash 预取缓冲 | `FLASH->ACR` 的 PRFTBE 位 | 开 |
+| 设中断优先级分组 | `SCB->AIRCR` 的 PRIGROUP 位段 | 4 组：4 位全给抢占优先级 |
+| 启动 1ms 时基 | `SysTick->LOAD` = `SystemCoreClock/1000 - 1`，再使能 `SysTick->CTRL` | 此时主频还是 8MHz，所以 LOAD = 7999 |
+
+第三行要注意：`HAL_Init()` 执行时主频还是 **8MHz**（启动文件里的 `SystemInit()` 在 `main()` 之前把时钟复位成了 HSI）。等 `SystemClock_Config()` 把主频改成 72MHz，`HAL_RCC_ClockConfig()` 会**自动再配一次时基**，把 `LOAD` 改成 71999。所以你什么都不用做，但要知道这两次重配确实发生过——这就是 `HAL_Delay(1000)` 在改主频前后都准的原因。
+
+**④ `SystemClock_Config()` 动了哪些 RCC 位**
+
+| 代码里的字段 | 写进哪个寄存器的哪几位 | 值 |
+| --- | --- | --- |
+| `HSEState = RCC_HSE_ON` | `RCC->CR` 的 HSEON(bit16)，然后等 HSERDY(bit17) | 1 |
+| `HSEPredivValue = DIV1` | `RCC->CFGR` 的 PLLXTPRE(bit17) | 0（不分频） |
+| `PLL.PLLSource = HSE` | `RCC->CFGR` 的 PLLSRC(bit16) | 1 |
+| `PLL.PLLMUL = MUL9` | `RCC->CFGR` 的 PLLMUL[3:0](bit21~18) | `0b0111` = ×9 |
+| `PLL.PLLState = ON` | `RCC->CR` 的 PLLON(bit24)，然后等 PLLRDY(bit25) | 1 |
+| `SYSCLKSource = PLLCLK` | `RCC->CFGR` 的 SW[1:0](bit1~0)，然后等 SWS[1:0](bit3~2) | `0b10` |
+| `AHBCLKDivider = DIV1` | `RCC->CFGR` 的 HPRE[3:0](bit7~4) | `0b0000` |
+| `APB1CLKDivider = DIV2` | `RCC->CFGR` 的 PPRE1[2:0](bit10~8) | `0b100` |
+| `APB2CLKDivider = DIV1` | `RCC->CFGR` 的 PPRE2[2:0](bit13~11) | `0b000` |
+| `FLASH_LATENCY_2` | `FLASH->ACR` 的 LATENCY[2:0](bit2~0) | `0b010` |
+
+关键是两组"写—等"：`SW` 只是"我想切"，`SWS` 才是"现在真的是"。HAL 每次都等到 `SWS` 跟上才返回，所以函数返回时时钟**真的**已经是 72MHz。（第 5 课会把这条讲透。）
+
+**⑤ `HAL_Delay()` 的硬件底座：SysTick**
+
+SysTick 是 Cortex-M3 内核自带的 24 位**递减**计数器，和 GPIO 那些外设无关，地址在 `0xE000_E010`：
+
+| 寄存器 | 作用 | 72MHz 下的值 |
+| --- | --- | --- |
+| `SysTick->LOAD` | 数到多少重装 | `72000000/1000 - 1 = 71999` |
+| `SysTick->VAL` | 当前计数值 | 每 1ms 归零重来 |
+| `SysTick->CTRL` | 使能、中断使能、时钟源选择 | 用内核时钟、开中断 |
+
+数到 0 触发 `SysTick_Handler()`，函数体只有一句 `HAL_IncTick()`，把全局变量 `uwTick` 加 1。所以 `uwTick` 就是"上电到现在过了多少毫秒"，`HAL_GetTick()` 读它，`HAL_Delay(n)` 就是"原地盯着它涨 n"。
+
+两个推论：`__disable_irq()` 之后 `uwTick` 不涨，`HAL_Delay` 永远出不来；在中断里调 `HAL_Delay` 等于自己等自己，直接死锁。
+
+**⑥ 那四根线：SWD 是什么**
+
+ST-Link 和芯片之间只有两根信号线，走的是 ARM 定义的 **SWD（Serial Wire Debug）** 协议，不是串口，也不是 JTAG：
+
+| 线 | 芯片引脚 | 方向（相对 ST-Link） | 作用 |
+| --- | --- | --- | --- |
+| SWDIO | PA13 | 双向 | 一根线既发命令又收数据（半双工） |
+| SWCLK | PA14 | 输出 | 由 ST-Link 提供的时钟 |
+| GND | GND | — | 电平参考，**必须接** |
+| 3V3 | 3V3 | 输出（可选） | 给板子供电；板子另有电源时不要接 |
+
+电气上它就是个同步串行口：ST-Link 在 SWCLK 边沿上采/发 SWDIO，一次一位。协议层再往上才是"读哪个地址、写哪个地址"，于是它能直接读写 Flash、SRAM、任意一个外设寄存器，**不需要 CPU 配合**——这就是"下载不用切 BOOT、程序在跑也能看变量"的物理原因。
 
 ### `HAL_Init()`
 
@@ -584,6 +663,104 @@ CubeMX 重新生成代码时，会**整体重写** `main.c`，只保留 `/* USER
 
 顺带：注释里还会看到 `/* USER CODE BEGIN Includes */`、`/* USER CODE BEGIN 0 */` 等，都是同一个道理。
 :::
+
+---
+
+## 代码逐行讲：每个函数改了哪个寄存器
+
+先把总表记住，再看下面的逐条拆解。这张表就是"函数名 → 硬件动作"的对照：
+
+| 调用 | 一句话动作 | 碰到的寄存器 |
+| --- | --- | --- |
+| `HAL_Init()` | 开 Flash 预取 + 设 NVIC 分组 + 启 1ms SysTick | `FLASH->ACR`、`SCB->AIRCR`、`SysTick->LOAD/CTRL` |
+| `SystemClock_Config()` → `HAL_RCC_OscConfig()` | 开 HSE、等 HSERDY、配 PLL、等 PLLRDY | `RCC->CR`、`RCC->CFGR` |
+| `SystemClock_Config()` → `HAL_RCC_ClockConfig()` | 写分频、写 Flash 等待、切 SW、等 SWS、重配 SysTick | `RCC->CFGR`、`FLASH->ACR`、`SysTick` |
+| `MX_GPIO_Init()` → `__HAL_RCC_GPIOC_CLK_ENABLE()` | APB2ENR 的 bit4 置 1 | `RCC->APB2ENR` |
+| `MX_GPIO_Init()` → `HAL_GPIO_Init(GPIOC, &s)` | 算 PC13 在 CRH 的 bit20~23，写 `0b0010` | `GPIOC->CRH` |
+| `MX_GPIO_Init()` → `HAL_GPIO_WritePin(..., SET)` | BSRR 低 16 位写 bit13 | `GPIOC->BSRR` |
+| `HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13)` | 读 ODR，一次写 BSRR 完成翻转 | `GPIOC->ODR`、`GPIOC->BSRR` |
+| `HAL_Delay(500)` / `HAL_GetTick()` | 忙等 / 读取 `uwTick` | SysTick（`0xE000_E010`） |
+| `Error_Handler()` | 关总中断后死循环 | `PRIMASK`（内核寄存器，不属于 SCB） |
+
+### `HAL_Init()`
+
+```c
+/* 库源码里的关键三句，去掉条件编译后大致是这样 */
+__HAL_FLASH_PREFETCH_BUFFER_ENABLE();      /* FLASH->ACR 的 PRFTBE 置 1 */
+HAL_NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_4);  /* SCB->AIRCR 的 PRIGROUP = 0b011 */
+HAL_InitTick(TICK_INT_PRIORITY);           /* SysTick->LOAD = SystemCoreClock/1000 - 1 */
+```
+
+- **做什么**：把"取指速度"和"时基"这两件全局的事先定好，后面所有 `HAL_Delay`、所有中断排序都依赖它们。
+- **对应寄存器**：`FLASH->ACR`（预取缓冲）、`SCB->AIRCR`（优先级分组）、`SysTick->LOAD / VAL / CTRL`。
+- **为什么这么写**：这三件事必须在配时钟之前做完——SysTick 的 `LOAD` 值是按当前主频算出来的，先配时钟再 `HAL_Init` 会让第一次时基按错的主频算。
+- **写错会怎样**：手工把 `HAL_Init()` 删掉，`uwTick` 永远是 0，`HAL_Delay` 卡死，`HAL_GetTick()` 所有超时判断全失效。
+
+### `HAL_RCC_OscConfig()`
+
+```c
+RCC->CR   |= RCC_CR_HSEON;                        /* bit16：开 HSE */
+while (!(RCC->CR & RCC_CR_HSERDY)) { /* 等就绪，超时则返回 HAL_ERROR */ }
+RCC->CFGR |= RCC_CFGR_PLLSRC | RCC_CFGR_PLLMULL9; /* bit16、bit21~18 */
+RCC->CR   |= RCC_CR_PLLON;                        /* bit24：开 PLL */
+while (!(RCC->CR & RCC_CR_PLLRDY)) { /* 等锁定，超时则返回 HAL_ERROR */ }
+```
+
+- **做什么**：让 8MHz 晶振起振，再把 PLL 配成 "HSE 输入 ×9"。
+- **对应寄存器**：`RCC->CR`（开关与就绪标志）、`RCC->CFGR`（PLL 输入源、倍频系数）。
+- **为什么这么写**：每一步都要"写开关 → 等就绪"。晶振起振需要毫秒级时间，PLL 锁定也要几十微秒，不等就往下走，后面算出来的时钟是假的。
+- **写错会怎样**：`PLLMUL` 写错一位（比如 `MUL8`），主频变 64MHz，所有按 72MHz 算的定时都慢 12%，而这种错**编译、下载、点灯全看不出来**。
+
+### `HAL_RCC_ClockConfig()`
+
+- **做什么**：写 AHB/APB1/APB2 分频 → 写 Flash 等待周期 → 把 `SW` 切成 PLL → 等 `SWS` 跟上 → 重算 `SystemCoreClock` → 重配 SysTick。
+- **对应寄存器**：`RCC->CFGR`（HPRE/PPRE1/PPRE2/SW）、`FLASH->ACR`（LATENCY）、`SysTick->LOAD`。
+- **为什么这么写**：改分频和改时钟源之间有先后约束——如果新分频下当前时钟源会超规格，HAL 会先把 SYSCLK 切回 HSI，再改分频，最后切到 PLL。顺序错了，切换瞬间总线时钟就超频。
+- **写错会怎样**：`APB1CLKDivider` 填 `DIV1`（36MHz 上限被突破），函数直接返回 `HAL_ERROR` 进 `Error_Handler()`，现象是灯完全不闪。
+
+### `__HAL_RCC_GPIOC_CLK_ENABLE()` 与 `HAL_GPIO_Init()`
+
+```c
+RCC->APB2ENR |= (1U << 4);              /* 开 GPIOC 时钟 */
+GPIOC->CRH  = (GPIOC->CRH & ~(0xFU << 20)) | (0x2U << 20);  /* PC13 = 推挽 2MHz */
+```
+
+- **做什么**：先给 GPIOC 通电（时钟），再把 PC13 的 4 位配置成"通用推挽输出、2MHz"。
+- **对应寄存器**：`RCC->APB2ENR` 的 bit4、`GPIOC->CRH` 的 bit20~23。PC13 落在高 8 位那组，所以是 CRH 而不是 CRL，位移是 `(13-8)*4 = 20`。
+- **为什么这么写**：`GPIO_SPEED_FREQ_LOW` 在 F1 的 HAL 里数值是 2，正好对应 `MODE=10`（2MHz），加上 `CNF=00`（推挽），4 位就是 `0b0010` = `0x2`。
+- **写错会怎样**：把 `HAL_GPIO_Init` 挪到开时钟之前，几次写全被总线丢弃，**不报错**，现象是"编译过、下载成功、灯永远不亮"；把 `Mode` 写成 `GPIO_MODE_OUTPUT_OD`（开漏），蓝板这种低电平点亮的接法仍能亮，但换成"LED 接 GND、要引脚出高"的接法就永远不亮。
+
+### `HAL_GPIO_TogglePin()`
+
+```c
+/* F1 HAL 的真实实现，只有三行 */
+uint32_t odr = GPIOx->ODR;
+GPIOx->BSRR = ((odr & GPIO_Pin) << 16U) | (~odr & GPIO_Pin);
+```
+
+- **做什么**：当前输出为 1 的位，搬到 BSRR 的高 16 位（= 复位）；当前为 0 的位，留在低 16 位（= 置位）。一次写完成全部翻转。
+- **对应寄存器**：读 `GPIOC->ODR`，写 `GPIOC->BSRR`。
+- **为什么这么写**：`GPIOx->ODR ^= GPIO_Pin` 是读—改—写三步，中断里改同一个端口的别的脚会被覆盖；BSRR 单次写是原子的。而且它支持一次翻多个脚。
+- **写错会怎样**：自己写成 `ODR ^=`，点灯看不出问题，一旦开了串口中断或定时器中断改别的脚，就会偶发"某个脚莫名翻转"。
+
+### `HAL_Delay(500)`
+
+- **做什么**：记下当前 `HAL_GetTick()`，然后空转到差值 ≥500 才返回。
+- **对应寄存器**：不直接碰寄存器，靠 SysTick 中断里给 `uwTick` 加 1。
+- **为什么这么写**：不用空循环标定，换主频后依然准（因为 SysTick 的 `LOAD` 会随主频重算）。
+- **写错会怎样**：在中断服务函数里调用它——中断优先级不低于 SysTick 时 `uwTick` 不涨，程序永久卡死。
+
+### `Error_Handler()`
+
+```c
+__disable_irq();   /* CPSID i：把 PRIMASK 置 1，屏蔽所有可屏蔽中断 */
+while (1) { }
+```
+
+- **做什么**：关掉全部可屏蔽中断，然后死循环，把现场冻住等调试器。
+- **对应寄存器**：`PRIMASK`（内核寄存器，不是内存地址）。
+- **为什么这么写**：不关中断的话 SysTick 每 1ms 还在跑，`uwTick` 继续涨，你在调试器里会误以为"程序还活着"；关掉之后一看 `uwTick` 停住，就知道死在初始化阶段了。
+- **写错会怎样**：把 `Error_Handler()` 写成 `return`，初始化失败被悄悄忽略，程序拿着 8MHz 的时钟继续跑，故障跑到更远的地方才暴露。
 
 ---
 

@@ -27,6 +27,10 @@ duration: 80
 读完你能：说出中断从触发到返回的完整流程；解释向量表是什么、放在哪；用抢占优先级和子优先级排出任意两个中断的执行顺序；说出中断服务函数里不能做的三件事，并解释原因。
 :::
 
+::: note 这一课不需要配合视频
+原理（寄存器、CubeMX 配置项、时序）、接线、每个 HAL 函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。
+:::
+
 上一课结尾留了个问题：轮询框架没法"立刻响应"。这一课解决它。
 
 中断是嵌入式和普通 C 语言编程最大的分水岭。面试官几乎必问，因为它能同时考察你对硬件、编译器和并发编程的理解。
@@ -267,6 +271,90 @@ void B_IRQHandler(void)        /* 抢占级 2：数字小 = 级别高，能打�
 排查：在 `startup_stm32f103xb.s` 里找到 `_Min_Stack_Size`，默认 `0x400`（1KB）。如果你中断嵌套多或者 ISR 里有大数组，改成 `0x800` 或更大。
 
 更彻底的排查是给栈填魔数（如 `0xDEADBEEF`），运行一段时间后看有多少被改写。
+:::
+
+### 底层原理（HAL 视角）
+
+**NVIC 的五组寄存器**，基地址 `0xE000_E100`：
+
+| 寄存器 | 偏移 | 干什么 | 谁写它 |
+| --- | --- | --- | --- |
+| `ISER[8]` | `0x000` | Set Enable：写 1 使能某个中断 | `HAL_NVIC_EnableIRQ()` |
+| `ICER[8]` | `0x080` | Clear Enable：写 1 关闭 | `HAL_NVIC_DisableIRQ()` |
+| `ISPR[8]` | `0x100` | Set Pending：软件把中断标成"挂起" | `HAL_NVIC_SetPendingIRQ()` |
+| `ICPR[8]` | `0x180` | Clear Pending：软件清挂起 | `HAL_NVIC_ClearPendingIRQ()` |
+| `IP[240]`（即 IPR） | `0x300` | 每个中断一**字节**优先级，只用高 4 位 | `HAL_NVIC_SetPriority()` |
+
+`ISER`/`ICER`/`ISPR`/`ICPR` 都是 8 个 32 位字，**一个字管 32 个中断**：
+
+```c
+/* 使能 EXTI0_IRQn（中断号 6）：字下标 6/32 = 0，位 6%32 = 6 */
+NVIC->ISER[0] = (1UL << 6);            /* 等价于 HAL_NVIC_EnableIRQ(EXTI0_IRQn) */
+
+/* 优先级：字节地址 = 0xE000_E100 + 0x300 + 中断号 */
+NVIC->IP[6] = (uint8_t)(2U << 4);      /* 只有高 4 位有效，所以左移 4 位 */
+```
+
+`ISER` 写 0 没影响（所以 `|=` 和 `=` 效果一样），这一点和 `RCC->APB2ENR` 不同；但习惯上还是用 `|=`，因为将来换成"能写 0 的寄存器"时不会翻车。
+
+**优先级分组存在 `SCB->AIRCR` 的 bit10:8（`PRIGROUP`）**。写它必须先往高 16 位写钥匙 `0x05FA`，否则整次写入被硬件忽略——这是防止跑飞的程序乱改内核配置：
+
+```c
+SCB->AIRCR = (0x05FAUL << 16) | (5UL << 8);   /* PRIGROUP = 5 → 2 位抢占 + 2 位子优先级 */
+```
+
+| 分组 | `PRIGROUP` | 抢占位 | 子优先级位 | 抢占级数 | 子级数 |
+| --- | --- | --- | --- | --- | --- |
+| GROUP_4 | 3 | 4 | 0 | 16 | 1（`HAL_Init()` 默认） |
+| GROUP_3 | 4 | 3 | 1 | 8 | 2 |
+| **GROUP_2** | **5** | **2** | **2** | **4** | **4** |
+| GROUP_1 | 6 | 1 | 3 | 2 | 8 |
+| GROUP_0 | 7 | 0 | 4 | 1 | 16 |
+
+**"2 位抢占 + 2 位子优先级"是把这个字节切成两段**：
+
+```text
+IP[n] 的 4 个有效位：   [ bit7 bit6 | bit5 bit4 ]
+GROUP_2 的切法：        [  抢占级    |  子优先级  ]
+                         └── 0~3 ──┘ └── 0~3 ──┘
+```
+
+- 抢占级（0~3，数字小 = 级别高）决定**能不能打断别人**：只有抢占级不同的两个中断才可能嵌套；
+- 子优先级（0~3）只在**两个中断同时挂起**时决定谁先进，它**永远不产生嵌套**；
+- 所以 GROUP_2 下 `(EXTI0_IRQn, 1, 0)` 和 `(EXTI1_IRQn, 1, 3)` 属于同一抢占级：谁先跑由子级定（EXTI0 先），但谁都不能打断谁；
+- 写入的字节算法：`IP[n] = ((抢占 << 子位数) | 子) << 4`。GROUP_2、抢占 1、子 3 → `((1<<2)|3)<<4 = 0x70`。
+
+**向量表偏移：中断号 → 表项地址**。基址在 `SCB->VTOR`（`0xE000_ED08`），复位后等于 Flash 起点 `0x0800_0000`。第 n 号中断的表项偏移是：
+
+$$\text{偏移} = 4 \times (16 + n) = 0x40 + 4n$$
+
+| 中断 | 中断号 n | 偏移 | 表项里存的是 |
+| --- | --- | --- | --- |
+| `SVC_Handler` | 11 | `0x2C` | 函数地址 |
+| `SysTick_Handler` | 15 | `0x3C` | 函数地址 |
+| 第一个外设中断（`WWDG`） | 0 | `0x40` | 函数地址 |
+| `EXTI0_IRQHandler` | 6 | `0x58` | 函数地址 |
+
+`0x40` 是"外设中断的起点"，`0x40 + 4×6 = 0x58` 正好是 EXTI0 —— 和 §3 那张表对得上。记住这个公式，就不用背表：**外设中断的偏移 = 0x40 + 4×中断号**。
+
+**`HAL_NVIC_SetPriority()` 改的是哪一位**：它先按当前分组把"抢占级 + 子级"编码成 4 位，再左移 4 位写进 `NVIC->IP[IRQn]`：
+
+```c
+void HAL_NVIC_SetPriority(IRQn_Type IRQn, uint32_t PreemptPriority, uint32_t SubPriority)
+{
+  uint32_t prioritygroup = NVIC_GetPriorityGrouping();   /* 读 SCB->AIRCR 的 PRIGROUP */
+  uint32_t priority = NVIC_EncodePriority(prioritygroup, PreemptPriority, SubPriority);
+  NVIC_SetPriority(IRQn, priority);                      /* IRQn ≥ 0：NVIC->IP[IRQn] = priority << 4 */
+                                                         /* IRQn < 0：SCB->SHP[...]，如 SysTick 写 SHP[11] */
+}
+```
+
+注意 `SysTick_IRQn`、`SVC_IRQn`、`PendSV_IRQn` 这些是**内核异常**，编号是负数（SysTick 是 −1），它们的优先级不在 `NVIC->IP[]` 里，而在 `SCB->SHP[4..11]`。`NVIC_SetPriority()` 内部按 `IRQn` 的符号分了两支，所以调用方式一样，只是落在不同地址。
+
+**`HAL_NVIC_EnableIRQ()` 只有一句**：`NVIC->ISER[((uint32_t)IRQn) >> 5] = 1UL << ((uint32_t)IRQn & 0x1F);`。`HAL_NVIC_DisableIRQ()` 换成 `ICER`，写法一样。
+
+::: warn 改分组会"重新解释"已经配好的优先级
+`IP[]` 里的字节不会因为改 `PRIGROUP` 而变化，但同一个字节会被**读出不同的意思**。例：GROUP_4 下把某个中断配成"抢占 5"，字节是 `0x50`；如果之后别的代码把分组改成 GROUP_2，`0x50` 就被解释成"抢占 1 + 子 1"。所以改分组之后，每个中断的优先级数字都要重新核对一遍，不能只改一处。
 :::
 
 ---
@@ -763,6 +851,160 @@ void Error_Handler(void)
 
 **哪些没写**：`MX_GPIO_Init()`（PA0/PA1/PC13 的引脚配置）、`HAL_GPIO_EXTI_MspInit()`（EXTI0 的 NVIC 使能）、`EXTI0_IRQHandler()`（`stm32f1xx_it.c`）、`SystemClock_Config()` 都是 CubeMX 生成。要改探针脚或优先级，回 CubeMX 改，不要手改这些函数。
 :::
+
+## 代码逐行讲：每个函数改了哪个寄存器
+
+先看总表，再逐条拆：
+
+| 调用 | 实际动作 | 碰的寄存器/地址 |
+| --- | --- | --- |
+| `HAL_Init()` | 设分组 GROUP_4 + 配 1ms 时基 | `SCB->AIRCR`、`SysTick->LOAD/VAL/CTRL` |
+| `HAL_NVIC_SetPriority(IRQn, p, s)` | 编码成 4 位，左移 4 位写入 | `NVIC->IP[IRQn]`（`0xE000_E400 + IRQn`） |
+| `HAL_NVIC_EnableIRQ(IRQn)` | 把某一位置 1 | `NVIC->ISER[IRQn >> 5]` |
+| `HAL_NVIC_DisableIRQ(IRQn)` | 同上，写另一组 | `NVIC->ICER[IRQn >> 5]` |
+| `HAL_GPIO_EXTI_IRQHandler(pin)` | 读 `PR` 判断、写 `PR` 清除、调回调 | `EXTI->PR` |
+| `Latency_Init()` | 打开跟踪单元 + 启动周期计数器 | `CoreDebug->DEMCR`、`DWT->CYCCNT`、`DWT->CTRL` |
+| `Latency_Trigger()` | 软件把 EXTI0 标成挂起 | `EXTI->SWIER` |
+| `Latency_OnIsrEntry()` | 读周期计数、拉高/拉低探针脚 | `DWT->CYCCNT`、`GPIOA->BSRR` |
+| `Key_TakeEvent()` | 读标志、清标志 | 不碰硬件 |
+| `__disable_irq()` / `__enable_irq()` | 置 1 / 清 0 `PRIMASK` | `PRIMASK`（内核特殊寄存器） |
+| `__get_PRIMASK()` / `__set_PRIMASK()` | 读 / 写 `PRIMASK` | 同上 |
+
+### 第 1 句：`HAL_Init()` 里的分组
+
+```c
+HAL_NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_4);   /* → HAL_NVIC_SetPriorityGrouping 内部： */
+/* SCB->AIRCR = (0x05FA << 16) | (3 << 8);   3 = GROUP_4 */
+```
+
+- 做什么：把 4 位优先级全部分给"抢占级"，没有子优先级。
+- 寄存器：`SCB->AIRCR`（`0xE000_ED0C`）的 bit10:8。
+- 为什么：分组是"全局解释规则"，必须在任何 `HAL_NVIC_SetPriority()` 之前定好，否则同一个数字会被解释成不同的级别。
+- 写错会怎样：CubeMX 里选 GROUP_2、代码里却仍是 GROUP_4（例如你手写了 `HAL_Init()` 替换生成的那份）→ 你在 NVIC 页面填的"抢占 2、子 1"实际变成"抢占 2、无子级"，理论上该嵌套的地方不嵌套。
+
+### 第 2 句：`HAL_NVIC_SetPriority(EXTI0_IRQn, 2, 0)`
+
+```c
+/* GROUP_4 下：抢占 2、子 0 → 4 位值 0b0010 → 字节 0x20 */
+NVIC->IP[6] = (uint8_t)(2U << 4);     /* EXTI0_IRQn = 6 */
+```
+
+- 做什么：给这个中断一个优先级数字。
+- 寄存器：`NVIC->IP[6]`，字节地址 `0xE000_E100 + 0x300 + 6 = 0xE000_E406`。
+- 为什么左移 4 位：F103 只实现了 8 位里的高 4 位，低 4 位写什么都读回 0；左移 4 位才能让数值落在有效位上。
+- 写错会怎样：以为"0 是最低优先级"而填 0 → 它反而会抢占所有别的中断；填超过 15 的数值（GROUP_4 下）会被掩掉高位，得到意料之外的级别。
+
+### 第 3 句：`HAL_NVIC_EnableIRQ(EXTI0_IRQn)`
+
+```c
+NVIC->ISER[0] = (1UL << 6);           /* 6>>5 = 0，6&0x1F = 6 */
+```
+
+- 做什么：允许这个中断送到 CPU。
+- 寄存器：`NVIC->ISER[0]`。
+- 为什么这一步最容易漏：CubeMX 里忘了在 NVIC 页勾 `Enabled`，生成的 `MspInit` 里就没有这一句。
+- 写错会怎样：外设的挂起位置 1、`NVIC->ISPR` 也置 1，但 CPU 永远不跳——现象是"外设明明触发了，程序毫无反应"。
+
+### 第 4 句：`EXTI0_IRQHandler()` → `HAL_GPIO_EXTI_IRQHandler()`
+
+```c
+void EXTI0_IRQHandler(void) { HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_0); }
+
+void HAL_GPIO_EXTI_IRQHandler(uint16_t GPIO_Pin)
+{
+  if ((EXTI->PR & GPIO_Pin) != 0U)     /* 这条线是不是真挂起了 */
+  {
+    EXTI->PR = GPIO_Pin;               /* 写 1 清挂起位 */
+    HAL_GPIO_EXTI_Callback(GPIO_Pin);  /* 才轮到你的代码 */
+  }
+}
+```
+
+- 做什么：确认来源、清挂起位、调回调。三步都在 `HAL` 里，你只写最后的回调。
+- 寄存器：`EXTI->PR`（读一次、写一次）。
+- 为什么必须清：不清的话中断返回瞬间又看到挂起位是 1，立刻重进 —— 中断风暴（s8 详讲）。
+- 写错会怎样：自己写 `EXTI->PR = 0;` 以为在清标志 → 写 0 无效，程序卡在 ISR 里打转。
+
+### 第 5 句：`Latency_Init()` —— 把内核的周期计数器打开
+
+```c
+CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;   /* 0xE000_EDFC 的 bit24：给 DWT 供电 */
+DWT->CYCCNT = 0;                                  /* 0xE000_1004：清零 */
+DWT->CTRL  |= DWT_CTRL_CYCCNTENA_Msk;             /* 0xE000_1000 的 bit0：开始计数 */
+```
+
+- 做什么：启用 DWT 的 32 位周期计数器，每来一个 `HCLK` 加 1。
+- 寄存器：`CoreDebug->DEMCR`、`DWT->CYCCNT`、`DWT->CTRL`——全是内核私有寄存器，**不需要开任何 RCC 时钟**。
+- 为什么必须放在 `HAL_Init()` 之后：调试单元要先由 HAL 初始化好（时钟、调试口），更实际的原因是 `HAL_Init()` 里会重配时钟，早读的计数值没有意义。
+- 写错会怎样：只写 `DWT->CTRL` 忘了 `DEMCR` → `CYCCNT` 恒为 0，算出来的延迟永远是 0，看着像"中断零延迟"。
+
+### 第 6 句：`Latency_Trigger()`
+
+```c
+s_trigger_cycles = DWT->CYCCNT;              /* 先记"事件时刻" */
+EXTI->SWIER = EXTI_SWIER_SWIER0;             /* 软件把 EXTI0 标成挂起 */
+```
+
+- 做什么：不接按键也能造一次"外部事件"，走的路和真实边沿完全一样（NVIC → 向量表 → ISR）。
+- 寄存器：读 `DWT->CYCCNT`，写 `EXTI->SWIER` 的 bit0；`EXTI->PR` 的 bit0 会由硬件跟着置 1。
+- 为什么不用直接调用 `EXTI0_IRQHandler()`：那只是函数调用，量不到压栈、查向量表这些硬件开销，测出来的数没有意义。
+- 写错会怎样：把 `SWIER` 写成 `PR` → 只是把挂起位标起来，走的是同一套路径，其实也能触发；写成 `IMR` 则关掉了这条线的中断，一次都进不来。
+
+### 第 7 句：`Latency_OnIsrEntry()`
+
+```c
+uint32_t now = DWT->CYCCNT;                                        /* 你代码能执行的第一刻 */
+HAL_GPIO_WritePin(PROBE_GPIO_Port, PROBE_Pin, GPIO_PIN_SET);       /* GPIOA->BSRR = 1<<1 */
+g_latency_us = (now - s_trigger_cycles) / CYCLES_PER_US;           /* 周期数 → 微秒 */
+```
+
+- 做什么：读一次计数器算差值，同时拉高探针脚给示波器看。
+- 寄存器：`DWT->CYCCNT`（读）、`GPIOA->BSRR`（写）。
+- 为什么用 `DWT` 而不是 SysTick：SysTick 一格就是 1ms，量不了微秒级；DWT 一格是一个时钟周期（13.9ns）。
+- 写错会怎样：`CYCLES_PER_US` 按 8MHz 写成 8 → 结果放大 9 倍；忙等循环里用 `HAL_Delay` → 死锁（SysTick 优先级 15 抢不进来）。
+
+### 第 8 句：`Key_TakeEvent()`
+
+```c
+if (!s_pressed) return 0;                                       /* 读 volatile 变量 */
+if (HAL_GetTick() - s_event_tick < KEY_DEBOUNCE_MS) return 0;   /* 只读内存 */
+s_pressed = 0;                                                  /* 清标志 */
+return 1;
+```
+
+- 做什么：把"中断里发生了一次按键"变成主循环能消费的事件。
+- 寄存器：**没有**。全部是 SRAM 里的变量，加上 `HAL_GetTick()` 读 `uwTick`。
+- 为什么 `s_pressed` 要 `volatile`：它在 ISR 里写、在主循环里读，不加的话编译器可能把 `if (!s_pressed)` 优化成只读一次，主循环永远看不到变化。
+- 写错会怎样：把 `s_pressed = 0` 放在 `return 1` 之后 → 事件不会被消费，主循环每圈都翻转一次 LED，灯看起来是半亮。
+
+### 第 9 句：`__disable_irq()` / `__get_PRIMASK()` / `__set_PRIMASK()`
+
+```c
+__disable_irq();          /* CPSID i：PRIMASK = 1 */
+
+uint32_t primask = __get_PRIMASK();   /* MRS r0, PRIMASK */
+__disable_irq();
+/* 临界区 */
+__set_PRIMASK(primask);               /* MSR PRIMASK, r0：原样恢复 */
+```
+
+- 做什么：临时屏蔽所有可屏蔽中断（NMI、HardFault 除外）。
+- 寄存器：`PRIMASK`，一个 1 位的内核特殊寄存器，不进内存映射，只能用 `MRS`/`MSR` 访问。
+- 为什么保存再恢复：这段代码本身可能就在中断里，外层已经关着中断；无脑 `__enable_irq()` 会把外层的保护也拆掉。
+- 写错会怎样：临界区里调 `HAL_Delay` → 死锁；临界区太长 → 串口丢字节、定时器漂移。
+
+### 第 10 句：`Error_Handler()` 里的 `__disable_irq()`
+
+```c
+void Error_Handler(void) { __disable_irq(); while (1) { } }
+```
+
+- 做什么：出错时关掉所有中断、原地卡死，让调试器能停在现场。
+- 寄存器：`PRIMASK = 1`。
+- 为什么关中断：不关的话 SysTick 还在跑，`while(1)` 里看着"程序还活着"，容易误判成正常运行。
+- 写错会怎样：把 `__disable_irq()` 去掉 → 看门狗如果开了会不停复位，反而查不到是哪里出的错。
+
+---
 
 ::: exercise 练习 1：排优先级
 三个中断：A 抢占级 3、B 抢占级 1、C 抢占级 3（子优先级：A=0、B=0、C=1）。A 正在执行时，B 和 C 同时到来。执行顺序是什么？
