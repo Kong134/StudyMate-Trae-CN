@@ -20,13 +20,16 @@
   <div class="lesson-meta">
     <span class="badge">practice</span>
     <span class="badge lib">标准库</span>
-    <span class="badge ghost">80 分钟</span>
+    <span class="badge ghost">120 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 一个引脚能干什么</a></li><li><a href="#sec-2">2. 为什么必须串电阻</a></li><li><a href="#sec-3">3. 第一步：先点板载 LED（一根线都不用接）</a></li><li><a href="#sec-4">4. 第二步：外接 LED 到 PB0</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">7. 配错会看到什么</a></li><li><a href="#sec-8">8. 开漏到底什么时候用（先记住场景）</a></li><li><a href="#sec-9">9. 练习</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 一个引脚能干什么</a></li><li><a href="#sec-2">2. 为什么必须串电阻</a></li><li><a href="#sec-3">3. 第一步：先点板载 LED（一根线都不用接）</a></li><li><a href="#sec-4">4. 第二步：外接 LED 到 PB0</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">6.1 逐行讲：每个函数到底改了哪个寄存器</a></li><li><a href="#sec-8">7. 配错会看到什么</a></li><li><a href="#sec-9">8. 开漏到底什么时候用（先记住场景）</a></li><li><a href="#sec-10">9. 练习</a></li></ol></nav>
   <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：用标准库让一个引脚输出高/低电平；算出 LED 该串多大电阻；分清推挽和开漏；知道&quot;代码没错但灯不亮&quot;时先查哪三处。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（GPIO 寄存器、时钟、推挽/开漏）、接线、每个函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>先看三个现象：</p>
 <ul>
@@ -92,6 +95,163 @@
 <td>点灯看不出来；高频翻转时上升沿变缓</td>
 </tr>
 </tbody></table>
+<h3>1.1 引脚在芯片里到底在哪</h3>
+<p>STM32F103C8T6 有 A、B、C 三个 GPIO 端口，每个端口 <strong>16 个引脚</strong>，每个端口对应一块固定的内存地址：</p>
+<table>
+<thead>
+<tr>
+<th>端口</th>
+<th>基地址</th>
+<th>本课用到的脚</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GPIOA</td>
+<td><code>0x4001_0800</code></td>
+<td>PA0 ~ PA15</td>
+</tr>
+<tr>
+<td>GPIOB</td>
+<td><code>0x4001_0C00</code></td>
+<td>PB0 ~ PB15（外接 LED 用 PB0）</td>
+</tr>
+<tr>
+<td>GPIOC</td>
+<td><code>0x4001_1000</code></td>
+<td>PC0 ~ PC15（板载 LED 在 PC13）</td>
+</tr>
+</tbody></table>
+<p>&quot;操作引脚&quot;不是一句魔法，就是<strong>往这几个地址写数</strong>。标准库函数只是把&quot;算地址 + 置位&quot;包成了函数名。</p>
+<h3>1.2 为什么第一句永远是开时钟</h3>
+<p>STM32 为了省电，每个外设的时钟默认是<strong>关着的</strong>。时钟没开时：</p>
+<ul>
+<li>你写进去的配置<strong>不生效</strong>；</li>
+<li>你读回来的寄存器<strong>全是 0</strong>。</li>
+</ul>
+<p>所以任何 GPIO 代码的第一句都是开时钟。GPIOA/B/C 挂在 APB2 总线上，对应的使能位在 <code>RCC-&gt;APB2ENR</code>：</p>
+<table>
+<thead>
+<tr>
+<th>外设</th>
+<th>使能位</th>
+<th>标准库宏</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GPIOA</td>
+<td>bit 2</td>
+<td><code>RCC_APB2Periph_GPIOA</code></td>
+</tr>
+<tr>
+<td>GPIOB</td>
+<td>bit 3</td>
+<td><code>RCC_APB2Periph_GPIOB</code></td>
+</tr>
+<tr>
+<td>GPIOC</td>
+<td>bit 4</td>
+<td><code>RCC_APB2Periph_GPIOC</code></td>
+</tr>
+<tr>
+<td>AFIO（复用功能）</td>
+<td>bit 0</td>
+<td><code>RCC_APB2Periph_AFIO</code></td>
+</tr>
+</tbody></table>
+<p>所以 <code>RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOB, ENABLE);</code> 这一句，等价于：</p>
+<pre><code class="language-c">RCC-&gt;APB2ENR |= (1 &lt;&lt; 3);   /* 把 bit3 置 1，打开 GPIOB 时钟 */
+</code></pre>
+<h3>1.3 五个寄存器，管着引脚的一生</h3>
+<p>每个端口都有这么一组寄存器（偏移量相同，基地址不同）：</p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>名字</th>
+<th>管什么</th>
+<th>一句话记法</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CRL</code></td>
+<td>端口配置低</td>
+<td>PA0~PA7 每脚 4 位：模式 + 输出类型</td>
+<td><strong>低 8 个脚怎么工作</strong></td>
+</tr>
+<tr>
+<td><code>CRH</code></td>
+<td>端口配置高</td>
+<td>PA8~PA15 每脚 4 位</td>
+<td><strong>高 8 个脚怎么工作</strong></td>
+</tr>
+<tr>
+<td><code>ODR</code></td>
+<td>输出数据</td>
+<td>16 位，对应 16 个脚当前输出电平</td>
+<td><strong>现在输出什么</strong></td>
+</tr>
+<tr>
+<td><code>IDR</code></td>
+<td>输入数据</td>
+<td>16 位，对应 16 个脚当前读到的电平</td>
+<td><strong>外面是什么电平</strong></td>
+</tr>
+<tr>
+<td><code>BSRR</code></td>
+<td>位设置/清除</td>
+<td>低 16 位写 1 置高，高 16 位写 1 拉低</td>
+<td><strong>只想改一个脚，不动别人</strong></td>
+</tr>
+</tbody></table>
+<p><code>CRL</code> 的关键：一个脚占 4 位，高 2 位 <code>CNF</code> 决定&quot;怎么用&quot;，低 2 位 <code>MODE</code> 决定&quot;输出多快&quot;。</p>
+<table>
+<thead>
+<tr>
+<th>配置</th>
+<th>CNF</th>
+<th>MODE</th>
+<th>4 位值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>推挽输出，50MHz</td>
+<td><code>00</code></td>
+<td><code>11</code></td>
+<td><code>0b0011</code> = <code>0x3</code></td>
+</tr>
+<tr>
+<td>开漏输出，50MHz</td>
+<td><code>01</code></td>
+<td><code>11</code></td>
+<td><code>0b0111</code> = <code>0x7</code></td>
+</tr>
+<tr>
+<td>上拉/下拉输入</td>
+<td><code>10</code></td>
+<td><code>00</code></td>
+<td><code>0b1000</code> = <code>0x8</code></td>
+</tr>
+</tbody></table>
+<p>PC13 在 <strong>CRH</strong> 里（第 13 号脚落在高 8 位那组）：它占 CRH 的 bit 20~23。</p>
+<h3>1.4 推挽和开漏，电路上差在哪</h3>
+<p>引脚内部是两只 MOS 管，<strong>串联</strong>在 3.3V 和 GND 之间，中间那个点就是引脚：</p>
+<pre><code>        3.3V
+         │
+      ┌──┴──┐   P-MOS（上管）
+      │     │
+      └──┬──┘
+         ├──────→ 引脚
+      ┌──┴──┐   N-MOS（下管）
+      │     │
+      └──┬──┘
+         │
+        GND
+</code></pre>
+<ul>
+<li><strong>推挽</strong>：两只管都能开。要输出高，开上管、关下管，引脚被<strong>主动接到 3.3V</strong>；要输出低，开下管、关上管，引脚被<strong>主动接到 GND</strong>。所以它能&quot;推&quot;也能&quot;拉&quot;。</li>
+<li><strong>开漏</strong>：上管被<strong>永久禁用</strong>，只剩下面那只管。输出 0 时下管导通，把引脚拉到 GND；输出 1 时下管也关断，引脚<strong>悬空</strong>——既不接 3.3V 也不接 GND，电平由外面的上拉电阻决定。</li>
+</ul>
+<p>这就是&quot;开漏只能拉低、不能主动输出高&quot;的物理原因。也正因为输出 1 是&quot;松手&quot;而不是&quot;顶上去&quot;，多个开漏引脚接在同一根线上不会打架——I2C 就是这么工作的（s13b 再展开）。</p>
 <hr>
 <h2 id="sec-2">2. 为什么必须串电阻</h2>
 <p>LED 不是电阻，它导通后两端电压几乎不变（红色约 2V），剩下的电压全落在电阻上。不串电阻，电流会大到烧 LED 或烧引脚。</p>
@@ -337,7 +497,134 @@ int main(void)
 <li><strong>为什么不用 <code>GPIO_Mode_Out_OD</code>？</strong> 开漏只能拉低，输出高要靠外部上拉；点灯用推挽最直接。</li>
 </ul>
 </section>
-<h2 id="sec-7">7. 配错会看到什么</h2>
+<h2 id="sec-7">6.1 逐行讲：每个函数到底改了哪个寄存器</h2>
+<p>先看总表，再逐条拆：</p>
+<table>
+<thead>
+<tr>
+<th>标准库调用</th>
+<th>实际动作</th>
+<th>对应寄存器</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>RCC_APB2PeriphClockCmd(LED_RCC, ENABLE)</code></td>
+<td>把 APB2ENR 的对应位置 1</td>
+<td><code>RCC-&gt;APB2ENR</code></td>
+</tr>
+<tr>
+<td><code>GPIO_Init(LED_PORT, &amp;结构体)</code></td>
+<td>算出这个脚在 CRL 还是 CRH，改它那 4 位，其他位不动</td>
+<td><code>GPIOx-&gt;CRL/CRH</code></td>
+</tr>
+<tr>
+<td><code>GPIO_SetBits(LED_PORT, LED_PIN)</code></td>
+<td>往 BSRR 低 16 位写 1</td>
+<td><code>GPIOx-&gt;BSRR</code></td>
+</tr>
+<tr>
+<td><code>GPIO_ResetBits(LED_PORT, LED_PIN)</code></td>
+<td>往 BRR 写 1（或 BSRR 高 16 位）</td>
+<td><code>GPIOx-&gt;BRR</code> / <code>BSRR</code></td>
+</tr>
+<tr>
+<td><code>GPIO_ReadOutputDataBit(...)</code></td>
+<td>读 ODR 的第 n 位</td>
+<td><code>GPIOx-&gt;ODR</code></td>
+</tr>
+<tr>
+<td><code>GPIO_WriteBit(...)</code></td>
+<td>按参数调 SetBits 或 ResetBits</td>
+<td>同上</td>
+</tr>
+</tbody></table>
+<h3>第 1 句：<code>RCC_APB2PeriphClockCmd(LED_RCC, ENABLE)</code></h3>
+<pre><code class="language-c">RCC-&gt;APB2ENR |= (1 &lt;&lt; 3);   /* LED_RCC 是 GPIOB 时，实际就是这一句 */
+</code></pre>
+<ul>
+<li>为什么用 <code>|=</code> 而不是 <code>=</code>：APB2ENR 里还有别的外设使能位，直接赋值会把它们全关掉。</li>
+<li>为什么必须先做：时钟没开，后面写 CRL 无效、读 IDR 恒为 0。</li>
+</ul>
+<h3>第 2~4 句：填结构体</h3>
+<pre><code class="language-c">GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_Out_PP;    /* 推挽输出 */
+GPIO_InitStructure.GPIO_Pin   = LED_PIN;             /* 哪几个脚 */
+GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;    /* 输出速度档 */
+</code></pre>
+<p>结构体本身<strong>不碰硬件</strong>，它只是一个&quot;配置清单&quot;。真正写寄存器的是下一句 <code>GPIO_Init</code>。</p>
+<ul>
+<li><code>GPIO_Mode_Out_PP</code> → 库内部写成 <code>CNF=00, MODE=11</code>（即 4 位 <code>0x3</code>）；</li>
+<li>若改成 <code>GPIO_Mode_Out_OD</code> → 写成 <code>CNF=01, MODE=11</code>（<code>0x7</code>），上管被禁用；</li>
+<li><code>GPIO_Speed</code> 决定的是<strong>输出级翻转的斜率</strong>（2/10/50MHz 三档），不是&quot;信号频率上限&quot;。点灯三档都能用，只有高速通信才需要高档位。</li>
+</ul>
+<h3>第 5 句：<code>GPIO_Init(LED_PORT, &amp;GPIO_InitStructure)</code></h3>
+<p>这个函数做的事，等价于下面这段&quot;手写版&quot;（以 PB0 推挽输出为例）：</p>
+<pre><code class="language-c">uint32_t tmp = GPIOB-&gt;CRL;
+tmp &amp;= ~(0xF &lt;&lt; 0);        /* 清掉 PB0 那 4 位（bit3~bit0） */
+tmp |=  (0x3 &lt;&lt; 0);        /* 写入 0x3：推挽输出 50MHz */
+GPIOB-&gt;CRL = tmp;          /* 写回 */
+</code></pre>
+<p>三个要点：</p>
+<ol>
+<li><strong>必须先读再改</strong>：CRL 一个寄存器装了 8 个脚的配置，直接 <code>=</code> 会把其他 7 个脚一起改掉。</li>
+<li><strong>算位置</strong>：脚号 0<del>7 在 CRL，8</del>15 在 CRH；每脚占 4 位，所以位移是 <code>(脚号 % 8) * 4</code>。</li>
+<li>只配一个脚时，其余位保持原样——这就是&quot;改一个脚不影响别人&quot;。</li>
+</ol>
+<h3>第 6 句：<code>GPIO_ResetBits(LED_PORT, LED_PIN)</code></h3>
+<pre><code class="language-c">GPIOB-&gt;BRR = GPIO_Pin_0;    /* BRR：写 1 复位（输出低），写 0 无影响 */
+</code></pre>
+<p>为什么用 BSRR/BRR 而不用 <code>GPIOB-&gt;ODR &amp;= ~1</code>？因为后者是&quot;读—改—写&quot;三步，如果中断里也在改同一个端口，可能被插进来导致丢操作。BSRR/BRR 是<strong>一条写指令完成</strong>，硬件保证原子性。</p>
+<p>对照记忆：</p>
+<table>
+<thead>
+<tr>
+<th>想做的事</th>
+<th>写法</th>
+<th>效果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>只把 PB0 拉高</td>
+<td><code>GPIOB-&gt;BSRR = GPIO_Pin_0</code></td>
+<td>PB0=1，其他不变</td>
+</tr>
+<tr>
+<td>只把 PB0 拉低</td>
+<td><code>GPIOB-&gt;BRR = GPIO_Pin_0</code></td>
+<td>PB0=0，其他不变</td>
+</tr>
+<tr>
+<td>拉低 PB0（用 BSRR）</td>
+<td><code>GPIOB-&gt;BSRR = GPIO_Pin_0 &lt;&lt; 16</code></td>
+<td>高 16 位写 1 = 复位</td>
+</tr>
+</tbody></table>
+<h3>第 7 句：<code>LED_On</code> / <code>LED_Off</code></h3>
+<pre><code class="language-c">void LED_On(void)  { GPIO_SetBits(LED_PORT, LED_PIN);   }
+void LED_Off(void) { GPIO_ResetBits(LED_PORT, LED_PIN); }
+</code></pre>
+<p>注意：这两个函数名是<strong>按&quot;外接 LED 高电平点亮&quot;命名的</strong>。如果你改成板载 PC13（低电平点亮），要把这两个函数内部对调——<code>LED_On</code> 里写 <code>GPIO_ResetBits</code>。这就是为什么换引脚不只是改宏，还要检查极性。</p>
+<h3>第 8 句：<code>LED_Toggle</code> 为什么要读一下再写</h3>
+<pre><code class="language-c">uint8_t level = GPIO_ReadOutputDataBit(LED_PORT, LED_PIN);
+GPIO_WriteBit(LED_PORT, LED_PIN, (BitAction)(1 - level));
+</code></pre>
+<p>标准库里没有&quot;翻转&quot;函数，所以只能：</p>
+<ol>
+<li>读 <code>ODR</code> 拿到当前输出电平（注意：读的是<strong>输出寄存器</strong>，不是 <code>IDR</code> 输入寄存器）；</li>
+<li>取反；</li>
+<li>写回去。</li>
+</ol>
+<p><code>(BitAction)</code> 是强制类型转换，因为 <code>GPIO_WriteBit</code> 的第三个参数是枚举类型 <code>BitAction</code>（<code>Bit_RESET</code>/<code>Bit_SET</code>），直接传 <code>int</code> 会报警告。</p>
+<h3>第 9~10 句：<code>Delay_ms</code> 里的 <code>__NOP()</code></h3>
+<pre><code class="language-c">for (i = 0; i &lt; 7200; i++) { __NOP(); }
+</code></pre>
+<ul>
+<li><code>__NOP()</code> 是一条&quot;什么都不做&quot;的汇编指令，占一个时钟周期；</li>
+<li>如果循环体是空的，编译器会认为&quot;这个循环没副作用&quot;，<strong>直接删掉</strong>，延时就不存在了；</li>
+<li>7200 次 ≈ 1ms 是 72MHz 下的<strong>经验值</strong>，不是精确值，受编译优化等级影响。</li>
+</ul>
+<p>需要精确延时就别用它——s6b 用 SysTick 做真正的 1ms 节拍。</p>
+<hr>
+<h2 id="sec-8">7. 配错会看到什么</h2>
 <table>
 <thead>
 <tr>
@@ -383,14 +670,14 @@ int main(void)
 </tr>
 </tbody></table>
 <hr>
-<h2 id="sec-8">8. 开漏到底什么时候用（先记住场景）</h2>
+<h2 id="sec-9">8. 开漏到底什么时候用（先记住场景）</h2>
 <ul>
 <li><strong>能主动输出低，输出高要靠外部上拉</strong>，所以接 5V 器件时不会被 3.3V 灌电流。</li>
 <li><strong>多个设备共用一根线</strong>：I2C 的 SDA/SCL 就是开漏 + 上拉，谁都能拉低，谁都不硬拉高，才不会短路。</li>
 </ul>
 <p>本课先不用，等学到 I2C 再回来看这一节。</p>
 <hr>
-<h2 id="sec-9">9. 练习</h2>
+<h2 id="sec-10">9. 练习</h2>
 
 <section class="callout exercise"><h3 class="callout-title">练习 1：算电阻</h3><p>想让 LED 电流约 5mA，红色 LED 压降 2V，3.3V 供电，串多大电阻？</p>
 </section>
