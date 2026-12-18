@@ -23,10 +23,13 @@
     <span class="badge ghost">90 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 为什么不用轮询</a></li><li><a href="#sec-2">2. 一条线要过四道关</a></li><li><a href="#sec-3">3. 接线：沿用 s4b 的按键</a></li><li><a href="#sec-4">4. 配置表：每个参数配错会怎样</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">7. 配错会看到什么</a></li><li><a href="#sec-8">8. 练习</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 为什么不用轮询</a></li><li><a href="#sec-2">2. 一条线要过四道关</a></li><li><a href="#sec-3">3. 接线：沿用 s4b 的按键</a></li><li><a href="#sec-4">4. 配置表：每个参数配错会怎样</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-8">7. 配错会看到什么</a></li><li><a href="#sec-9">8. 练习</a></li></ol></nav>
   <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：让按键通过中断触发，而不是在主循环里不停查询；说清&quot;GPIO → AFIO → EXTI → NVIC → 你的函数&quot;这条链路；按一次只翻转一次；出现&quot;按了没反应&quot;&quot;按一次跳好几次&quot;&quot;程序卡住&quot;时能分别定位。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（AFIO 选线、EXTI 五个寄存器、NVIC 与向量表）、接线、每个函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>先看四个现象：</p>
 <ul>
@@ -83,6 +86,262 @@
 <li><strong>EXTI 线号 = 引脚号</strong>：PB1 用 <code>EXTI_Line1</code>，进 <code>EXTI1_IRQHandler</code>。但 <strong>PA1、PB1、PC1 共用 EXTI1</strong>，同一时刻只能选一个——这就是为什么不能随便换脚。</li>
 </ul>
 </section>
+<h3>2.1 AFIO_EXTICR：把&quot;哪个端口的第 n 脚&quot;接到 EXTI 线 n</h3>
+<p>EXTI 一共 20 条线：0<del>15 号对应&quot;某个端口的第 n 脚&quot;，16</del>19 号给 PVD / RTC / USB 唤醒等内部信号。问题在于：A、B、C 三个端口<strong>都有</strong>第 1 脚，而 EXTI 只有一条 EXTI1。所以中间必须有选择器，这就是 AFIO 的 <code>EXTICR</code>。</p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>管的线</th>
+<th>每条线占几位</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>AFIO-&gt;EXTICR[0]</code>（EXTICR1）</td>
+<td>EXTI0 ~ EXTI3</td>
+<td>4 位</td>
+</tr>
+<tr>
+<td><code>AFIO-&gt;EXTICR[1]</code>（EXTICR2）</td>
+<td>EXTI4 ~ EXTI7</td>
+<td>4 位</td>
+</tr>
+<tr>
+<td><code>AFIO-&gt;EXTICR[2]</code>（EXTICR3）</td>
+<td>EXTI8 ~ EXTI11</td>
+<td>4 位</td>
+</tr>
+<tr>
+<td><code>AFIO-&gt;EXTICR[3]</code>（EXTICR4）</td>
+<td>EXTI12 ~ EXTI15</td>
+<td>4 位</td>
+</tr>
+</tbody></table>
+<p>每个 4 位字段填的是<strong>端口编号</strong>，不是引脚号：</p>
+<table>
+<thead>
+<tr>
+<th>字段值</th>
+<th>选中的端口</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>0b0000</code></td>
+<td>GPIOA</td>
+</tr>
+<tr>
+<td><code>0b0001</code></td>
+<td>GPIOB</td>
+</tr>
+<tr>
+<td><code>0b0010</code></td>
+<td>GPIOC</td>
+</tr>
+<tr>
+<td><code>0b0011</code></td>
+<td>GPIOD</td>
+</tr>
+</tbody></table>
+<p>定位公式：线号 n → 第 <code>n / 4</code> 个 EXTICR，位偏移 <code>(n % 4) * 4</code>。</p>
+<p>PB1 举例：n=1，落在 <code>EXTICR[0]</code>（EXTICR1）的 bit4~bit7：</p>
+<pre><code class="language-c">/* 等价于 GPIO_EXTILineConfig(GPIO_PortSourceGPIOB, GPIO_PinSource1) */
+AFIO-&gt;EXTICR[0] &amp;= ~(0xF &lt;&lt; 4);      /* 先清掉这 4 位 */
+AFIO-&gt;EXTICR[0] |=  (0x1 &lt;&lt; 4);      /* 0b0001 = 选 GPIOB */
+</code></pre>
+<p><strong>为什么 PA1 / PB1 / PC1 只能选一个</strong>：硬件上这是一个四选一的多路选择器，4 位字段只能装一个端口编号。写 PB1 就把原来选的 PA1 覆盖掉——不是&quot;三个都能触发&quot;，而是&quot;最后一个写进去的生效&quot;。想让三个键各自独立中断，只能换<strong>线号</strong>（PA1→EXTI1、PA2→EXTI2），换端口不解决问题。</p>
+<h3>2.2 EXTI 的五个寄存器</h3>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>全名</th>
+<th>作用</th>
+<th>本课的值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>IMR</code></td>
+<td>中断屏蔽</td>
+<td>某位写 1 → 该线的请求会送到 NVIC（能进中断）</td>
+<td>bit1 = 1</td>
+</tr>
+<tr>
+<td><code>EMR</code></td>
+<td>事件屏蔽</td>
+<td>某位写 1 → 只产生事件脉冲，不进中断</td>
+<td>全 0</td>
+</tr>
+<tr>
+<td><code>RTSR</code></td>
+<td>上升沿触发选择</td>
+<td>某位写 1 → 该线检测 0→1</td>
+<td>全 0</td>
+</tr>
+<tr>
+<td><code>FTSR</code></td>
+<td>下降沿触发选择</td>
+<td>某位写 1 → 该线检测 1→0</td>
+<td>bit1 = 1</td>
+</tr>
+<tr>
+<td><code>PR</code></td>
+<td>挂起寄存器</td>
+<td>边沿出现后硬件自动置 1；<strong>写 1 清除</strong></td>
+<td>软件写 1 清</td>
+</tr>
+</tbody></table>
+<p>三条要点：</p>
+<ol>
+<li><strong>边沿必须显式选</strong>：RTSR 和 FTSR 都不写 1，这条线永远不会置 PR，配了也白配。两个都写 1 就是双边沿，按一次跳两次。</li>
+<li><strong>PR 是&quot;写 1 清除&quot;（rc_w1）</strong>：写 0 没有任何效果。所以千万不要写 <code>EXTI-&gt;PR &amp;= ~EXTI_Line1</code>——那一位根本清不掉，中断会一直重进（现象：进一次后就卡在里面出不来）。</li>
+<li><strong>硬件只在&quot;PR 置 1 且 IMR 对应位为 1&quot;时才把请求送 NVIC</strong>。<code>EXTI_GetITStatus()</code> 内部判断的就是 <code>IMR &amp; PR</code>，所以&quot;边沿来了但没开 IMR&quot;表现为：PR 有值、函数不进。</li>
+</ol>
+<pre><code class="language-c">/* EXTI_Init(&amp;结构体) 真正做的三件事，等价于下面三句 */
+EXTI-&gt;IMR  |=  (1 &lt;&lt; 1);      /* 允许 EXTI1 进中断 */
+EXTI-&gt;FTSR |=  (1 &lt;&lt; 1);      /* 下降沿触发 */
+EXTI-&gt;RTSR &amp;= ~(1 &lt;&lt; 1);      /* 不要上升沿 */
+</code></pre>
+<h3>2.3 NVIC：外设侧配好了，还得内核点头</h3>
+<p>EXTI 属于&quot;外设侧&quot;。它把请求交给 NVIC（嵌套向量中断控制器，属于 Cortex-M3 内核），NVIC 才决定&quot;现在要不要打断 CPU&quot;。整条链每一层的负责人：</p>
+<table>
+<thead>
+<tr>
+<th>层次</th>
+<th>谁管</th>
+<th>对应代码</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>引脚 → 哪根线</td>
+<td>AFIO</td>
+<td><code>GPIO_EXTILineConfig</code></td>
+</tr>
+<tr>
+<td>线的边沿与屏蔽</td>
+<td>EXTI</td>
+<td><code>EXTI_Init</code></td>
+</tr>
+<tr>
+<td>通道使能</td>
+<td>NVIC</td>
+<td><code>NVIC_IRQChannelCmd = ENABLE</code></td>
+</tr>
+<tr>
+<td>优先级</td>
+<td>NVIC</td>
+<td><code>PreemptionPriority</code> / <code>SubPriority</code></td>
+</tr>
+<tr>
+<td>跳到哪个函数</td>
+<td>向量表</td>
+<td>函数名 <code>EXTI1_IRQHandler</code></td>
+</tr>
+</tbody></table>
+<p><code>EXTI1_IRQn</code> 是 NVIC 的<strong>通道编号</strong>（<code>stm32f10x.h</code> 里的枚举值，EXTI1 是 7）；<code>NVIC_Init</code> 拿它去置 <code>NVIC-&gt;ISER[0]</code> 的第 7 位。通道没使能，EXTI 的请求就一直挂在那儿，CPU 当没看见。</p>
+<p>优先级分两级（本课 <code>NVIC_PriorityGroup_2</code> = 2 位抢占 + 2 位子优先级）：</p>
+<ul>
+<li><strong>抢占优先级</strong>：数值小的高。高的能<strong>打断</strong>正在执行的低优先级中断，回头再继续。</li>
+<li><strong>子优先级</strong>：只有两条中断<strong>同时</strong>挂起时才比先后，谁也不能打断谁。</li>
+</ul>
+<p>本课只开了一个 EXTI1，抢占 1 / 子 1 随便填都能跑；等你同时开定时器和串口中断，这个数字才开始决定&quot;会不会丢数据&quot;。</p>
+<h3>2.4 中断函数名是&quot;契约&quot;，不是随便取的名字</h3>
+<p>启动文件 <code>startup_stm32f10x_md.s</code> 里有一张<strong>向量表</strong>：每 4 字节一个入口地址，第 n 项就是第 n 号异常的入口。表里的符号是这么写的：</p>
+<pre><code class="language-asm">DCD     EXTI1_IRQHandler        ; EXTI Line1
+EXTI1_IRQHandler  [WEAK]        ; 弱定义：没人实现就指向 Default_Handler
+</code></pre>
+<ul>
+<li><code>[WEAK]</code> 是&quot;弱符号&quot;：只要你在 <code>stm32f10x_it.c</code> 里定义了同名函数，链接器就用<strong>你的</strong>覆盖它。</li>
+<li>名字差一个字母（<code>EXTI_1_IRQHandler</code>、<code>EXTI1_Handler</code>）就等于没定义，中断会跳进 <code>Default_Handler</code> 的 <code>while(1)</code>——现象是&quot;按一下程序就死了&quot;。</li>
+<li>函数必须写成 <code>void EXTI1_IRQHandler(void)</code>：它是被硬件&quot;调用&quot;的，没人给它传参，也不能有返回值。</li>
+</ul>
+<p>几条线<strong>共用</strong>一个函数的关系，以后加按键会撞上：</p>
+<table>
+<thead>
+<tr>
+<th>线</th>
+<th>中断函数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>EXTI0 / 1 / 2 / 3 / 4</td>
+<td><code>EXTI0_IRQHandler</code> … <code>EXTI4_IRQHandler</code></td>
+<td>每根线独占一个</td>
+</tr>
+<tr>
+<td>EXTI5 ~ EXTI9</td>
+<td><code>EXTI9_5_IRQHandler</code></td>
+<td><strong>5 条线共用一个</strong>，里面要逐条判断</td>
+</tr>
+<tr>
+<td>EXTI10 ~ EXTI15</td>
+<td><code>EXTI15_10_IRQHandler</code></td>
+<td><strong>6 条线共用一个</strong></td>
+</tr>
+</tbody></table>
+<h3>2.5 为什么中断里只置标志，处理放主循环</h3>
+<p>中断服务函数运行期间：主循环完全停住，同级和更低优先级的中断也进不来。它必须短——微秒级。</p>
+<p>而按键消抖的本质是<strong>等 20ms 再看电平</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>做法</th>
+<th>代价</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>中断里 <code>Delay_ms(20)</code> 再读电平</td>
+<td>20ms 内 CPU 只服务按键，串口可能丢字节、定时器节拍错乱</td>
+</tr>
+<tr>
+<td>中断里只置标志，主循环等 20ms 再确认</td>
+<td>中断进出只有几百纳秒，主循环该干的活照干</td>
+</tr>
+</tbody></table>
+<p>所以本课的分工是：</p>
+<pre><code>中断（快）：检测到边沿 → s_key_pressed = 1 → 立刻返回
+主循环（慢）：看到标志 → 等 20ms → 再读电平 → 确认后翻转 LED → 清标志
+</code></pre>
+<p><code>s_key_pressed</code> 必须加 <code>volatile</code>：它在中断里被改、在主循环里被轮询。不加的话，编译器可以把 <code>if (s_key_pressed == 0)</code> 读一次就缓存进寄存器，主循环永远看不到变化。</p>
+<p>还有一个细节：<strong>清标志放在处理之后</strong>。放在前面的话，20ms 抖动窗口里新来的边沿会再置一次 1，回到主循环又处理一次——按一下翻两次，肉眼看就是&quot;没反应&quot;。</p>
+<h3>2.6 逐行讲 EXTI_Key_Init 与中断服务函数</h3>
+<pre><code class="language-c">RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOB | RCC_APB2Periph_AFIO, ENABLE);
+</code></pre>
+<p>一条语句置 <code>RCC-&gt;APB2ENR</code> 的 bit3（GPIOB）和 bit0（AFIO）。AFIO 漏掉，下一句写 <code>EXTICR</code> 全部无效——这是&quot;配了但一次都不触发&quot;的头号原因。</p>
+<pre><code class="language-c">GPIO_InitStructure.GPIO_Mode = GPIO_Mode_IPU;
+GPIO_InitStructure.GPIO_Pin  = GPIO_Pin_1;
+GPIO_Init(GPIOB, &amp;GPIO_InitStructure);
+</code></pre>
+<p>把 <code>GPIOB-&gt;CRL</code> 的 bit4~bit7 写成 <code>CNF=10, MODE=00</code>（即 <code>0x8</code>）：上拉输入。上拉让空闲电平确定为高，按键接地时才产生干净的 1→0。</p>
+<pre><code class="language-c">GPIO_EXTILineConfig(GPIO_PortSourceGPIOB, GPIO_PinSource1);
+</code></pre>
+<p>写 <code>AFIO-&gt;EXTICR[0]</code> 的 bit4~bit7 = <code>0b0001</code>（GPIOB），把 EXTI1 接到 PB1。</p>
+<pre><code class="language-c">EXTI_InitStructure.EXTI_Line    = EXTI_Line1;
+EXTI_InitStructure.EXTI_Mode    = EXTI_Mode_Interrupt;   /* 走 IMR */
+EXTI_InitStructure.EXTI_Trigger = EXTI_Trigger_Falling;  /* FTSR 置 1、RTSR 清 0 */
+EXTI_InitStructure.EXTI_LineCmd = ENABLE;                /* 上面的屏蔽位真的写 1 */
+EXTI_Init(&amp;EXTI_InitStructure);
+</code></pre>
+<p>选 <code>EXTI_Mode_Event</code> 就走 EMR：只产生事件脉冲（可给 ADC、定时器当触发源），不进中断。</p>
+<pre><code class="language-c">EXTI_ClearITPendingBit(EXTI_Line1);
+</code></pre>
+<p>往 <code>EXTI-&gt;PR</code> 的 bit1 <strong>写 1</strong>。清掉配置过程中残留的挂起位，否则可能一上电就白进一次中断。</p>
+<pre><code class="language-c">NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);
+NVIC_InitStructure.NVIC_IRQChannel                   = EXTI1_IRQn;
+NVIC_InitStructure.NVIC_IRQChannelPreemptionPriority = 1;
+NVIC_InitStructure.NVIC_IRQChannelSubPriority        = 1;
+NVIC_InitStructure.NVIC_IRQChannelCmd                = ENABLE;
+NVIC_Init(&amp;NVIC_InitStructure);
+</code></pre>
+<p>置 <code>NVIC-&gt;ISER[0]</code> 第 7 位（<code>EXTI1_IRQn</code> 的通道号），把优先级写进 <code>NVIC-&gt;IP[7]</code> 的高 4 位。到这一步，EXTI1 的请求才真的能打断 CPU。</p>
+<p>ISR 就三句：</p>
+<pre><code class="language-c">if (EXTI_GetITStatus(EXTI_Line1) != RESET)     /* 读 IMR &amp; PR，确认是这条线 */
+{
+    EXTI_ClearITPendingBit(EXTI_Line1);        /* 往 PR 写 1，先清 */
+    Key_OnExti();                              /* 只置一个 volatile 标志 */
+}
+</code></pre>
+<p>第一句的判断不能省：以后写进 <code>EXTI9_5_IRQHandler</code> 这种共享函数，5 条线进的是同一个函数，全靠它区分是谁触发的。</p>
 <hr>
 <h2 id="sec-3">3. 接线：沿用 s4b 的按键</h2>
 <table>
@@ -458,7 +717,195 @@ int main(void)
 </ul>
 </section>
 <hr>
-<h2 id="sec-7">7. 配错会看到什么</h2>
+<h2 id="sec-7">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>本课一共 7 个函数，先看总表（按实际调用顺序），再逐个拆。</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>一句话职责</th>
+<th>真正动到的硬件</th>
+<th>写错最先出现的现象</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>LED_Init()</code></td>
+<td>PB0 推挽输出</td>
+<td><code>RCC-&gt;APB2ENR</code> bit3、<code>GPIOB-&gt;CRL</code> bit0~3</td>
+<td>灯不亮</td>
+</tr>
+<tr>
+<td><code>Key_Init()</code></td>
+<td>PB1 上拉输入</td>
+<td><code>GPIOB-&gt;CRL</code> bit4~7</td>
+<td>空闲读数乱跳</td>
+</tr>
+<tr>
+<td><code>EXTI_Key_Init()</code></td>
+<td>PB1 挂到 EXTI1，并开 NVIC</td>
+<td><code>APB2ENR</code> bit0/3、<code>AFIO-&gt;EXTICR[0]</code>、<code>EXTI-&gt;IMR/FTSR/RTSR/PR</code>、<code>NVIC-&gt;ISER[0]</code>/<code>NVIC-&gt;IP[7]</code></td>
+<td>完全不触发</td>
+</tr>
+<tr>
+<td><code>LED_Toggle()</code></td>
+<td>翻转 PB0</td>
+<td>读 <code>GPIOB-&gt;ODR</code>，写 <code>GPIOB-&gt;BSRR</code></td>
+<td>灯不翻</td>
+</tr>
+<tr>
+<td><code>Key_OnExti()</code></td>
+<td>中断里置标志</td>
+<td>只读写 RAM，<strong>不碰寄存器</strong></td>
+<td>主循环收不到事件</td>
+</tr>
+<tr>
+<td><code>Key_App_Task()</code></td>
+<td>消抖 + 确认 + 翻转</td>
+<td>经 <code>KEY_Read()</code> 读 <code>GPIOB-&gt;IDR</code></td>
+<td>按一下翻多次</td>
+</tr>
+<tr>
+<td><code>EXTI1_IRQHandler()</code></td>
+<td>清挂起位、调 <code>Key_OnExti</code></td>
+<td><code>EXTI-&gt;PR</code> bit1（读 <code>IMR&amp;PR</code>）</td>
+<td>进一次后再也不进</td>
+</tr>
+</tbody></table>
+<h3><code>EXTI_Key_Init()</code></h3>
+<table>
+<thead>
+<tr>
+<th>做什么</th>
+<th>对应寄存器</th>
+<th>为什么</th>
+<th>写错会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>开 GPIOB + AFIO 时钟</td>
+<td><code>RCC-&gt;APB2ENR</code> bit3 / bit0</td>
+<td>外设默认没有时钟</td>
+<td>只开 GPIOB：<code>EXTICR</code> 写不进去，永不触发</td>
+</tr>
+<tr>
+<td>PB1 配 IPU</td>
+<td><code>GPIOB-&gt;CRL</code> bit4~7 = <code>0x8</code></td>
+<td>空闲为高，按下才产生 1→0</td>
+<td>配浮空：悬空乱触发；配输出：按键直接短地</td>
+</tr>
+<tr>
+<td>选线</td>
+<td><code>AFIO-&gt;EXTICR[0]</code> bit4~7 = <code>0x1</code></td>
+<td>决定 EXTI1 听 PA1 还是 PB1</td>
+<td>填 <code>0</code>（GPIOA）：按 PB1 永远没反应</td>
+</tr>
+<tr>
+<td>选边沿 + 屏蔽</td>
+<td><code>EXTI-&gt;IMR</code> bit1、<code>FTSR</code> bit1、<code>RTSR</code> bit1=0</td>
+<td>下降沿进中断</td>
+<td>忘了 IMR：PR 有值但函数不进</td>
+</tr>
+<tr>
+<td>清挂起</td>
+<td><code>EXTI-&gt;PR</code> bit1 写 1</td>
+<td>去掉初始化期间残留事件</td>
+<td>上电就误进一次</td>
+</tr>
+<tr>
+<td>开 NVIC 通道</td>
+<td><code>NVIC-&gt;ISER[0]</code> bit7、<code>NVIC-&gt;IP[7]</code></td>
+<td>内核侧放行</td>
+<td>外设侧全对，CPU 也不响应</td>
+</tr>
+</tbody></table>
+<p>每个寄存器字段的位偏移推导见 2.1、2.2、2.3，这里不再重复。</p>
+<h3><code>EXTI1_IRQHandler()</code></h3>
+<table>
+<thead>
+<tr>
+<th>做什么</th>
+<th>对应寄存器</th>
+<th>为什么</th>
+<th>写错会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>EXTI_GetITStatus(EXTI_Line1)</code></td>
+<td>读 <code>EXTI-&gt;IMR &amp; EXTI-&gt;PR</code></td>
+<td>确认是 EXTI1 触发</td>
+<td>不判断：共享函数里会误处理别的线</td>
+</tr>
+<tr>
+<td><code>EXTI_ClearITPendingBit(EXTI_Line1)</code></td>
+<td>往 <code>EXTI-&gt;PR</code> bit1 <strong>写 1</strong></td>
+<td>PR 只能写 1 清</td>
+<td>不清或写 0：出中断又被拉回去，卡死</td>
+</tr>
+<tr>
+<td><code>Key_OnExti()</code></td>
+<td>不碰寄存器</td>
+<td>中断里必须短</td>
+<td>在这里加延时/打印：丢数据、节拍乱</td>
+</tr>
+</tbody></table>
+<h3><code>Key_OnExti()</code></h3>
+<pre><code class="language-c">static volatile uint8_t s_key_pressed = 0;
+void Key_OnExti(void) { s_key_pressed = 1; }
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：只往一个 RAM 变量写 1。</li>
+<li><strong>对应寄存器</strong>：没有。它不动任何外设寄存器——这正是它能在中断里安全调用的原因。</li>
+<li><strong>为什么</strong>：中断服务函数里唯一该做的是&quot;记账&quot;。</li>
+<li><strong>写错会怎样</strong>：若在这里 <code>LED_Toggle()</code>，等于在中断里读 <code>ODR</code> 再写 <code>BSRR</code>，抖动一来就翻好几次；若漏了 <code>volatile</code>，主循环优化后永远读不到这次写。</li>
+</ul>
+<h3><code>Key_App_Task()</code></h3>
+<table>
+<thead>
+<tr>
+<th>步骤</th>
+<th>动到的东西</th>
+<th>为什么</th>
+<th>写错会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>查 <code>s_key_pressed</code></td>
+<td>RAM</td>
+<td>没事件就直接返回，省时间</td>
+<td>无脑 <code>Delay_ms(20)</code>：主循环节奏被拖死</td>
+</tr>
+<tr>
+<td><code>Delay_ms(20)</code></td>
+<td>空循环，不碰寄存器</td>
+<td>等机械抖动平息（5~20ms）</td>
+<td>延时太短：一次按下算两次</td>
+</tr>
+<tr>
+<td><code>KEY_Read()</code></td>
+<td>读 <code>GPIOB-&gt;IDR</code> bit1</td>
+<td>20ms 后仍为 0 才算真按下</td>
+<td>不看电平：长按抖动也算一次</td>
+</tr>
+<tr>
+<td><code>LED_Toggle()</code></td>
+<td>读 <code>ODR</code>、写 <code>BSRR</code></td>
+<td>业务动作放主循环</td>
+<td>——</td>
+</tr>
+<tr>
+<td>清 <code>s_key_pressed = 0</code></td>
+<td>RAM</td>
+<td>丢弃窗口内的重复触发</td>
+<td>清得太早：一次按下翻两次</td>
+</tr>
+</tbody></table>
+<h3><code>LED_Toggle()</code></h3>
+<pre><code class="language-c">uint8_t level = GPIO_ReadOutputDataBit(GPIOB, GPIO_Pin_0);   /* 读 ODR */
+GPIO_WriteBit(GPIOB, GPIO_Pin_0, (BitAction)(1 - level));    /* 写 BSRR 或 BRR */
+</code></pre>
+<p>读的是<strong>输出寄存器 ODR</strong>，不是输入寄存器 IDR。读 IDR 的话，引脚被外部拉低时读到的值会误导翻转逻辑。标准库没有现成的翻转函数，所以只能&quot;读—取反—写回&quot;。</p>
+<hr>
+<h2 id="sec-8">7. 配错会看到什么</h2>
 <table>
 <thead>
 <tr>
@@ -509,7 +956,7 @@ int main(void)
 </tr>
 </tbody></table>
 <hr>
-<h2 id="sec-8">8. 练习</h2>
+<h2 id="sec-9">8. 练习</h2>
 
 <section class="callout exercise"><h3 class="callout-title">练习 1：改成上升沿</h3><p>想让&quot;松手&quot;触发，改哪里？</p>
 </section>

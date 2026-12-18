@@ -23,10 +23,13 @@
     <span class="badge ghost">100 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. ADC 在做什么</a></li><li><a href="#sec-2">2. 采样时间：为什么要&amp;quot;等一会&amp;quot;</a></li><li><a href="#sec-3">3. 接线：电位器三只脚</a></li><li><a href="#sec-4">4. 配置表：每个参数配错会怎样</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">7. 配错会看到什么</a></li><li><a href="#sec-8">8. 练习</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. ADC 在做什么</a></li><li><a href="#sec-2">2. 采样时间：为什么要&amp;quot;等一会&amp;quot;</a></li><li><a href="#sec-3">3. 接线：电位器三只脚</a></li><li><a href="#sec-4">4. 配置表：每个参数配错会怎样</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-8">7. 配错会看到什么</a></li><li><a href="#sec-9">8. 练习</a></li></ol></nav>
   <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：用 12 位 ADC 读出电位器的电压；算出&quot;1 个数字 = 0.806mV&quot;；用多次平均把跳动压下去；看到读数不动、跳得厉害、永远 4095、永远 0 时，知道各查哪里。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器与时序）、接线、每个函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>先看四个现象：</p>
 <ul>
@@ -68,6 +71,104 @@
 
 <section class="callout note"><h3 class="callout-title">为什么是 4096 不是 4095</h3><p>12 位能表示 0~4095 <strong>共 4096 个</strong>电平。换算时除的是&quot;格数&quot; 4096，不是最大值 4095。除错差 0.02%，教学上要分清，工程上影响很小。</p>
 </section>
+<h3>1.1 ADC1 挂在哪：APB2 + 独立预分频</h3>
+<p>ADC1 挂在 <strong>APB2</strong> 上，但它的时钟<strong>不是</strong>直接拿 APB2 的 72MHz，而是先经过 <code>RCC-&gt;CFGR</code> 里的专用预分频器 <code>ADCPRE[1:0]</code>（bit15:14）：</p>
+<table>
+<thead>
+<tr>
+<th><code>ADCPRE[1:0]</code></th>
+<th>标准库宏</th>
+<th>分频</th>
+<th>ADCCLK</th>
+<th>能不能用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>00</code></td>
+<td><code>RCC_PCLK2_Div2</code></td>
+<td>/2</td>
+<td>36MHz</td>
+<td>✗ 超过 14MHz</td>
+</tr>
+<tr>
+<td><code>01</code></td>
+<td><code>RCC_PCLK2_Div4</code></td>
+<td>/4</td>
+<td>18MHz</td>
+<td>✗ 超过 14MHz</td>
+</tr>
+<tr>
+<td><code>10</code></td>
+<td><code>RCC_PCLK2_Div6</code></td>
+<td><strong>/6</strong></td>
+<td><strong>12MHz</strong></td>
+<td>✓ <strong>本课</strong></td>
+</tr>
+<tr>
+<td><code>11</code></td>
+<td><code>RCC_PCLK2_Div8</code></td>
+<td>/8</td>
+<td>9MHz</td>
+<td>✓ 更慢更稳</td>
+</tr>
+</tbody></table>
+<p>手册规定 <strong>ADCCLK ≤ 14MHz</strong>。所以 72MHz 的板子上只有 <code>/6</code>（12MHz）和 <code>/8</code>（9MHz）两个可用档，本课取 <code>/6</code>：转换更快，又不越界。</p>
+<p>注意两点：</p>
+<ul>
+<li><code>RCC_ADCCLKConfig(RCC_PCLK2_Div6)</code> 改的是 <strong><code>RCC-&gt;CFGR</code></strong>，不是 ADC 的寄存器。时钟树这一步没做对，后面寄存器配得再准，转换结果也是错的；</li>
+<li>ADC1 挂在 APB2 上，所以使能位是 <code>RCC_APB2Periph_ADC1</code>（<code>RCC_APB2ENR</code> <strong>bit9</strong>），别写成 APB1。开时钟是<strong>必须的</strong>：不开，<code>CR1</code>/<code>CR2</code> 写进去不生效、读回来全是 0。</li>
+</ul>
+<h3>1.2 五个寄存器管着一次转换</h3>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>管什么</th>
+<th>本课用到的位</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ADC1-&gt;CR1</code></td>
+<td>开关 + 扫描 + 中断</td>
+<td><code>ADON</code>(bit0) 给模拟电路上电、<code>SCAN</code>(bit8) 多通道扫描、<code>EOCIE</code>(bit5) 转换完成中断</td>
+</tr>
+<tr>
+<td><code>ADC1-&gt;CR2</code></td>
+<td>怎么开始、转几次、怎么对齐</td>
+<td><code>CONT</code>(bit1) 连续转换、<code>CAL</code>(bit2)、<code>RSTCAL</code>(bit3)、<code>ALIGN</code>(bit11) 左右对齐、<code>EXTSEL[2:0]</code>(bit19:17) 触发源、<code>EXTTRIG</code>(bit20)、<code>SWSTART</code>(bit22) 软件启动</td>
+</tr>
+<tr>
+<td><code>ADC1-&gt;SMPR2</code></td>
+<td>通道 0~9 的采样时间</td>
+<td>每个通道 3 位，<strong>通道 0 在 bit2:0</strong></td>
+</tr>
+<tr>
+<td><code>ADC1-&gt;SQR1</code>/<code>SQR2</code>/<code>SQR3</code></td>
+<td>规则组的转换序列：第 1~16 个转换各用哪个通道</td>
+<td><code>SQR3</code> 的 bit4:0 是<strong>序列第 1 个</strong>；<code>SQR1</code> 的 bit23:20 是<strong>序列长度 − 1</strong></td>
+</tr>
+<tr>
+<td><code>ADC1-&gt;DR</code></td>
+<td>转换结果</td>
+<td>右对齐时 bit11:0 就是 0~4095</td>
+</tr>
+</tbody></table>
+<p>一句口诀把它们串起来：<strong><code>CR2</code> 决定&quot;怎么开始、转几次&quot;，<code>SMPR2</code> 决定&quot;每次等多久&quot;，<code>SQR</code> 决定&quot;转哪个通道、排第几&quot;，结果落在 <code>DR</code>。</strong></p>
+<p>本课是&quot;单通道、单次、软件触发、右对齐&quot;，所以：</p>
+<ul>
+<li><code>SCAN = 0</code>（只转序列里的一个通道）；</li>
+<li><code>CONT = 0</code>（启动一次转一次）；</li>
+<li><code>EXTSEL = 111</code>（触发源 = 软件，配合 <code>SWSTART</code>）；</li>
+<li><code>ALIGN = 0</code>（右对齐，读出来直接是 0~4095）。</li>
+</ul>
+<h3>1.3 12 位量化：4096 格、0.806mV，以及为什么除 4096</h3>
+<p>12 位就是 12 个二进制位，能表示 2^12 = <strong>4096</strong> 个码值（0<del>4095）。ADC 把这 4096 个码值<strong>平均分配</strong>给 0</del>3.3V 这段区间，于是：</p>
+<ul>
+<li>一格（1 LSB）= 3.3V ÷ 4096 = 0.0008057V ≈ <strong>0.806mV</strong>；</li>
+<li>读数 1 ≈ 0.8mV，读数 2048 ≈ 1.65V，读数 4095 ≈ 3.299V。</li>
+</ul>
+<p>把 0~3.3V 想成一把尺子分成 4096 <strong>格</strong>：4095 是&quot;最后一格的刻度线&quot;，4096 是&quot;格数&quot;。格子的宽度是 3.3/4096，不是 3.3/4095——<strong>所以换算除 4096</strong>。</p>
+<p>另一个必须分清的概念：<strong>读数永远到不了 4096</strong>。码值只有 0~4095；输入电压等于或超过参考电压 3.3V 时，输出<strong>饱和</strong>在 4095。这也是&quot;读数永远 4095&quot;通常代表&quot;引脚被接到 3.3V 或被上拉了&quot;的原因。</p>
 <hr>
 <h2 id="sec-2">2. 采样时间：为什么要&quot;等一会&quot;</h2>
 <p>ADC 内部有一个采样电容，要充电到被测电压才能测准。<strong>采样时间越短，电容充不满，读数偏低</strong>。</p>
@@ -102,6 +203,48 @@
 </tbody></table>
 <p><strong>ADCCLK 上限 14MHz</strong>：72MHz 必须分频，本课用 <code>/6 = 12MHz</code>。</p>
 <p>电位器这种高阻信号源，用 <code>55Cycles5</code> 最稳；采样时间太短会明显偏低。</p>
+<h3>2.1 采样电容在充电：为什么信号源阻抗决定采样时间</h3>
+<p>ADC 的输入不是一个理想电压表，内部等效于<strong>一只采样开关 + 一只采样电容</strong>（F103 约 8pF）：</p>
+<pre><code>信号源 ──[ Rs 信号源内阻 ]──┬──[ 采样开关 ]──┬── 采样电容 Cs（芯片内）
+                            │                │
+                       （芯片外，引脚处）   （约 8pF）
+</code></pre>
+<p>采样阶段开关合上，电容通过 Rs 充电。要充到&quot;与真实值差不到 0.5 LSB&quot;，需要约 <strong>9 个时间常数</strong>（τ = Rs × Cs，误差按 e^(−t/τ) 衰减，2^−13 ≈ 0.5 LSB）：</p>
+<table>
+<thead>
+<tr>
+<th>信号源阻抗 Rs</th>
+<th>τ = Rs × 8pF</th>
+<th>需要约 9τ</th>
+<th><code>1Cycles5</code>（12MHz 下 0.125µs）够吗</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>100Ω（运放输出）</td>
+<td>0.8ns</td>
+<td>7ns</td>
+<td>够</td>
+</tr>
+<tr>
+<td>10kΩ（电位器抽头）</td>
+<td>80ns</td>
+<td><strong>0.72µs</strong></td>
+<td><strong>不够</strong>，只能充到约 1/6</td>
+</tr>
+<tr>
+<td>100kΩ（大阻值分压）</td>
+<td>800ns</td>
+<td>7.2µs</td>
+<td>差得很远</td>
+</tr>
+</tbody></table>
+<p>所以规则很简单：<strong>源阻抗越大，采样时间必须越长</strong>。</p>
+<ul>
+<li>10kΩ 电位器做分压，抽头处的等效源阻抗可达几 kΩ，所以要 <code>55Cycles5</code>（12MHz 下 4.6µs 的采样窗口，是 0.72µs 的 6 倍，很宽裕）；</li>
+<li>只有经过运放跟随的低阻信号，才敢用最短的 <code>1Cycles5</code>；</li>
+<li>采样时间不够的典型现象不是&quot;完全不准&quot;，而是<strong>读数偏低、而且随电压升高误差变大</strong>（充电时间固定，电压越高差得越多），转旋钮时看着&quot;不线性&quot;。</li>
+</ul>
+<p>还有一条容易忽略的：采样期间引脚如果还被数字电路（上拉/下拉/输入缓冲）&quot;拉扯&quot;，充电电流会被分走一部分。这就是 <code>GPIO_Mode_AIN</code> 必须的物理原因——<code>AIN</code> 把引脚的数字输入缓冲断开，只留模拟通路。</p>
 <hr>
 <h2 id="sec-3">3. 接线：电位器三只脚</h2>
 <svg class="diagram" viewBox="0 0 460 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="电位器接线：两边接 3.3V 和 GND，中间抽头接 PA0">
@@ -207,6 +350,39 @@
 <td>不校准：误差可达几十个数字</td>
 </tr>
 </tbody></table>
+<h3>4.1 校准：RSTCAL 和 CAL 两步各做什么</h3>
+<p>ADC 内部的电容阵列有失配、比较器有失调，出厂时并不知道自己&quot;偏了多少&quot;，必须上电后<strong>自校准</strong>一次，把修正系数存进内部寄存器。流程固定两步，只用到 <code>CR2</code> 的两个位：</p>
+<table>
+<thead>
+<tr>
+<th>步骤</th>
+<th>标准库调用</th>
+<th>置的是哪一位</th>
+<th>等什么</th>
+<th>为什么必须等</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. 复位校准寄存器</td>
+<td><code>ADC_ResetCalibration(ADC1)</code></td>
+<td><code>CR2</code> 的 <code>RSTCAL</code>(bit3)</td>
+<td><code>while (ADC_GetResetCalibrationStatus(...) == SET)</code>，等 <code>RSTCAL</code> 被硬件清回 0</td>
+<td>硬件清零内部校准寄存器需要几个 ADCCLK，没清干净就开始校准，结果不可信</td>
+</tr>
+<tr>
+<td>2. 启动校准</td>
+<td><code>ADC_StartCalibration(ADC1)</code></td>
+<td><code>CR2</code> 的 <code>CAL</code>(bit2)</td>
+<td><code>while (ADC_GetCalibrationStatus(...) == SET)</code>，等 <code>CAL</code> 被硬件清回 0</td>
+<td>校准过程共 <strong>83 个 ADCCLK</strong>（12MHz 下约 6.9µs），<code>CAL</code> 归 0 才算完成</td>
+</tr>
+</tbody></table>
+<p>三条注意：</p>
+<ul>
+<li><strong>校准必须在 <code>ADC_Cmd(ADC1, ENABLE)</code> 之后</strong>：<code>ADON = 1</code> 才给模拟部分上电，否则 <code>RSTCAL</code>/<code>CAL</code> 写不进去（现象：<code>while</code> 立刻通过，看起来&quot;校准成功了&quot;，其实什么都没做）；</li>
+<li><strong>两个 <code>while</code> 都不能省</strong>。省掉第二个 <code>while</code> 程序也能跑，但转换可能在&quot;修正系数还没算完&quot;时开始，误差照旧——而且现象是&quot;这块板好、那块板差&quot;，最难查；</li>
+<li><strong>校准上电后做一次就够</strong>，不必每次转换都做。本课把它放在 <code>ADC1_Init()</code> 末尾，位置正确。</li>
+</ul>
 <hr>
 <h2 id="sec-5">5. Keil 里文件放哪</h2>
 <table>
@@ -479,7 +655,234 @@ int main(void)
 </ul>
 </section>
 <hr>
-<h2 id="sec-7">7. 配错会看到什么</h2>
+<h2 id="sec-7">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>先看总表。ADC 这一课&quot;改寄存器&quot;的动作比 GPIO 多，但全部集中在 <code>RCC</code> 和 <code>ADC1</code> 两块：</p>
+<table>
+<thead>
+<tr>
+<th>标准库调用</th>
+<th>实际动作</th>
+<th>对应寄存器</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>RCC_APB2PeriphClockCmd(GPIOA | ADC1, ENABLE)</code></td>
+<td>置 bit2 和 bit9</td>
+<td><code>RCC-&gt;APB2ENR</code></td>
+</tr>
+<tr>
+<td><code>RCC_ADCCLKConfig(RCC_PCLK2_Div6)</code></td>
+<td><code>ADCPRE[1:0] = 10</code></td>
+<td><code>RCC-&gt;CFGR</code> bit15:14</td>
+</tr>
+<tr>
+<td><code>GPIO_Init(GPIOA, AIN)</code></td>
+<td>PA0 那 4 位写成 <code>0x0</code></td>
+<td><code>GPIOA-&gt;CRL</code> bit3:0</td>
+</tr>
+<tr>
+<td><code>ADC_Init(ADC1, &amp;结构体)</code></td>
+<td>写 <code>SCAN</code> 到 CR1、写对齐/触发/连续到 CR2、写序列长度到 SQR1</td>
+<td><code>ADC1-&gt;CR1</code>、<code>CR2</code>、<code>SQR1</code></td>
+</tr>
+<tr>
+<td><code>ADC_Cmd(ADC1, ENABLE)</code></td>
+<td><code>ADON = 1</code></td>
+<td><code>ADC1-&gt;CR2</code> bit0</td>
+</tr>
+<tr>
+<td><code>ADC_ResetCalibration</code></td>
+<td><code>RSTCAL = 1</code></td>
+<td><code>ADC1-&gt;CR2</code> bit3</td>
+</tr>
+<tr>
+<td><code>ADC_StartCalibration</code></td>
+<td><code>CAL = 1</code></td>
+<td><code>ADC1-&gt;CR2</code> bit2</td>
+</tr>
+<tr>
+<td><code>ADC_RegularChannelConfig(...)</code></td>
+<td>写通道号 + 采样时间</td>
+<td><code>ADC1-&gt;SQR3</code> bit4:0、<code>ADC1-&gt;SMPR2</code> bit2:0</td>
+</tr>
+<tr>
+<td><code>ADC_SoftwareStartConvCmd(ENABLE)</code></td>
+<td><code>SWSTART = 1</code></td>
+<td><code>ADC1-&gt;CR2</code> bit22</td>
+</tr>
+<tr>
+<td><code>ADC_GetFlagStatus(EOC)</code></td>
+<td>读 <code>EOC</code></td>
+<td><code>ADC1-&gt;SR</code> bit1</td>
+</tr>
+<tr>
+<td><code>ADC_GetConversionValue</code></td>
+<td>读结果（<strong>读 DR 顺手清 EOC</strong>）</td>
+<td><code>ADC1-&gt;DR</code> bit11:0</td>
+</tr>
+<tr>
+<td>求平均、乘 3300 除 4096</td>
+<td>纯软件运算</td>
+<td>不碰任何寄存器</td>
+</tr>
+</tbody></table>
+<h3>第 1 句：<code>ADC1_Init</code> 前两句，先把时钟理顺</h3>
+<pre><code class="language-c">RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_ADC1, ENABLE);
+RCC_ADCCLKConfig(RCC_PCLK2_Div6);
+</code></pre>
+<ul>
+<li>第一句等价于 <code>RCC-&gt;APB2ENR |= (1 &lt;&lt; 2) | (1 &lt;&lt; 9);</code>。用 <code>|=</code> 是因为 <code>APB2ENR</code> 里还有 AFIO、SPI1、USART1 等位，直接赋值会把它们关掉。</li>
+<li>第二句改的是 <strong><code>RCC-&gt;CFGR</code></strong>，把 <code>ADCPRE[1:0]</code> 写成 <code>10</code>（÷6）。它和 ADC 模块自己的寄存器<strong>没有任何关系</strong>，所以配置顺序上必须在 <code>ADC_Cmd</code> <strong>之前</strong>做——ADCCLK 是 ADC 的&quot;心跳&quot;，心跳先定好再让模块开工。</li>
+<li>顺序写反会怎样：<code>ADCPRE</code> 的复位值是 <code>00</code>（÷2，即 36MHz，已超手册上限）。如果先 <code>ADC_Cmd(ADC1, ENABLE)</code> 再改分频，ADC 就有一小段时间跑在超频状态，转换结果不可信，而且不会报错——所以官方例程的顺序永远是&quot;开时钟 → 定分频 → 配引脚 → 配 ADC&quot;。</li>
+</ul>
+<h3>第 2 句：<code>GPIO_Init</code> 把 PA0 配成 <code>AIN</code></h3>
+<pre><code class="language-c">GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AIN;
+GPIO_InitStructure.GPIO_Pin  = GPIO_Pin_0;
+GPIO_Init(GPIOA, &amp;GPIO_InitStructure);
+/* 等价于：GPIOA-&gt;CRL &amp;= ~(0xF &lt;&lt; 0);  —— 4 位写成 0x0 */
+</code></pre>
+<ul>
+<li><code>GPIO_Mode_AIN</code> 对应 <code>CNF = 00</code>、<code>MODE = 00</code>，4 位值是 <strong><code>0x0</code></strong>。所以 <code>GPIO_Init</code> 在这里做的事其实就是&quot;把那 4 位清零&quot;。</li>
+<li><strong>模拟输入会断开引脚的数字输入施密特触发器</strong>，引脚上只留模拟通路。这是本课唯一&quot;必须这样配&quot;的引脚设置：配成 <code>IPU</code>/<code>IN_Floating</code>，数字输入缓冲的漏电流会给采样电容额外充放电，读数偏低且非线性。注意结构体里<strong>没有</strong>给 <code>GPIO_Speed</code> 赋值——输入模式下速度位无意义。</li>
+<li>顺手一提：PA0 同时是 ADC1 的通道 0、也是 TIM2_CH1、USART2_CTS 等复用功能，但本课只用了模拟功能，不需要 AFIO 重映射。</li>
+</ul>
+<h3>第 3 句：<code>ADC_Init</code> 把结构体翻译成 CR1 / CR2 / SQR1</h3>
+<table>
+<thead>
+<tr>
+<th>结构体字段</th>
+<th>本课的值</th>
+<th>落到哪里</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ADC_Mode</code></td>
+<td><code>ADC_Mode_Independent</code></td>
+<td><code>CR1</code> 的 <code>DUALMOD[3:0]</code>(bit19:16) = <code>0000</code></td>
+<td>ADC1 单独工作，不与 ADC2 组双 ADC</td>
+</tr>
+<tr>
+<td><code>ADC_ScanConvMode</code></td>
+<td><code>DISABLE</code></td>
+<td><code>CR1</code> 的 <code>SCAN</code>(bit8) = 0</td>
+<td>不扫描，一个序列只转一个通道</td>
+</tr>
+<tr>
+<td><code>ADC_ContinuousConvMode</code></td>
+<td><code>DISABLE</code></td>
+<td><code>CR2</code> 的 <code>CONT</code>(bit1) = 0</td>
+<td>单次：启动一次转一次就停</td>
+</tr>
+<tr>
+<td><code>ADC_ExternalTrigConv</code></td>
+<td><code>ADC_ExternalTrigConv_None</code></td>
+<td><code>CR2</code> 的 <code>EXTSEL[2:0]</code>(bit19:17) = <code>111</code></td>
+<td>触发源选&quot;软件&quot;，只有 <code>SWSTART</code> 能让它转</td>
+</tr>
+<tr>
+<td><code>ADC_DataAlign</code></td>
+<td><code>ADC_DataAlign_Right</code></td>
+<td><code>CR2</code> 的 <code>ALIGN</code>(bit11) = 0</td>
+<td>右对齐，<code>DR</code> 里就是 0~4095</td>
+</tr>
+<tr>
+<td><code>ADC_NbrOfChannel</code></td>
+<td><code>1</code></td>
+<td><code>SQR1</code> 的 <code>L[3:0]</code>(bit23:20) = 0</td>
+<td>序列长度 = L + 1 = 1 个转换</td>
+</tr>
+</tbody></table>
+<ul>
+<li>结构体本身<strong>不碰硬件</strong>，它只是一张清单，真正写寄存器的是 <code>ADC_Init</code>。</li>
+<li><code>DISABLE</code> 就是 0，所以 <code>ScanConvMode</code>/<code>ContinuousConvMode</code> 这两行其实是&quot;保证对应位是 0&quot;，不是&quot;打开什么&quot;。</li>
+<li><code>ADC_NbrOfChannel = 1</code> 写成 0 会怎样：<code>L</code> 字段表示&quot;序列长度 − 1&quot;，写 0 才是 1 个；如果误写成别的值，序列会多转几个&quot;通道 0&quot;，看起来读数正常但周期变长。</li>
+</ul>
+<h3>第 4~6 句：<code>ADC_Cmd</code> 和两步校准</h3>
+<pre><code class="language-c">ADC_Cmd(ADC1, ENABLE);                    /* CR2.bit0  ADON = 1  */
+
+ADC_ResetCalibration(ADC1);               /* CR2.bit3  RSTCAL = 1 */
+while (ADC_GetResetCalibrationStatus(ADC1) == SET) { }
+
+ADC_StartCalibration(ADC1);               /* CR2.bit2  CAL = 1    */
+while (ADC_GetCalibrationStatus(ADC1) == SET) { }
+</code></pre>
+<ul>
+<li><code>ADC_Cmd</code> 只做一件事：把 <code>ADON</code> 置 1，给模拟部分上电。<strong>这之后才能写 <code>RSTCAL</code>/<code>CAL</code></strong>。</li>
+<li>两个 <code>while</code> 等的是&quot;硬件把这一位清回 0&quot;，不是&quot;等它变 1&quot;。<code>ADC_GetResetCalibrationStatus</code> 读的也是 <code>CR2.bit3</code>，所以判断条件是 <code>== SET</code> 时<strong>继续等</strong>——逻辑上有点反直觉，但含义清楚：<strong>位还是 1，说明活儿没干完</strong>。</li>
+<li>省掉第二个 <code>while</code> 的后果见 4.1：误差不一定出现，出现了也不知道去哪查。</li>
+</ul>
+<h3>第 7 句：<code>ADC1_ReadChannel</code> 的三步</h3>
+<pre><code class="language-c">ADC_RegularChannelConfig(ADC1, channel, 1, ADC_SampleTime_55Cycles5);
+ADC_SoftwareStartConvCmd(ADC1, ENABLE);
+while (ADC_GetFlagStatus(ADC1, ADC_FLAG_EOC) == RESET) { }
+return ADC_GetConversionValue(ADC1);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>调用</th>
+<th>实际动作</th>
+<th>寄存器</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ADC_RegularChannelConfig(ADC1, ch, 1, 55Cycles5)</code></td>
+<td>把 <code>ch</code> 写进序列第 1 位；把采样档写进该通道的 3 位字段</td>
+<td><code>ADC1-&gt;SQR3</code> 的 bit4:0；<code>ADC1-&gt;SMPR2</code> 的 <code>ch×3</code> 位起</td>
+</tr>
+<tr>
+<td><code>ADC_SoftwareStartConvCmd(ADC1, ENABLE)</code></td>
+<td><code>SWSTART = 1</code>，硬件立刻开始&quot;采样 + 转换&quot;</td>
+<td><code>ADC1-&gt;CR2</code> bit22</td>
+</tr>
+<tr>
+<td><code>ADC_GetFlagStatus(ADC1, ADC_FLAG_EOC)</code></td>
+<td>读 <code>EOC</code>，1 = 转换完成</td>
+<td><code>ADC1-&gt;SR</code> bit1</td>
+</tr>
+<tr>
+<td><code>ADC_GetConversionValue(ADC1)</code></td>
+<td>读 <code>DR</code>，取低 12 位</td>
+<td><code>ADC1-&gt;DR</code> bit11:0</td>
+</tr>
+</tbody></table>
+<p>四个为什么：</p>
+<ul>
+<li><strong>为什么每次都要重新 <code>ADC_RegularChannelConfig</code></strong>：<code>SQR3</code> 和 <code>SMPR2</code> 是&quot;持久配置&quot;，配一次就一直在。之所以放在读函数里，是为了让&quot;读任意通道&quot;这个接口自洽——换通道只改参数，不用另外调配置函数。代价是每次多几条指令，可以忽略。</li>
+<li><strong>为什么用软件启动</strong>：本课节奏是&quot;想读的时候读一次&quot;，<code>SWSTART</code> 最直接。硬件触发（定时器/外部中断）适合&quot;等间隔自动采样&quot;，那时 <code>EXTSEL</code> 要选具体的触发源。</li>
+<li><strong>为什么 <code>SWSTART</code> 写完不用清</strong>：硬件自动清 0，是&quot;一次性扳机&quot;。</li>
+<li><strong>为什么读 <code>DR</code> 后不用手动清 <code>EOC</code></strong>：<code>EOC</code> 由&quot;读 <code>DR</code>&quot;自动清（也可以写 0 清）。手动再清一次不会错，但容易让人误以为&quot;必须手动&quot;。</li>
+</ul>
+<p>写错会怎样：</p>
+<ul>
+<li>把 <code>ADC_FLAG_EOC</code> 写成 <code>ADC_FLAG_STRT</code>：<code>STRT</code> 在转换开始时就置 1，<code>while</code> 立刻通过，你读到的是<strong>上一次</strong>的结果（第一次读还是 0）。</li>
+<li>忘了 <code>ADC_SoftwareStartConvCmd</code>：<code>while</code> 永远等不到 <code>EOC</code>，程序卡死在这里——这是本节最常见的&quot;死机&quot;。</li>
+</ul>
+<h3>第 8 句：<code>ADC_App_ReadRaw</code> 的 8 次平均</h3>
+<pre><code class="language-c">uint32_t sum = 0;                       /* 用 32 位装累加值，别用 uint16_t */
+for (i = 0; i &lt; ADC_AVG_COUNT; i++)     /* 8 次 */
+    sum += ADC1_ReadChannel(ADC_Channel_0);
+return (uint16_t)(sum / ADC_AVG_COUNT);
+</code></pre>
+<ul>
+<li><strong>为什么 <code>sum</code> 必须是 <code>uint32_t</code></strong>：8 次最大累加 8 × 4095 = 32760，<code>uint16_t</code>（上限 65535）刚好装得下；但把 <code>ADC_AVG_COUNT</code> 改成 32，累加最大就是 131040，<code>uint16_t</code> 会回绕，读数莫名其妙变小。用 32 位是留余量：改平均次数不用再动这里。</li>
+<li><strong>为什么平均能压噪声</strong>：单次转换的随机噪声约 ±2~3 LSB，N 次平均后标准差降为 1/√N。8 次 ≈ 1/2.8，32 次 ≈ 1/5.7。代价是总耗时 = N × 单次转换时间（12MHz、<code>55Cycles5</code> 时单次 5.67µs，8 次约 45µs），依然远快于 500ms 的打印周期。</li>
+<li><strong>为什么用&quot;求和再除&quot;而不是&quot;滑动平均&quot;</strong>：简单、无状态、不占内存。缺点是响应慢（8 次里前 7 次是旧值），转旋钮时会感觉&quot;读数慢半拍&quot;——这在本课的应用里完全可接受。</li>
+<li>写错会怎样：把 <code>/ ADC_AVG_COUNT</code> 漏掉，<code>return</code> 时强转 <code>uint16_t</code> 会截断，得到 <code>sum &amp; 0xFFFF</code> 这种毫无意义的数（例如 8×2048 = 16384，看起来像&quot;读数 16384&quot;）。</li>
+</ul>
+<h3>第 9 句：<code>ADC_App_ReadMillivolt</code> 的换算</h3>
+<pre><code class="language-c">raw = ADC_App_ReadRaw();
+return (uint16_t)(raw * 3300 / 4096);    /* 4096 是格数 */
+</code></pre>
+<ul>
+<li><strong>为什么先乘 3300 再除 4096，而不是先除</strong>：整数除法会截断。先除的话 <code>2048/4096 = 0</code>，再乘 3300 还是 0。先乘后除只引入一次截断误差（≤1mV），可接受。</li>
+<li><strong>为什么用 3300 而不是 3.3</strong>：全程整数运算，避免浮点（Cortex-M3 没有 FPU，浮点要调库，慢且占空间）。</li>
+<li><strong>乘法会不会溢出</strong>：<code>raw</code> 最大 4095，4095 × 3300 = 13,513,500，<code>uint32_t</code> 上限 42 亿，安全。如果写成 <code>uint16_t</code> 就会溢出——所以 <code>raw</code> 声明成 <code>uint32_t</code> 不是随手写的。</li>
+<li>换算精度说明：<code>3300/4096 = 0.8057mV</code>，与 1.1 节一致。想更省事也可以 <code>raw * 806 / 1000</code>，但可读性差，本课不用。</li>
+</ul>
+<hr>
+<h2 id="sec-8">7. 配错会看到什么</h2>
 <table>
 <thead>
 <tr>
@@ -530,7 +933,7 @@ int main(void)
 </tr>
 </tbody></table>
 <hr>
-<h2 id="sec-8">8. 练习</h2>
+<h2 id="sec-9">8. 练习</h2>
 
 <section class="callout exercise"><h3 class="callout-title">练习 1：算电压</h3><p>raw = 2048 时，实际电压是多少？</p>
 </section>

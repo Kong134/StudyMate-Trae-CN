@@ -23,10 +23,13 @@
     <span class="badge ghost">100 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 串口为什么只需要两根线</a></li><li><a href="#sec-2">2. 115200 是怎么配出来的</a></li><li><a href="#sec-3">3. 接线：三根线，必须交叉</a></li><li><a href="#sec-4">4. 配置表：每个参数配错会怎样</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">7. 配错会看到什么</a></li><li><a href="#sec-8">8. 练习</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 串口为什么只需要两根线</a></li><li><a href="#sec-2">2. 115200 是怎么配出来的</a></li><li><a href="#sec-3">3. 接线：三根线，必须交叉</a></li><li><a href="#sec-4">4. 配置表：每个参数配错会怎样</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 接收中断：一个字节的旅程</a></li><li><a href="#sec-7">7. 完整代码</a></li><li><a href="#sec-8">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-9">8. 配错会看到什么</a></li><li><a href="#sec-10">9. 练习</a></li></ol></nav>
   <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：用三根线连通 USB-TTL 和板子；用 115200 波特率收发；用 <code>printf</code> 打印；用中断接收一行命令并回显；看到乱码/空白/只出一个字符时，知道各查哪一处。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器与时序）、接线、每个函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>先看四个现象：</p>
 <ul>
@@ -47,6 +50,67 @@
          1 位       8 位数据（低位先发）        1 位
 </code></pre>
 <p>波特率 115200 时，每一位约 <strong>8.68µs</strong>，一个字节（10 位）约 <strong>86.8µs</strong>。</p>
+<h3>1.1 一帧 8N1 的位序：起始位 0 → 8 位数据低位在先 → 停止位 1</h3>
+<p>&quot;8N1&quot; 三个字符的意思是：<strong>8 位数据、无校验（N）、1 位停止位</strong>。一帧共 10 位，位序和电平是定死的：</p>
+<table>
+<thead>
+<tr>
+<th>位序</th>
+<th>电平</th>
+<th>长度</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>空闲</td>
+<td>高（1）</td>
+<td>不定</td>
+<td>没说话时线一直是高</td>
+</tr>
+<tr>
+<td>起始位</td>
+<td><strong>低（0）</strong></td>
+<td>1 位</td>
+<td>由高跳到低，通知对方&quot;注意，要开始了&quot;</td>
+</tr>
+<tr>
+<td>D0</td>
+<td>数据最低位</td>
+<td>1 位</td>
+<td><strong>低位先发</strong></td>
+</tr>
+<tr>
+<td>D1 ~ D7</td>
+<td>往高位走</td>
+<td>7 位</td>
+<td>依次到最高位</td>
+</tr>
+<tr>
+<td>停止位</td>
+<td><strong>高（1）</strong></td>
+<td>1 位</td>
+<td>把线拉回高，表示这一帧结束</td>
+</tr>
+</tbody></table>
+<p>以 <code>&#39;A&#39;</code>（ASCII <code>0x41</code> = <code>0b0100_0001</code>）为例，线上实际是：</p>
+<pre><code>空闲   起始  D0  D1  D2  D3  D4  D5  D6  D7  停止
+ 1      0    1   0   0   0   0   0   1   0   1
+</code></pre>
+<p>几个容易踩的细节：</p>
+<ul>
+<li><strong>低位先发（LSB first）</strong>：<code>0x41</code> 的 D0 是 1，所以起始位之后第一个数据位是 1。按&quot;从左往右抄二进制&quot;去理解会觉得数据反了——UART 就是这么规定的。</li>
+<li><strong>空闲是高电平</strong>：所以&quot;线没接/接反&quot;时对方看到的是持续高 = 一直空闲，一个字节都收不到（这就是&quot;一片空白&quot;的物理原因）。</li>
+<li><strong>停止位必须是高</strong>：接收方在停止位期间检查电平，若为低说明帧错位（framing error）。</li>
+<li>这 10 位不用你一位一位去拨：写一个字节进 <code>DR</code>，硬件把它装进移位寄存器按上面的顺序推出；接收侧反过来，采完 8 位数据把字节放进 <code>DR</code> 并置 <code>RXNE</code>。</li>
+</ul>
+<h3>1.2 每位 8.68µs：时间是怎么算出来的</h3>
+<p>波特率 = <strong>每秒传多少位</strong>，注意它和&quot;每秒多少字节&quot;差了 10 倍：</p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>一位的时间</mtext><mo>=</mo><mfrac><mn>1</mn><mn>115200</mn></mfrac><mo>≈</mo><mn>8.68</mn><mtext> </mtext><mi>μ</mi><mi>s</mi></mrow><annotation encoding="application/x-tex">\text{一位的时间} = \frac{1}{115200} \approx 8.68\,\mu s</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord text"><span class="mord cjk_fallback">一位的时间</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.0074em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3214em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">115200</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8389em;vertical-align:-0.1944em;"></span><span class="mord">8.68</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">μ</span><span class="mord mathnormal">s</span></span></span></span></span></p>
+<ul>
+<li>一帧 10 位 → <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>10</mn><mo>×</mo><mn>8.68</mn><mo>≈</mo><mn>86.8</mn><mtext> </mtext><mi>μ</mi><mi>s</mi></mrow><annotation encoding="application/x-tex">10 \times 8.68 \approx 86.8\,\mu s</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">10</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">8.68</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8389em;vertical-align:-0.1944em;"></span><span class="mord">86.8</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">μ</span><span class="mord mathnormal">s</span></span></span></span>，即一个字节约 <strong>87µs</strong>；</li>
+<li>一行 20 个字符 → 约 <strong>1.7ms</strong>（后面练习 3 就是算这笔账）；</li>
+<li>反过来：示波器量到一位 8.68µs 就是 115200，量到 104µs 就是 9600。<strong>乱码时先量一位宽度，比反复改波特率快。</strong></li>
+</ul>
 <hr>
 <h2 id="sec-2">2. 115200 是怎么配出来的</h2>
 <p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>USARTDIV</mtext><mo>=</mo><mfrac><mrow><mn>72</mn><mtext> </mtext><mn>000</mn><mtext> </mtext><mn>000</mn></mrow><mrow><mn>16</mn><mo>×</mo><mn>115200</mn></mrow></mfrac><mo>=</mo><mn>39.0625</mn></mrow><annotation encoding="application/x-tex">\text{USARTDIV} = \frac{72\,000\,000}{16\times115200} = 39.0625</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord text"><span class="mord">USARTDIV</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.0908em;vertical-align:-0.7693em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3214em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">16</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord">115200</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">72</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.7693em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">39.0625</span></span></span></span></span></p>
@@ -74,6 +138,81 @@
 <td><code>0x0271</code></td>
 </tr>
 </tbody></table>
+<h3>2.1 USART1 挂在哪条总线上，有哪几个寄存器</h3>
+<p>USART1 挂在 <strong>APB2</strong>，和 GPIO 同一条总线，时钟 <strong>72MHz</strong>。这就是开时钟那一句为什么是：</p>
+<pre><code class="language-c">RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1 | RCC_APB2Periph_GPIOA, ENABLE);
+</code></pre>
+<p>它等价于把 <code>RCC-&gt;APB2ENR</code> 的 <strong>bit14（USART1EN）</strong> 和 <strong>bit2（IOPAEN）</strong> 置 1。</p>
+<p>USART1 的基地址是 <code>0x4001_3800</code>，本课真正会用到的寄存器只有四个：</p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>偏移</th>
+<th>干什么</th>
+<th>本课用到的位</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>SR</code></td>
+<td><code>+0x00</code></td>
+<td>状态</td>
+<td><code>TXE</code>(bit7) 发送寄存器空、<code>TC</code>(bit6) 整帧发完、<code>RXNE</code>(bit5) 收到一个字节、<code>ORE</code>(bit3) 溢出丢数据</td>
+</tr>
+<tr>
+<td><code>DR</code></td>
+<td><code>+0x04</code></td>
+<td>数据</td>
+<td><strong>写 = 发送，读 = 接收</strong>，同一个地址两个方向</td>
+</tr>
+<tr>
+<td><code>BRR</code></td>
+<td><code>+0x08</code></td>
+<td>波特率</td>
+<td>高 12 位整数 + 低 4 位小数</td>
+</tr>
+<tr>
+<td><code>CR1</code></td>
+<td><code>+0x0C</code></td>
+<td>控制</td>
+<td><code>UE</code>(bit13) 总开关、<code>RXNEIE</code>(bit5) 接收中断使能、<code>TE</code>(bit3) 发送使能、<code>RE</code>(bit2) 接收使能</td>
+</tr>
+</tbody></table>
+<p>另外 <code>CR2</code>（<code>+0x10</code>）管停止位，<code>CR3</code>（<code>+0x14</code>）管硬件流控，本课都是 0。</p>
+<p>两个标志别混：</p>
+<ul>
+<li><strong><code>TXE</code> = 1</strong>：<code>DR</code> 空了，可以写下一个字节——<strong>发送时等这个</strong>；</li>
+<li><strong><code>TC</code> = 1</strong>：连移位寄存器里最后一位也发完了——<strong>要确认&quot;整帧真出去了&quot;（如 RS485 收发切换）才等这个</strong>。</li>
+</ul>
+<h3>2.2 BRR 的整数 + 小数编码：115200 为什么是 0x271</h3>
+<p><code>BRR</code> 里塞的是一个<strong>带小数的分频值</strong> <code>USARTDIV</code>：</p>
+<table>
+<thead>
+<tr>
+<th>位</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>bit15 ~ bit4（12 位）</td>
+<td><code>DIV_Mantissa</code>：整数部分</td>
+</tr>
+<tr>
+<td>bit3 ~ bit0（4 位）</td>
+<td><code>DIV_Fraction</code>：小数部分，单位是 1/16</td>
+</tr>
+</tbody></table>
+<p>所以编码方式是：</p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>BRR</mtext><mo>=</mo><mo stretchy="false">(</mo><mtext>整数</mtext><mo>≪</mo><mn>4</mn><mo stretchy="false">)</mo><mtext>  </mtext><mi mathvariant="normal">∣</mi><mtext>  </mtext><mtext>round</mtext><mo stretchy="false">(</mo><mtext>小数</mtext><mo>×</mo><mn>16</mn><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\text{BRR} = (\text{整数} \ll 4) \;|\; \text{round}(\text{小数} \times 16)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord text"><span class="mord">BRR</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">(</span><span class="mord text"><span class="mord cjk_fallback">整数</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≪</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">4</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord">∣</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord text"><span class="mord">round</span></span><span class="mopen">(</span><span class="mord text"><span class="mord cjk_fallback">小数</span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">16</span><span class="mclose">)</span></span></span></span></span></p>
+<p>代入 115200（默认 16 倍过采样）：</p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>USARTDIV</mtext><mo>=</mo><mfrac><mrow><mn>72</mn><mtext> </mtext><mn>000</mn><mtext> </mtext><mn>000</mn></mrow><mrow><mn>16</mn><mo>×</mo><mn>115200</mn></mrow></mfrac><mo>=</mo><mn>39.0625</mn></mrow><annotation encoding="application/x-tex">\text{USARTDIV} = \frac{72\,000\,000}{16 \times 115200} = 39.0625</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord text"><span class="mord">USARTDIV</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.0908em;vertical-align:-0.7693em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3214em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">16</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord">115200</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">72</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.7693em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">39.0625</span></span></span></span></span></p>
+<ul>
+<li>整数 39 = <code>0x27</code>；</li>
+<li>小数 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0.0625</mn><mo>×</mo><mn>16</mn><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">0.0625 \times 16 = 1</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">0.0625</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">16</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">1</span></span></span></span> = <code>0x1</code>；</li>
+<li>拼起来 <code>(0x27 &lt;&lt; 4) | 0x1 = 0x271</code>。</li>
+</ul>
+<p>9600 同理：<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>72</mn><mtext> </mtext><mn>000</mn><mtext> </mtext><mn>000</mn><mi mathvariant="normal">/</mi><mo stretchy="false">(</mo><mn>16</mn><mo>×</mo><mn>9600</mn><mo stretchy="false">)</mo><mo>=</mo><mn>468.75</mn></mrow><annotation encoding="application/x-tex">72\,000\,000 / (16\times9600) = 468.75</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">72</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000/</span><span class="mopen">(</span><span class="mord">16</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">9600</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">468.75</span></span></span></span> → 整数 468 = <code>0x1D4</code>、小数 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0.75</mn><mo>×</mo><mn>16</mn><mo>=</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">0.75\times16 = 12</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">0.75</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">16</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">12</span></span></span></span> = <code>0xC</code> → <code>0x1D4C</code>。</p>
+<p>为什么是 16 倍：接收方不是每位只采一个点，而是把每个位宽 16 等分、<strong>在位的中间取 3 个点按多数表决</strong>。所以两边时钟差一点也能对上——这就是&quot;误差 2%~3% 还能正常收发&quot;的来源。</p>
 <hr>
 <h2 id="sec-3">3. 接线：三根线，必须交叉</h2>
 <svg class="diagram" viewBox="0 0 460 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="串口接线：PA9 接模块 RXD，PA10 接模块 TXD，GND 共地">
@@ -221,8 +360,60 @@
 
 <section class="callout warn"><h3 class="callout-title">`printf` 需要勾选 MicroLIB</h3><p>魔术棒 → <code>Target</code> → 勾 <strong>Use MicroLIB</strong>。不勾，程序可能卡在 <code>printf</code> 里（半主机模式等待调试器），现象是&quot;发不出、也不跑&quot;。</p>
 </section>
+<h3>5.1 <code>printf</code> 是怎么走到串口上的（fputc 与 MicroLIB）</h3>
+<p>C 库的 <code>printf</code> 本身<strong>不知道怎么输出字符</strong>，它只负责把数字、字符串格式化，然后对每个字符调一次 <code>fputc</code>：</p>
+<pre><code>printf(&quot;AB %d&quot;, 12)
+  └→ fputc(&#39;A&#39;, stdout) → fputc(&#39;B&#39;, …) → fputc(&#39; &#39;, …) → fputc(&#39;1&#39;, …) → fputc(&#39;2&#39;, …)
+</code></pre>
+<p>所以&quot;重定向 printf&quot;从来不是改 <code>printf</code>，而是<strong>把 <code>fputc</code> 换掉</strong>：你自己写一个 <code>fputc</code>，函数体里调 <code>USART1_SendByte</code>，链接器就会用你的版本替掉库里那个。这就是 <code>usart.c</code> 末尾那段：</p>
+<pre><code class="language-c">int fputc(int ch, FILE *f)
+{
+    (void)f;
+    USART1_SendByte((uint8_t)ch);
+    return ch;
+}
+</code></pre>
+<ul>
+<li>签名必须是 <code>int fputc(int ch, FILE *f)</code>，<code>FILE</code> 来自 <code>#include &lt;stdio.h&gt;</code>（<code>usart.h</code> 里已经 include 了）；</li>
+<li>返回值要原样返回 <code>ch</code>，返回别的值库会认为&quot;写失败&quot;，<code>printf</code> 可能提前收工；</li>
+<li>只重定向了输出，所以 <code>scanf</code> 仍然不能用——收数据我们走中断，不靠 <code>scanf</code>；</li>
+<li><code>printf</code> 的&quot;速度&quot;就等于串口速度：打印 20 个字符要 20 × 87µs ≈ 1.7ms，它是个<strong>会阻塞</strong>的函数。</li>
+</ul>
+<p><strong>MicroLIB 是干什么的</strong>：Keil 默认的 C 库把输出接到了<strong>半主机（semihosting）</strong>——字符不是发给串口，而是通过调试器发给电脑上的 IDE。没连调试器时，程序会在 <code>printf</code> 里<strong>一直等</strong>，现象就是&quot;串口一个字节都没有、程序像卡死&quot;。勾上 <strong>Use MicroLIB</strong> 后换成精简库，它不做半主机，只老老实实调你的 <code>fputc</code>，就通了。</p>
+<p>（不勾 MicroLIB 也能做，但要额外写 <code>#pragma import(__use_no_semihosting)</code> 和 <code>_sys_exit</code> 等一堆桩函数，新手不必走这条。）</p>
 <hr>
-<h2 id="sec-6">6. 完整代码</h2>
+<h2 id="sec-6">6. 接收中断：一个字节的旅程</h2>
+<p>串口收数据和点灯最大的不同：<strong>你不知道它什么时候来</strong>。所以接收必须靠中断，而中断里做的事必须越短越好。一个字节从线上到你的 <code>line[]</code>，走的是这条链：</p>
+<pre><code>线上电平变化
+   ↓ 硬件采样完整一帧（起始 + 8 数据 + 停止）
+DR ← 收到的字节，SR 的 RXNE 由硬件置 1
+   ↓ 外设级使能：CR1 的 RXNEIE = 1
+外设向 NVIC 发中断请求
+   ↓ 内核级使能：NVIC_Init 里 NVIC_IRQChannelCmd = ENABLE
+跳进 USART1_IRQHandler
+   ↓ usart 层：读 USART_ReceiveData(USART1) → 读 DR
+硬件自动清 RXNE（不用手动清）
+   ↓
+uart_app 层：UART_RxCallback(ch) 把字节攒进 line[]
+</code></pre>
+<p>四个必须记住的点：</p>
+<ol>
+<li><strong>读 <code>DR</code> 会自动清 <code>RXNE</code></strong>。<code>RXNE</code> 的含义就是&quot;<code>DR</code> 里有新数据&quot;，数据被读走，标志自然消失。手动 <code>USART_ClearFlag</code> 反而是错的——标志清了但数据还在 <code>DR</code> 里，反而容易绕进死循环。</li>
+<li><strong>必须在下一个字节到来前把 <code>DR</code> 读走</strong>。115200 下你只有 <strong>87µs</strong>。超时未读，新字节会覆盖 <code>DR</code> 并置位 <code>ORE</code>（溢出），这个字节就丢了——这是&quot;能收几个字，然后开始乱/丢了&quot;的典型原因。</li>
+<li><strong><code>USART_GetITStatus</code> 和 <code>USART_GetFlagStatus</code> 不是一回事</strong>。前者判断&quot;该中断源<strong>使能了</strong> 且 标志置位&quot;，同时读 <code>CR1</code> 的 <code>RXNEIE</code> 和 <code>SR</code> 的 <code>RXNE</code>，是中断里该用的；后者只读 <code>SR</code>，不管使能位。</li>
+<li><strong><code>USART_ITConfig</code> 和 <code>NVIC_Init</code> 两级都要开</strong>。外设级（<code>CR1.RXNEIE</code>）决定&quot;外设要不要举手&quot;，内核级（NVIC）决定&quot;CPU 认不认这只手&quot;。只开一级，中断永远进不来。</li>
+</ol>
+<h3>6.1 为什么不能在中断里发长字符串</h3>
+<p><code>USART1_SendByte</code> 里那个 <code>while</code> 是<strong>原地等硬件</strong>。在中断里发 30 个字符：</p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mn>30</mn><mo>×</mo><mn>86.8</mn><mtext> </mtext><mi>μ</mi><mi>s</mi><mo>≈</mo><mn>2.6</mn><mtext> </mtext><mi>m</mi><mi>s</mi></mrow><annotation encoding="application/x-tex">30 \times 86.8\,\mu s \approx 2.6\,ms</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">30</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.8389em;vertical-align:-0.1944em;"></span><span class="mord">86.8</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">μ</span><span class="mord mathnormal">s</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">2.6</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">m</span><span class="mord mathnormal">s</span></span></span></span></span></p>
+<p>这 2.6ms 里 CPU 什么都干不了：主循环停着，其他中断（包括下一个字节的接收中断）全被压住。更糟的是对方可能还在继续发，<code>DR</code> 没人读 → <code>ORE</code> 溢出 → 丢数据。中断本该是&quot;87µs 内处理完就退出&quot;的地方。</p>
+<p>正确结构是<strong>中断只搬运，发送放主循环</strong>：</p>
+<pre><code>中断：读 DR → 塞进环形缓冲区（几十纳秒，不等待）
+主循环：从缓冲区取字节 → USART1_SendByte（该等就等，不耽误别人）
+</code></pre>
+<p>本课回显最多一行十几个字（约 1.3ms），能接受；等做命令行、传文件时就必须改成上面的结构。</p>
+<hr>
+<h2 id="sec-7">7. 完整代码</h2>
 <p><strong>文件：<code>Hardware\usart.h</code></strong></p>
 <pre><code class="language-c">#ifndef __USART_H
 #define __USART_H
@@ -383,7 +574,183 @@ int main(void)
 </ul>
 </section>
 <hr>
-<h2 id="sec-7">7. 配错会看到什么</h2>
+<h2 id="sec-8">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>先看总表，再逐条拆：</p>
+<table>
+<thead>
+<tr>
+<th>代码</th>
+<th>实际动作</th>
+<th>寄存器</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>RCC_APB2PeriphClockCmd(USART1 | GPIOA, ENABLE)</code></td>
+<td>APB2ENR 的 bit14、bit2 置 1</td>
+<td><code>RCC-&gt;APB2ENR</code></td>
+</tr>
+<tr>
+<td><code>GPIO_Init(GPIOA, PA9, AF_PP)</code></td>
+<td>写 PA9 那 4 位 = <code>0xB</code></td>
+<td><code>GPIOA-&gt;CRH</code>（bit4~7）</td>
+</tr>
+<tr>
+<td><code>GPIO_Init(GPIOA, PA10, IPU)</code></td>
+<td>写 PA10 那 4 位 = <code>0x8</code></td>
+<td><code>GPIOA-&gt;CRH</code>（bit8~11）</td>
+</tr>
+<tr>
+<td><code>USART_Init(USART1, &amp;结构体)</code></td>
+<td>算 <code>USARTDIV</code> 写 BRR；设字长/校验/停止位</td>
+<td><code>USART1-&gt;BRR</code>、<code>CR1</code>、<code>CR2</code></td>
+</tr>
+<tr>
+<td><code>USART_ITConfig(USART1, USART_IT_RXNE, ENABLE)</code></td>
+<td><code>CR1</code> 的 bit5（RXNEIE）置 1</td>
+<td><code>USART1-&gt;CR1</code></td>
+</tr>
+<tr>
+<td><code>NVIC_Init(&amp;结构体)</code></td>
+<td>置使能位、写优先级</td>
+<td><code>NVIC-&gt;ISER[1]</code>、<code>NVIC-&gt;IP[...]</code></td>
+</tr>
+<tr>
+<td><code>USART_Cmd(USART1, ENABLE)</code></td>
+<td><code>CR1</code> 的 bit13（UE）置 1</td>
+<td><code>USART1-&gt;CR1</code></td>
+</tr>
+<tr>
+<td><code>USART_SendData(USART1, b)</code></td>
+<td>写 DR（自动清 <code>TXE</code>）</td>
+<td><code>USART1-&gt;DR</code></td>
+</tr>
+<tr>
+<td><code>USART_GetFlagStatus(USART1, FLAG_TXE)</code></td>
+<td>读 SR 的 bit7</td>
+<td><code>USART1-&gt;SR</code></td>
+</tr>
+<tr>
+<td><code>USART_ReceiveData(USART1)</code></td>
+<td>读 DR（自动清 <code>RXNE</code>）</td>
+<td><code>USART1-&gt;DR</code>、<code>SR</code></td>
+</tr>
+<tr>
+<td><code>USART_GetITStatus(USART1, IT_RXNE)</code></td>
+<td>读 <code>CR1</code> bit5 与 <code>SR</code> bit5</td>
+<td><code>CR1</code>、<code>SR</code></td>
+</tr>
+<tr>
+<td><code>fputc()</code></td>
+<td><strong>不碰任何寄存器</strong>，只转调 <code>USART1_SendByte</code></td>
+<td>—</td>
+</tr>
+</tbody></table>
+<p>下面按 <code>USART1_Init</code> 的 6 步、发送函数、中断服务函数依次过。</p>
+<h3>第 1 步：开时钟</h3>
+<pre><code class="language-c">RCC-&gt;APB2ENR |= (1 &lt;&lt; 14);   /* USART1EN */
+RCC-&gt;APB2ENR |= (1 &lt;&lt; 2);    /* IOPAEN  */
+</code></pre>
+<ul>
+<li>用 <code>|=</code> 而不是 <code>=</code>：APB2ENR 里还有 GPIOB、AFIO、ADC 等一堆使能位，直接赋值会把它们全关掉。</li>
+<li>漏了 bit14 的现象很典型：引脚配得对、<code>USART_Cmd</code> 也调了，但发出去什么都没有、读回来全是 0——外设时钟没开，寄存器根本不通电。</li>
+</ul>
+<h3>第 2 步：PA9 为什么必须是 <code>AF_PP</code></h3>
+<p><code>GPIO_Mode_AF_PP</code> = <strong>复用推挽</strong>：<code>CNF = 10</code>、<code>MODE = 11</code>，4 位是 <code>0b1011</code> = <code>0xB</code>。PA9 属于高 8 位，落在 <code>CRH</code> 的 bit4~7。</p>
+<p><code>GPIO_Init</code> 做的事等价于：</p>
+<pre><code class="language-c">uint32_t tmp = GPIOA-&gt;CRH;
+tmp &amp;= ~(0xF &lt;&lt; 4);   /* 清掉 PA9 那 4 位 */
+tmp |=  (0xB &lt;&lt; 4);   /* 复用推挽 50MHz */
+GPIOA-&gt;CRH = tmp;
+</code></pre>
+<p><strong>为什么不能用 <code>Out_PP</code></strong>：普通推挽输出时引脚由 <code>ODR</code> 控制，USART 内部的移位输出根本接不到引脚上——症状是&quot;程序在跑，线上一点波形都没有&quot;。复用模式才是把外设的输出端接到引脚。</p>
+<h3>第 3 步：PA10 为什么是 <code>IPU</code></h3>
+<p><code>GPIO_Mode_IPU</code> = <strong>上拉输入</strong>：<code>CNF = 10</code>、<code>MODE = 00</code>，4 位是 <code>0b1000</code> = <code>0x8</code>，写在 <code>CRH</code> 的 bit8~11。</p>
+<ul>
+<li>输入模式在 F1 上<strong>不需要</strong>专门的&quot;复用输入&quot;配置，USART 的接收端一直挂在引脚上；</li>
+<li>配上拉是为了空闲时线稳稳是高电平；配成 <code>Out_PP</code> 则引脚被自己的输出驱动顶着，读不到对方的数据。</li>
+</ul>
+<h3>第 4 步：<code>USART_Init</code> 一次写了三个寄存器</h3>
+<table>
+<thead>
+<tr>
+<th>结构体成员</th>
+<th>落到哪</th>
+<th>值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>USART_BaudRate = 115200</code></td>
+<td><code>BRR</code></td>
+<td><code>0x271</code>（39.0625 编码，见 2.2）</td>
+</tr>
+<tr>
+<td><code>USART_WordLength_8b</code></td>
+<td><code>CR1</code> bit12（M）</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>USART_Parity_No</code></td>
+<td><code>CR1</code> bit10（PCE）</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>USART_StopBits_1</code></td>
+<td><code>CR2</code>（STOP）</td>
+<td><code>00</code></td>
+</tr>
+<tr>
+<td><code>USART_Mode_Tx | Rx</code></td>
+<td><code>CR1</code> bit3（TE）、bit2（RE）</td>
+<td>都置 1</td>
+</tr>
+<tr>
+<td><code>USART_HardwareFlowControl_None</code></td>
+<td><code>CR3</code></td>
+<td>0</td>
+</tr>
+</tbody></table>
+<p>注意：<code>USART_Init</code> <strong>不置 <code>UE</code></strong>，它只是把参数装好。所以后面还必须有一步 <code>USART_Cmd</code>。</p>
+<h3>第 5 步：中断两级使能</h3>
+<pre><code class="language-c">USART1-&gt;CR1 |= (1 &lt;&lt; 5);   /* RXNEIE：USART_ITConfig 的实际动作 */
+</code></pre>
+<p>NVIC 那部分是内核寄存器，不在 USART 里：</p>
+<pre><code class="language-c">NVIC-&gt;ISER[1] = (1 &lt;&lt; 5);  /* USART1_IRQn = 37 → 37-32 = 5，落在 ISER[1] 的 bit5 */
+NVIC-&gt;IP[37]  = ...;       /* 抢占 1、子优先级 2 编码进高 4 位 */
+</code></pre>
+<p><code>ISER[0]</code> 管 0<del>31 号，<code>ISER[1]</code> 管 32</del>63 号，USART1 是 37 号，所以是第二组。<code>NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2)</code> 决定&quot;4 个优先级位怎么切分给抢占/子优先级&quot;，本课切成 2:2。</p>
+<h3>第 6 步：<code>USART_Cmd(USART1, ENABLE)</code></h3>
+<pre><code class="language-c">USART1-&gt;CR1 |= (1 &lt;&lt; 13);   /* UE = 1 */
+</code></pre>
+<p><code>UE = 0</code> 时外设内部时钟被切断，<code>BRR</code>/<code>CR1</code> 里很多位写不进去、<code>SR</code> 也不动。<strong>参数配完再开 UE</strong>，顺序反了会出现&quot;配了但没生效&quot;。</p>
+<h3>发送函数：<code>USART1_SendByte</code></h3>
+<pre><code class="language-c">USART_SendData(USART1, byte);                                  /* USART1-&gt;DR = byte */
+while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET)   /* 读 SR 的 bit7 */
+{
+}
+</code></pre>
+<ul>
+<li>写 <code>DR</code> 会由硬件自动清 <code>TXE</code>：因为 <code>DR</code> 又被填满了；</li>
+<li>循环在等 <code>TXE</code> 重新变 1，含义是&quot;上一个字节已经搬进移位寄存器，<code>DR</code> 可以再放一个&quot;；</li>
+<li>严格写法是&quot;先等 <code>TXE</code> 再写&quot;，本课是&quot;先写再等&quot;——第一次写时 <code>TXE</code> 本来就是 1，效果等价；但要注意<strong>最后一字节是否真正发完只能用 <code>TC</code> 判断</strong>，<code>TXE</code> 只保证 <code>DR</code> 空；</li>
+<li><code>USART1_SendString</code> 就是拿 <code>str++</code> 逐个调它，所以发 N 个字符的耗时 ≈ N × 87µs。</li>
+</ul>
+<h3>中断服务函数：<code>USART1_IRQHandler</code></h3>
+<pre><code class="language-c">if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET)   /* CR1.RXNEIE &amp;&amp; SR.RXNE */
+{
+    uint8_t ch = (uint8_t)USART_ReceiveData(USART1);     /* 读 DR，硬件清 RXNE */
+    UART_RxCallback(ch);                                 /* 立刻交出去 */
+}
+</code></pre>
+<p>三行的分工：</p>
+<ol>
+<li><strong>判来源</strong>：串口可以有好几种中断（接收、发送空、空闲、溢出），进来先问&quot;是哪一个&quot;；</li>
+<li><strong>取数据</strong>：<code>USART_ReceiveData</code> 做的是 <code>return (uint16_t)(USART1-&gt;DR &amp; 0x1FF);</code>，读的那一瞬间 <code>RXNE</code> 就被硬件清掉了；</li>
+<li><strong>尽快返回</strong>：真正的业务（攒行、回显）放在 App 层，但<strong>回显本身还是在中断上下文里执行的</strong>——所以只适合回一小段，见 6.1。</li>
+</ol>
+<h3><code>fputc</code>：唯一的&quot;非寄存器&quot;函数</h3>
+<p>它一行寄存器都不碰，作用只是把 C 库吐出来的字符转交给 <code>USART1_SendByte</code>。想验证重定向有没有生效：只写 <code>printf(&quot;x&quot;);</code>，如果串口助手收到 <code>x</code>，说明 <code>fputc</code> 被链接进去了；如果程序卡住不动，就是 MicroLIB 没勾（见 5.1）。</p>
+<hr>
+<h2 id="sec-9">8. 配错会看到什么</h2>
 <table>
 <thead>
 <tr>
@@ -434,7 +801,7 @@ int main(void)
 </tr>
 </tbody></table>
 <hr>
-<h2 id="sec-8">8. 练习</h2>
+<h2 id="sec-10">9. 练习</h2>
 
 <section class="callout exercise"><h3 class="callout-title">练习 1：改波特率</h3><p>要用 9600，改哪里？要不要改别的地方？</p>
 </section>

@@ -23,10 +23,13 @@
     <span class="badge ghost">80 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 引脚做输入时，电平从哪来</a></li><li><a href="#sec-2">2. 接线：一根线加一个按键</a></li><li><a href="#sec-3">3. 抖动：为什么按一次会触发三次</a></li><li><a href="#sec-4">4. Keil 里文件放哪</a></li><li><a href="#sec-5">5. 完整代码</a></li><li><a href="#sec-6">6. 配错会看到什么</a></li><li><a href="#sec-7">7. 练习</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 引脚做输入时，电平从哪来</a></li><li><a href="#sec-2">2. 接线：一根线加一个按键</a></li><li><a href="#sec-3">3. 抖动：为什么按一次会触发三次</a></li><li><a href="#sec-4">4. Keil 里文件放哪</a></li><li><a href="#sec-5">5. 完整代码</a></li><li><a href="#sec-6">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-7">6. 配错会看到什么</a></li><li><a href="#sec-8">7. 练习</a></li></ol></nav>
   <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：把引脚配成上拉或下拉输入；用一个按键切换 LED；解释&quot;按一次却切了三次&quot;是怎么回事，并用 10ms 消抖解决；说清浮空输入为什么会乱跳。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（IDR 寄存器与 CRL/CRH 的输入模式编码、上拉下拉靠哪一位决定、机械抖动的电气本质）、接线、每个函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>先看四个现象：</p>
 <ul>
@@ -103,6 +106,154 @@
 <td>误用 <code>GPIO_ReadOutputDataBit</code>：读的是自己写的值，按键无效</td>
 </tr>
 </tbody></table>
+<h3>1.1 IDR：读的永远是引脚上的真实电平</h3>
+<p><code>IDR</code>（Input Data Register）是 16 位只读寄存器，第 n 位就是第 n 号引脚此刻的电压：高于约 2V 读成 1，低于约 1.2V 读成 0（输入脚内部带施密特触发器，把缓变的电压整成干净的 0/1）。</p>
+<table>
+<thead>
+<tr>
+<th>你想读</th>
+<th>标准库写法</th>
+<th>等价寄存器写法</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>PB1 的电平</td>
+<td><code>GPIO_ReadInputDataBit(GPIOB, GPIO_Pin_1)</code></td>
+<td><code>(GPIOB-&gt;IDR &gt;&gt; 1) &amp; 0x1</code></td>
+</tr>
+<tr>
+<td>整个端口的 16 位</td>
+<td><code>GPIO_ReadInputData(GPIOB)</code></td>
+<td><code>GPIOB-&gt;IDR &amp; 0xFFFF</code></td>
+</tr>
+</tbody></table>
+<p>两个容易混淆的点：</p>
+<ul>
+<li><strong><code>IDR</code> 读的是引脚电压，不是&quot;你写进去的值&quot;</strong>。你写的是 <code>ODR</code>，按键、传感器改的是引脚电压，只有 <code>IDR</code> 反映后者。</li>
+<li><strong>输入模式下 <code>ODR</code> 换了工作</strong>：它不再表示&quot;输出什么&quot;，而是表示&quot;上拉还是下拉&quot;（见 1.3）。所以这时读 <code>ODR</code> 得到的不是引脚电平。</li>
+</ul>
+<h3>1.2 CRL/CRH 里，输入模式的 4 位编码</h3>
+<p>每个引脚在 <code>CRL</code>（脚 0<del>7）或 <code>CRH</code>（脚 8</del>15）里占 <strong>4 位</strong>：高 2 位 <code>CNF[1:0]</code>、低 2 位 <code>MODE[1:0]</code>。</p>
+<p><strong><code>MODE = 00</code> 就表示&quot;这是输入脚&quot;</strong>，此时 <code>CNF</code> 决定是哪种输入：</p>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>CNF</th>
+<th>MODE</th>
+<th>4 位二进制</th>
+<th>4 位十六进制</th>
+<th>标准库宏</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>模拟输入（给 ADC 用）</td>
+<td><code>00</code></td>
+<td><code>00</code></td>
+<td><code>0000</code></td>
+<td><code>0x0</code></td>
+<td><code>GPIO_Mode_AIN</code></td>
+</tr>
+<tr>
+<td>浮空输入</td>
+<td><code>01</code></td>
+<td><code>00</code></td>
+<td><code>0100</code></td>
+<td><strong><code>0x4</code></strong></td>
+<td><code>GPIO_Mode_IN_FLOATING</code></td>
+</tr>
+<tr>
+<td>上拉/下拉输入</td>
+<td><code>10</code></td>
+<td><code>00</code></td>
+<td><code>1000</code></td>
+<td><strong><code>0x8</code></strong></td>
+<td><code>GPIO_Mode_IPU</code> / <code>GPIO_Mode_IPD</code></td>
+</tr>
+<tr>
+<td>推挽输出 50MHz（对照）</td>
+<td><code>00</code></td>
+<td><code>11</code></td>
+<td><code>0011</code></td>
+<td><code>0x3</code></td>
+<td><code>GPIO_Mode_Out_PP</code></td>
+</tr>
+</tbody></table>
+<p>注意 <code>0x8</code> 这个编码<strong>只说了&quot;要上下拉&quot;，没说拉上还是拉下</strong>——这是最容易漏的一环，下一节单独讲。</p>
+<h3>1.3 上拉还是下拉，由 ODR 那一位决定</h3>
+<p>这是本课最该记住的一条：</p>
+<blockquote>
+<p><strong><code>CNF = 10</code> 只表示&quot;启用内部上下拉电阻&quot;；到底接 3.3V 还是接 GND，由 <code>ODR</code> 的对应位决定：<code>ODR = 1</code> → 上拉，<code>ODR = 0</code> → 下拉。</strong></p>
+</blockquote>
+<p>同一份 <code>0x8</code> 编码，靠 <code>ODR</code> 一位就变成两种完全相反的模式。标准库的 <code>GPIO_Init</code> 就是先改 <code>ODR</code>、再改 <code>CRL/CRH</code>：</p>
+<table>
+<thead>
+<tr>
+<th>库函数入参</th>
+<th>库内部先做的事</th>
+<th>再写的 4 位</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GPIO_Mode_IPU</code></td>
+<td><code>GPIOx-&gt;BSRR = 1 &lt;&lt; n</code>（把 ODR 那一位写 1）</td>
+<td><code>0x8</code></td>
+</tr>
+<tr>
+<td><code>GPIO_Mode_IPD</code></td>
+<td><code>GPIOx-&gt;BRR = 1 &lt;&lt; n</code>（把 ODR 那一位写 0）</td>
+<td><code>0x8</code></td>
+</tr>
+<tr>
+<td><code>GPIO_Mode_IN_FLOATING</code></td>
+<td>不动 <code>ODR</code></td>
+<td><code>0x4</code></td>
+</tr>
+</tbody></table>
+<p>所以<strong>上拉和下拉在 CRL 里长得一模一样</strong>，差别全在 ODR。手动改寄存器时若只写了 <code>0x8</code>、忘了配 ODR，模式就取决于复位值（<code>ODR</code> 复位为 0）——实际得到的是<strong>下拉输入</strong>。这正是&quot;我明明想配上拉，结果反了&quot;的常见原因。</p>
+<h3>1.4 手写寄存器版：不调库也能配出上拉输入</h3>
+<p>以 PB1 上拉输入为例，<code>GPIO_Init</code> 干的事等价于这四句：</p>
+<pre><code class="language-c">RCC-&gt;APB2ENR |= (1 &lt;&lt; 3);        /* ① 开 GPIOB 时钟（bit3） */
+
+GPIOB-&gt;BSRR   = (1 &lt;&lt; 1);        /* ② ODR1 = 1 → 将来是&quot;上拉&quot;（要下拉就改写成 BRR） */
+
+GPIOB-&gt;CRL &amp;= ~(0xF &lt;&lt; 4);       /* ③ 清 PB1 的 4 位（bit7~bit4） */
+GPIOB-&gt;CRL |=  (0x8 &lt;&lt; 4);       /* ④ CNF=10, MODE=00 → 上拉/下拉输入 */
+
+uint8_t level = (GPIOB-&gt;IDR &gt;&gt; 1) &amp; 0x1;   /* 读电平：1 松开，0 按下 */
+</code></pre>
+<p>三点解释：</p>
+<ol>
+<li><strong>位移怎么算</strong>：脚号 0<del>7 用 <code>CRL</code>、8</del>15 用 <code>CRH</code>，每脚 4 位，所以位移 = <code>(脚号 % 8) * 4</code>。PB1 → <code>(1 % 8) * 4 = 4</code>。</li>
+<li><strong>为什么先 <code>&amp;=</code> 再 <code>|=</code></strong>：一个寄存器装着 8 个脚的配置，直接 <code>=</code> 会把另外 7 个脚一起改掉。</li>
+<li><strong>顺序建议&quot;先 ODR、后 CRL&quot;</strong>：反过来会有一小段时间&quot;上下拉已生效、方向还没切&quot;，引脚状态不确定；有外部上拉时可能多耗一点电。肉眼看不出来，但手册上就是这么推荐的。</li>
+</ol>
+<h3>1.5 为什么按键一定要上拉或下拉</h3>
+<p>按键只是一片金属弹片，它<strong>只会&quot;接通&quot;和&quot;断开&quot;，不会产生电压</strong>。松开时它把引脚和任何东西都断开——引脚就是<strong>悬空</strong>的。</p>
+<p>悬空意味着输入阻抗高达 MΩ 级，此时引脚电平由<strong>漏电流、空气里的电磁干扰、你手指的感应电荷、电源纹波</strong>共同决定，读数在 0/1 之间随机跳。更糟的是悬空输入会让引脚内部的输入缓冲器长期停在&quot;半高&quot;状态，两只管子同时微导通，白白多耗几十 µA。</p>
+<p>给一个 30~50kΩ 的电阻把引脚&quot;默认&quot;接到 3.3V（上拉）或 GND（下拉），悬空就变成了确定的默认电平：</p>
+<table>
+<thead>
+<tr>
+<th>接法</th>
+<th>空闲读到</th>
+<th>按下读到</th>
+<th>程序判断</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>内部上拉 + 按键接 GND</td>
+<td>1</td>
+<td>0</td>
+<td>读到 0 = 按下（本课）</td>
+</tr>
+<tr>
+<td>内部下拉 + 按键接 3.3V</td>
+<td>0</td>
+<td>1</td>
+<td>读到 1 = 按下</td>
+</tr>
+</tbody></table>
 <hr>
 <h2 id="sec-2">2. 接线：一根线加一个按键</h2>
 <svg class="diagram" viewBox="0 0 460 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="按键接线：PB1 接按键一端，另一端接 GND，引脚内部上拉">
@@ -170,6 +321,22 @@
 </tr>
 </tbody></table>
 <p>现在先用延时法，够用且好理解。</p>
+<h3>3.1 抖动在电气上到底是什么</h3>
+<p>轻触按键内部是金属弹片压在两个触点上。按下的一瞬间，弹片不是&quot;啪&quot;一下贴住，而是<strong>弹跳着接触若干次</strong>才稳定，松开时同理。电气上表现为：</p>
+<ul>
+<li>引脚在 <strong>1 ↔ 0 之间快速来回跳变若干次</strong>，整个过程持续 <strong>0.5~20ms</strong>；</li>
+<li>每次接触的<strong>接触电阻都不一样</strong>（几十 Ω 到几 kΩ），所以波形上有毛刺、有台阶；</li>
+<li>弹片和导线的<strong>寄生电容</strong>会把跳变变成带尖峰的波形。</li>
+</ul>
+<p>关键在于速度差：STM32 主频 72MHz，<code>KEY_Read()</code> 一条指令几十纳秒就能读完一次电平，主循环空转时<strong>一秒内能把这段抖动采样上万次</strong>，于是&quot;按一次&quot;被读成&quot;按了很多次&quot;。注意引脚内部的施密特触发器只能把&quot;缓变的电压&quot;整成干净的 0/1，它<strong>不会</strong>帮你消除&quot;快速地反复跨过阈值&quot;这件事。</p>
+<p>为什么软件延时 10~20ms 有效：</p>
+<ol>
+<li>抖动总时长通常 <strong>≤ 10ms</strong>，等 10ms 后弹片已经稳定贴住（或完全分开）；</li>
+<li>第二次读到的就是<strong>稳定的、可信的电平</strong>；</li>
+<li>这 10ms 里程序什么都不做，所以中途读到的所有毛刺都被&quot;跳过去&quot;了。</li>
+</ol>
+<p>反过来看两个极端：延时太短（1ms）抖动还没结束；延时太长（100ms）虽然一定准，但按键反应明显迟钝、快按会丢键。</p>
+<p>另一种思路是硬件消抖：<strong>RC 低通 + 施密特触发器</strong>，把毛刺在进引脚之前就滤掉。本课不用，但要知道它存在——工业产品上两者常一起用。</p>
 <hr>
 <h2 id="sec-4">4. Keil 里文件放哪</h2>
 <table>
@@ -405,7 +572,147 @@ int main(void)
 <li><strong>为什么 <code>KEY_Read</code> 单独封一层？</strong> 以后换引脚、换成读寄存器位，只改这一处，调用它的地方不动。</li>
 </ul>
 </section>
-<h2 id="sec-6">6. 配错会看到什么</h2>
+<h2 id="sec-6">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>先看总表，再逐句拆：</p>
+<table>
+<thead>
+<tr>
+<th>标准库调用</th>
+<th>实际动作</th>
+<th>对应寄存器</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>RCC_APB2PeriphClockCmd(KEY_RCC, ENABLE)</code></td>
+<td><code>APB2ENR</code> 的 bit3 置 1</td>
+<td><code>RCC-&gt;APB2ENR</code></td>
+</tr>
+<tr>
+<td><code>GPIO_Init(KEY_PORT, &amp;结构体)</code> 配 <code>IPU</code></td>
+<td>先把 <code>ODR1</code> 置 1，再把 PB1 那 4 位写成 <code>0x8</code></td>
+<td><code>GPIOB-&gt;BSRR</code> + <code>GPIOB-&gt;CRL</code></td>
+</tr>
+<tr>
+<td><code>GPIO_ReadInputDataBit(KEY_PORT, KEY_PIN)</code></td>
+<td>取 <code>IDR</code> 的第 1 位</td>
+<td><code>GPIOB-&gt;IDR</code></td>
+</tr>
+<tr>
+<td><code>Delay_ms(10)</code></td>
+<td>空循环（以后换成 SysTick），完全不碰 GPIO</td>
+<td>无</td>
+</tr>
+<tr>
+<td><code>GPIO_SetBits</code> / <code>GPIO_ResetBits</code>（LED）</td>
+<td>往 <code>BSRR</code> 低 16 位 / <code>BRR</code> 写 1</td>
+<td><code>GPIOB-&gt;BSRR</code> / <code>GPIOB-&gt;BRR</code></td>
+</tr>
+<tr>
+<td><code>GPIO_ReadOutputDataBit</code>（<code>LED_Toggle</code> 里用）</td>
+<td>取 <code>ODR</code> 的第 0 位</td>
+<td><code>GPIOB-&gt;ODR</code></td>
+</tr>
+</tbody></table>
+<h3>第 1 句：<code>RCC_APB2PeriphClockCmd(KEY_RCC, ENABLE)</code></h3>
+<pre><code class="language-c">RCC-&gt;APB2ENR |= (1 &lt;&lt; 3);   /* KEY_RCC 是 GPIOB 时，实际就是这一句 */
+</code></pre>
+<ul>
+<li>为什么用 <code>|=</code>：<code>APB2ENR</code> 里还开着 GPIOA、AFIO 等别的位，直接赋值会把它们一起关掉。</li>
+<li>不写会怎样：后面写的 <code>CRL</code> <strong>被丢弃</strong>，引脚停在复位值（浮空输入）——于是按键既能&quot;偶尔按到&quot;，又会自己乱跳。</li>
+<li>PB0（LED）和 PB1（按键）<strong>是同一个端口，只需要开一次 GPIOB 时钟</strong>。<code>LED_Init()</code> 里已经开过一次，再开一次没有副作用（只是重复置 1）。</li>
+</ul>
+<h3>第 2 句：填结构体（结构体不碰硬件）</h3>
+<pre><code class="language-c">GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_IPU;      /* 上拉输入 */
+GPIO_InitStructure.GPIO_Pin   = KEY_PIN;            /* PB1 */
+GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;   /* 输入模式下无效 */
+</code></pre>
+<ul>
+<li><code>GPIO_Mode_IPU</code> → 库内部写 <code>CNF=10, MODE=00</code>，即 4 位 <code>0x8</code>；</li>
+<li><code>GPIO_Mode_IPD</code> → 同样写 <code>0x8</code>，<strong>区别只在 ODR</strong>（<code>IPD</code> 先把 <code>ODR</code> 那一位清 0）；</li>
+<li><code>GPIO_Mode_IN_FLOATING</code> → 写 <code>0x4</code>，且不动 <code>ODR</code>；</li>
+<li><code>GPIO_Speed</code> 只在输出模式下有意义（<code>MODE != 00</code> 时才用得上），输入模式填什么都不影响引脚，留着只为让结构体成员都有值。</li>
+</ul>
+<h3>第 3 句：<code>GPIO_Init(KEY_PORT, &amp;GPIO_InitStructure)</code></h3>
+<p>等价的手写版（1.4 节已给全，这里再贴一次）：</p>
+<pre><code class="language-c">GPIOB-&gt;BSRR = (1 &lt;&lt; 1);        /* ODR1 = 1：选上拉 */
+GPIOB-&gt;CRL &amp;= ~(0xF &lt;&lt; 4);     /* 清 PB1 的 4 位 */
+GPIOB-&gt;CRL |=  (0x8 &lt;&lt; 4);     /* CNF=10, MODE=00 */
+</code></pre>
+<ul>
+<li><strong><code>GPIO_Init</code> 会同时改两个寄存器</strong>（<code>ODR</code> 和 <code>CRL</code>）。很多人以为它只改 <code>CRL</code>，自己手写时&quot;抄了一半&quot;，结果上拉变成了下拉。</li>
+<li>配错会怎样：写成 <code>IPD</code>（<code>ODR1 = 0</code>）→ 松开读到 0、按下也读到 0 → 程序以为&quot;一直按着&quot;，一上电就不停切换。</li>
+</ul>
+<h3>第 4 句：<code>GPIO_ReadInputDataBit(KEY_PORT, KEY_PIN)</code></h3>
+<pre><code class="language-c">return (uint8_t)((GPIOB-&gt;IDR &gt;&gt; 1) &amp; 0x01);
+</code></pre>
+<ul>
+<li>读的是 <code>IDR</code>（输入数据寄存器），<strong>不是 <code>ODR</code></strong>。读 <code>ODR</code> 拿到的是&quot;我要输出什么&quot;；输入模式下它表示上下拉选择，跟按键一点关系都没有。</li>
+<li>返回类型是 <code>uint8_t</code>，只有 0 或 1。</li>
+<li>写错会怎样：误用 <code>GPIO_ReadOutputDataBit()</code> → 上拉时 <code>ODR1</code> 恒为 1 → <strong>永远读不到按下</strong>，现象和&quot;接错线&quot;一模一样。</li>
+</ul>
+<h3>第 5 句：<code>KEY_Scan()</code> 里的五个动作</h3>
+<pre><code class="language-c">static uint8_t key_up = 1;          /* ① 记住&quot;上一次是不是松开&quot; */
+if (key_up &amp;&amp; KEY_Read() == 0)      /* ② 只在&quot;松开→按下&quot;这一下进入 */
+{
+    Delay_ms(10);                   /* ③ 等抖动结束 */
+    key_up = 0;                     /* ④ 锁存：本轮已处理，按住不再触发 */
+    if (KEY_Read() == 0) return 1;  /* ⑤ 二次确认 */
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>动作</th>
+<th>目的</th>
+<th>少了它会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>① <code>static key_up</code></td>
+<td>在两次调用之间记住状态</td>
+<td>按住不放时每轮都返回 1，灯狂闪</td>
+</tr>
+<tr>
+<td>② <code>key_up &amp;&amp; 读到 0</code></td>
+<td>只在<strong>边沿</strong>触发</td>
+<td>变成&quot;电平触发&quot;，按住就连发</td>
+</tr>
+<tr>
+<td>③ <code>Delay_ms(10)</code></td>
+<td>跳过 5~20ms 的弹跳</td>
+<td>一次按键被读成好几次</td>
+</tr>
+<tr>
+<td>④ <code>key_up = 0</code></td>
+<td>锁存&quot;已处理&quot;</td>
+<td>同一次按下里会重复进入</td>
+</tr>
+<tr>
+<td>⑤ 第二次读</td>
+<td>确认 10ms 后仍是低</td>
+<td>一个毛刺就误触发</td>
+</tr>
+</tbody></table>
+<p><code>Delay_ms(10)</code> 期间 CPU 在空转、什么都不能干（阻塞）。所以 10ms 是&quot;消抖可靠&quot;和&quot;主循环响应&quot;的折中，不是随便取的数。</p>
+<h3>第 6 句：<code>LED_Toggle()</code> 为什么&quot;读 ODR 再写回&quot;</h3>
+<pre><code class="language-c">uint8_t level = GPIO_ReadOutputDataBit(LED_PORT, LED_PIN);   /* 读 ODR 第 0 位 */
+GPIO_WriteBit(LED_PORT, LED_PIN, (BitAction)(1 - level));    /* 写 BSRR 或 BRR */
+</code></pre>
+<ul>
+<li>这里读 <code>ODR</code> 是<strong>对的</strong>——翻灯要的是&quot;我原来输出什么&quot;，不是引脚电平；</li>
+<li>对比记忆：<strong>按键读 <code>IDR</code>，翻灯读 <code>ODR</code></strong>。两个函数名很像、用途完全不同，这是本课最容易混的一处；</li>
+<li>写错会怎样：把 <code>GPIO_ReadOutputDataBit</code> 换成 <code>GPIO_ReadInputDataBit</code>，推挽输出时引脚电平等于输出电平，灯还能翻；一旦 LED 接法让两者不一致（开漏 + 外部上拉、引脚被外部拉低），翻转就会乱。</li>
+</ul>
+<h3>第 7 句：<code>main()</code> 里为什么先 LED 后按键</h3>
+<pre><code class="language-c">LED_Init();     /* 先让灯有个确定状态（灭） */
+KEY_Init();     /* 再配按键 */
+while (1) Key_App_Task();
+</code></pre>
+<ul>
+<li>两者互不依赖，顺序不影响功能；但<strong>先初始化输出、后初始化输入</strong>是好习惯：上电瞬间灯就有确定状态，不会出现&quot;按键先配好、灯还没配，手一碰就亮&quot;的错觉。</li>
+<li><code>while (1)</code> 里只有一句，说明&quot;驱动&quot;和&quot;业务&quot;已经分开：<code>KEY_Scan()</code> 管电平与消抖，<code>Key_App_Task()</code> 管&quot;按下要干什么&quot;。</li>
+</ul>
+<h2 id="sec-7">6. 配错会看到什么</h2>
 <table>
 <thead>
 <tr>
@@ -451,7 +758,7 @@ int main(void)
 </tr>
 </tbody></table>
 <hr>
-<h2 id="sec-7">7. 练习</h2>
+<h2 id="sec-8">7. 练习</h2>
 
 <section class="callout exercise"><h3 class="callout-title">练习 1：按住亮、松开灭</h3><p>不要&quot;翻转&quot;，改成按住时亮、松开时灭。代码怎么写？</p>
 </section>

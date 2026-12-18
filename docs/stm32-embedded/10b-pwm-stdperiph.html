@@ -23,10 +23,13 @@
     <span class="badge ghost">80 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 先说清楚：PWM 就是&amp;quot;开关得足够快&amp;quot;</a></li><li><a href="#sec-2">2. 定时器是怎么&amp;quot;造&amp;quot;出 PWM 的</a></li><li><a href="#sec-3">3. 算参数：要 1kHz，PSC 和 ARR 填多少</a></li><li><a href="#sec-4">4. 接线：三根线，接错灯不亮</a></li><li><a href="#sec-5">5. 在 Keil 里建文件：这一课放在哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">7. 配错会看到什么（照着表查）</a></li><li><a href="#sec-8">8. 同一个 PWM，换成舵机</a></li><li><a href="#sec-9">9. 练习</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 先说清楚：PWM 就是&amp;quot;开关得足够快&amp;quot;</a></li><li><a href="#sec-2">2. 定时器是怎么&amp;quot;造&amp;quot;出 PWM 的</a></li><li><a href="#sec-3">3. 算参数：要 1kHz，PSC 和 ARR 填多少</a></li><li><a href="#sec-4">4. 接线：三根线，接错灯不亮</a></li><li><a href="#sec-5">5. 在 Keil 里建文件：这一课放在哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-8">7. 配错会看到什么（照着表查）</a></li><li><a href="#sec-9">8. 同一个 PWM，换成舵机</a></li><li><a href="#sec-10">9. 练习</a></li></ol></nav>
   <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：用一个引脚输出任意占空比的方波；由目标频率反算出 PSC 和 ARR；把占空比按 0~100 连续变化，做出呼吸灯；知道 PA0 配错成普通输出时为什么波形出不来。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（TIM2 的计数时钟为什么是 72MHz、CCMR1/CCER/CCR1 三个寄存器怎么拼出波形、CNT 与 CCR 比较的时序、占空比公式）、接线、每个函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>先看三个最常见的现象，本课就是解决它们：</p>
 <ul>
@@ -61,6 +64,200 @@
 <p>所以 <code>CCR</code> 就是&quot;一个周期里亮多久&quot;：<code>ARR = 99</code> 时，<code>CCR = 25</code> 就是 25%。</p>
 <p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>频率</mtext><mo>=</mo><mfrac><mrow><mn>72</mn><mtext> </mtext><mn>000</mn><mtext> </mtext><mn>000</mn></mrow><mrow><mo stretchy="false">(</mo><mi>P</mi><mi>S</mi><mi>C</mi><mo>+</mo><mn>1</mn><mo stretchy="false">)</mo><mo>×</mo><mo stretchy="false">(</mo><mi>A</mi><mi>R</mi><mi>R</mi><mo>+</mo><mn>1</mn><mo stretchy="false">)</mo></mrow></mfrac><mspace width="2em"/><mtext>占空比</mtext><mo>=</mo><mfrac><mrow><mi>C</mi><mi>C</mi><mi>R</mi></mrow><mrow><mi>A</mi><mi>R</mi><mi>R</mi><mo>+</mo><mn>1</mn></mrow></mfrac></mrow><annotation encoding="application/x-tex">\text{频率} = \frac{72\,000\,000}{(PSC+1)\times(ARR+1)} \qquad \text{占空比} = \frac{CCR}{ARR+1}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord text"><span class="mord cjk_fallback">频率</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.2574em;vertical-align:-0.936em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3214em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.07153em;">PSC</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord">1</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mopen">(</span><span class="mord mathnormal">A</span><span class="mord mathnormal" style="margin-right:0.00773em;">RR</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord">1</span><span class="mclose">)</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">72</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.936em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:2em;"></span><span class="mord text"><span class="mord cjk_fallback">占空比</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.1297em;vertical-align:-0.7693em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3603em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal">A</span><span class="mord mathnormal" style="margin-right:0.00773em;">RR</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord">1</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.00773em;">CCR</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.7693em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span></p>
 <p>分母是 <code>ARR+1</code>，因为一个周期包含 0~99 共 100 个数，不是 99 个。</p>
+<h3>2.1 TIM2 在 APB1 上，计数时钟却是 72MHz</h3>
+<p>TIM2 挂在 <strong>APB1</strong>。按 72MHz 主频的标准配置，APB1 预分频 = 2，所以 <code>PCLK1 = 36MHz</code>。但定时器的计数时钟不是 36MHz，而是 <strong>72MHz</strong>：</p>
+<blockquote>
+<p>参考手册的规则：<strong>APB 预分频系数 ≠ 1 时，该总线上定时器的时钟 = PCLK × 2</strong>；预分频 = 1 时，定时器时钟 = PCLK。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>定时器</th>
+<th>挂在</th>
+<th>总线时钟</th>
+<th>计数时钟</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>TIM2/3/4/5/6/7</td>
+<td>APB1（÷2）</td>
+<td>36MHz</td>
+<td><strong>72MHz</strong></td>
+</tr>
+<tr>
+<td>TIM1/TIM8</td>
+<td>APB2（÷1）</td>
+<td>72MHz</td>
+<td>72MHz</td>
+</tr>
+</tbody></table>
+<p>所以公式里写 <strong>72 000 000</strong> 是对的。如果误按 36MHz 算，<code>PSC = 720−1</code> 就会被算成 <code>PSC = 360−1</code>，实际计数频率变成设计的 2 倍，输出频率也跟着翻倍（1kHz 变成 2kHz）——&quot;示波器量出来差 2 倍&quot;多半栽在这里。</p>
+<p>另外记一句：TIM2~TIM5 都是 <strong>16 位</strong>定时器，<code>PSC</code>、<code>ARR</code>、<code>CCR</code> 最大都只能到 65535。</p>
+<h3>2.2 三个寄存器拼出波形：CCMR1、CCER、CCR1</h3>
+<p>定时器把&quot;比较结果&quot;送到引脚，靠的是这三处配置（TIM2 的通道 1）：</p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>位</th>
+<th>含义</th>
+<th>本课的值</th>
+<th>标准库成员</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>TIM2_CCMR1</code></td>
+<td><code>CC1S[1:0]</code> = bit1~0</td>
+<td>通道 1 的用途：<code>00</code> = 输出</td>
+<td><code>00</code></td>
+<td>库内部清 0</td>
+</tr>
+<tr>
+<td><code>TIM2_CCMR1</code></td>
+<td><code>OC1M[2:0]</code> = bit6~4</td>
+<td>输出比较模式：<code>110</code> = PWM 模式 1，<code>111</code> = PWM 模式 2</td>
+<td><strong><code>110</code></strong></td>
+<td><code>TIM_OCMode_PWM1</code></td>
+</tr>
+<tr>
+<td><code>TIM2_CCMR1</code></td>
+<td><code>OC1PE</code> = bit3</td>
+<td><code>CCR1</code> 预装载使能（1 = 下个更新事件才生效）</td>
+<td><code>0</code></td>
+<td>需另调 <code>TIM_OC1PreloadConfig</code></td>
+</tr>
+<tr>
+<td><code>TIM2_CCER</code></td>
+<td><code>CC1E</code> = bit0</td>
+<td><code>1</code> = 打开通道 1 输出</td>
+<td><strong><code>1</code></strong></td>
+<td><code>TIM_OutputState_Enable</code></td>
+</tr>
+<tr>
+<td><code>TIM2_CCER</code></td>
+<td><code>CC1P</code> = bit1</td>
+<td><code>0</code> = 高电平是有效电平，<code>1</code> = 低电平有效</td>
+<td><strong><code>0</code></strong></td>
+<td><code>TIM_OCPolarity_High</code></td>
+</tr>
+<tr>
+<td><code>TIM2_CCR1</code></td>
+<td>16 位</td>
+<td>与 <code>CNT</code> 比较的那个数</td>
+<td><code>0</code>（运行时改）</td>
+<td><code>TIM_Pulse</code> / <code>TIM_SetCompare1</code></td>
+</tr>
+</tbody></table>
+<p><strong><code>OC1M</code> 和 <code>CC1P</code> 是两件事，别混</strong>（这是本课最容易搞错的地方）：</p>
+<ul>
+<li><code>OC1M</code> 决定&quot;<strong>周期的哪一段算有效</strong>&quot;：PWM 模式 1 = <code>CNT &lt; CCR</code> 那段算有效；PWM 模式 2 = 反过来，<code>CNT ≥ CCR</code> 才算有效。</li>
+<li><code>CC1P</code> 决定&quot;<strong>有效到底对应高电平还是低电平</strong>&quot;：<code>CC1P = 0</code> 有效 = 高，<code>CC1P = 1</code> 有效 = 低。</li>
+</ul>
+<p>两个一起，才有最终的波形。本课 <code>PWM1 + High</code> → <code>CNT &lt; CCR</code> 时输出高，灯亮。</p>
+<p>手写寄存器版（<code>TIM_OC1Init</code> 干的事）：</p>
+<pre><code class="language-c">TIM2-&gt;CCMR1 &amp;= ~(0x7 &lt;&lt; 4);     /* 清 OC1M */
+TIM2-&gt;CCMR1 |=  (0x6 &lt;&lt; 4);     /* OC1M = 110：PWM 模式 1 */
+TIM2-&gt;CCMR1 &amp;= ~0x3;            /* CC1S = 00：通道 1 作输出 */
+TIM2-&gt;CCER  |=  (1 &lt;&lt; 0);       /* CC1E = 1：使能通道 1 输出 */
+TIM2-&gt;CCER  &amp;= ~(1 &lt;&lt; 1);       /* CC1P = 0：高电平有效 */
+TIM2-&gt;CCR1   = 25;              /* 比较值：25% 占空比 */
+</code></pre>
+<p>注意 <code>CC1E</code>：它不开，计数器照跑、<code>CCR1</code> 照比较，但<strong>波形一个都送不到引脚</strong>，现象和&quot;引脚没配成复用&quot;一模一样。</p>
+<h3>2.3 为什么 CNT &lt; CCR 时输出高：看锯齿和水平线</h3>
+<p><code>CNT</code> 是锯齿波（上计数），<code>CCR</code> 是一条水平线，两者的交点就是电平翻转的时刻：</p>
+<pre><code>CNT 的值（上计数，ARR = 99）
+
+ 99 ┤      ╱│      ╱│      ╱│
+    │     ╱ │     ╱ │     ╱ │
+ 25 ┤────╱──┼────╱──┼────╱──┼────  ← CCR = 25（一条水平线）
+    │   ╱   │   ╱   │   ╱   │
+  0 ┼──╱────┴──╱────┴──╱────┴───→ 时间
+       ↑       ↑       ↑
+       CNT 回 0，产生一次更新事件
+</code></pre>
+<p><code>CNT</code> 在水平线<strong>下方</strong>的时间段，就是&quot;亮&quot;的时间段。把它翻译成引脚波形：</p>
+<pre><code>PA0（PWM 模式 1 + 高电平有效）
+
+      ┌──┐      ┌──┐      ┌──┐
+      │  │      │  │      │  │
+──────┘  └──────┘  └──────┘  └──────
+      │25│  75   │
+      └亮┘└──灭──┘
+</code></pre>
+<p>逐个计数点看一遍最清楚（<code>ARR = 99</code>、<code>CCR = 25</code>）：</p>
+<table>
+<thead>
+<tr>
+<th><code>CNT</code> 走到</th>
+<th>与 <code>CCR</code> 比较</th>
+<th>PWM1 模式输出</th>
+<th>本课（高电平点亮）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0 → 24</td>
+<td><code>CNT &lt; CCR</code></td>
+<td><strong>有效电平</strong></td>
+<td>高 → 灯亮</td>
+</tr>
+<tr>
+<td>25 → 99</td>
+<td><code>CNT ≥ CCR</code></td>
+<td>无效电平</td>
+<td>低 → 灯灭</td>
+</tr>
+<tr>
+<td>数到 99 后再来一个脉冲</td>
+<td><code>CNT</code> 回 0</td>
+<td>重新开始</td>
+<td>灯又亮</td>
+</tr>
+</tbody></table>
+<p>所以一个周期里&quot;亮&quot;占 25 个计数、&quot;灭&quot;占 75 个计数——改变 <code>CCR</code> 就是上下移动那条水平线：线越低，亮的时间越短；线升到 <code>ARR</code> 以上，就一直亮。</p>
+<h3>2.4 占空比为什么除以 ARR+1</h3>
+<p><code>CNT</code> 的一个完整周期取到的值是 <strong>0, 1, 2, …, ARR</strong>，一共 <code>ARR+1</code> 个计数点，每个点停留一个计数脉冲的时间 <code>T_cnt</code>。</p>
+<ul>
+<li>周期 = <code>(ARR+1) × T_cnt</code></li>
+<li>高电平时间 = <code>CCR × T_cnt</code>（<code>CNT</code> 取 0 ~ CCR−1 这 CCR 个点）</li>
+<li>占空比 = <code>CCR × T_cnt / ((ARR+1) × T_cnt)</code> = <strong><code>CCR / (ARR+1)</code></strong></li>
+</ul>
+<p>三个边界值验证一下：</p>
+<table>
+<thead>
+<tr>
+<th><code>CCR</code></th>
+<th>占空比</th>
+<th>引脚</th>
+<th>灯</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>0</code></td>
+<td>0%</td>
+<td>恒低</td>
+<td>全灭</td>
+</tr>
+<tr>
+<td><code>25</code></td>
+<td>25/100 = 25%</td>
+<td>25% 高</td>
+<td>微亮</td>
+</tr>
+<tr>
+<td><code>100</code>（= ARR+1）</td>
+<td>100%</td>
+<td>恒高（<code>CNT</code> 最大只有 99，永远 &lt; 100）</td>
+<td>最亮</td>
+</tr>
+<tr>
+<td><code>120</code>（&gt; ARR+1）</td>
+<td>逻辑上 &gt; 100%，实际仍是恒高</td>
+<td>恒高</td>
+<td>最亮，不会更亮</td>
+</tr>
+</tbody></table>
+<p><strong>除以 <code>ARR+1</code> 而不是 <code>ARR</code></strong>，就是因为&quot;0 也算一个点&quot;。如果 <code>ARR = 99</code> 却按 <code>/99</code> 算，<code>CCR = 99</code> 会算出 100%，但实际只有 99/100 = 99%——差一点点，示波器一扫就露。</p>
+<p>顺带把&quot;平均电压&quot;也算清楚：<code>V_avg = 3.3V × 占空比</code>。这就是万用表量 PA0 时 <code>CCR = 50</code> 读到约 1.65V 的原因（万用表测的是平均值，不是峰值）。</p>
 <hr>
 <h2 id="sec-3">3. 算参数：要 1kHz，PSC 和 ARR 填多少</h2>
 <p>先定 ARR，再算 PSC，是最省事的顺序：</p>
@@ -385,7 +582,193 @@ int main(void)
 <li><strong>为什么占空比用 <code>uint8_t</code> 并在驱动里限幅？</strong> 上层只管传 0~100，越界在驱动里挡掉，不会因为一次手误就写成恒亮。</li>
 </ul>
 </section>
-<h2 id="sec-7">7. 配错会看到什么（照着表查）</h2>
+<h2 id="sec-7">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>先看总表，再逐句拆：</p>
+<table>
+<thead>
+<tr>
+<th>标准库调用</th>
+<th>实际动作</th>
+<th>对应寄存器</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM2, ENABLE)</code></td>
+<td><code>APB1ENR</code> 的 bit0 置 1</td>
+<td><code>RCC-&gt;APB1ENR</code></td>
+</tr>
+<tr>
+<td><code>RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE)</code></td>
+<td><code>APB2ENR</code> 的 bit2 置 1</td>
+<td><code>RCC-&gt;APB2ENR</code></td>
+</tr>
+<tr>
+<td><code>GPIO_Init(GPIOA, &amp;结构体)</code> 配 <code>AF_PP</code></td>
+<td>PA0 那 4 位写 <code>0xB</code>（<code>CNF=10, MODE=11</code>）</td>
+<td><code>GPIOA-&gt;CRL</code></td>
+</tr>
+<tr>
+<td><code>TIM_InternalClockConfig(TIM2)</code></td>
+<td><code>SMCR</code> 的 <code>SMS = 000</code></td>
+<td><code>TIM2-&gt;SMCR</code></td>
+</tr>
+<tr>
+<td><code>TIM_TimeBaseInit(TIM2, &amp;结构体)</code></td>
+<td>写 <code>PSC</code>、<code>ARR</code>、<code>CR1</code>，末尾 <code>EGR = UG</code></td>
+<td><code>TIM2-&gt;PSC / ARR / CR1 / EGR</code></td>
+</tr>
+<tr>
+<td><code>TIM_OCStructInit(&amp;结构体)</code></td>
+<td><strong>只填内存，不碰任何寄存器</strong></td>
+<td>无</td>
+</tr>
+<tr>
+<td><code>TIM_OC1Init(TIM2, &amp;结构体)</code></td>
+<td>写 <code>CCMR1</code>（<code>OC1M</code>、<code>CC1S</code>）、<code>CCER</code>（<code>CC1E</code>、<code>CC1P</code>）、<code>CCR1</code></td>
+<td><code>TIM2-&gt;CCMR1 / CCER / CCR1</code></td>
+</tr>
+<tr>
+<td><code>TIM_Cmd(TIM2, ENABLE)</code></td>
+<td><code>CR1</code> 的 <code>CEN</code> 置 1</td>
+<td><code>TIM2-&gt;CR1</code></td>
+</tr>
+<tr>
+<td><code>TIM_SetCompare1(TIM2, duty)</code></td>
+<td>直接写 <code>CCR1</code></td>
+<td><code>TIM2-&gt;CCR1</code></td>
+</tr>
+</tbody></table>
+<h3>第 1~2 句：两个时钟，一个都不能少</h3>
+<pre><code class="language-c">RCC-&gt;APB1ENR |= (1 &lt;&lt; 0);    /* bit0 = TIM2EN */
+RCC-&gt;APB2ENR |= (1 &lt;&lt; 2);    /* bit2 = GPIOAEN */
+</code></pre>
+<ul>
+<li><strong>TIM2 在 APB1、GPIOA 在 APB2</strong>，分属两条总线，必须开两次。只开 TIM2 不开 GPIOA：定时器跑得好好的，但引脚停在浮空输入，波形出不来（连万用表都量不到）。</li>
+<li>只开 GPIOA 不开 TIM2：可写 <code>CR1</code>/<code>ARR</code> 无效，<code>CNT</code> 一动不动，<code>CCR</code> 怎么改引脚都没反应。</li>
+<li>两处都用 <code>|=</code>：同一寄存器里还开着别的外设。</li>
+</ul>
+<h3>第 3 句：<code>GPIO_Init</code> 配成复用推挽</h3>
+<pre><code class="language-c">GPIOA-&gt;CRL &amp;= ~(0xF &lt;&lt; 0);   /* 清 PA0 的 4 位（bit3~bit0） */
+GPIOA-&gt;CRL |=  (0xB &lt;&lt; 0);   /* CNF=10, MODE=11 → 复用推挽，50MHz */
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>4 位值</th>
+<th>PA0 由谁控制</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GPIO_Mode_AF_PP</code>（本课）</td>
+<td><code>0xB</code></td>
+<td><strong>由 TIM2 的通道 1 控制</strong></td>
+</tr>
+<tr>
+<td><code>GPIO_Mode_Out_PP</code></td>
+<td><code>0x3</code></td>
+<td>由 <code>GPIOA-&gt;ODR</code> 控制</td>
+</tr>
+<tr>
+<td><code>GPIO_Mode_IN_FLOATING</code>（复位值）</td>
+<td><code>0x4</code></td>
+<td>谁也不控，悬空</td>
+</tr>
+</tbody></table>
+<ul>
+<li>&quot;复用&quot;（Alternate Function）的含义就是：<strong>把这个引脚从 GPIO 外设手里交给片上外设</strong>（这里是 TIM2）。所以必须 <code>AF_PP</code>，写 <code>Out_PP</code> 时定时器再努力也送不到引脚——这就是本课第一大坑。</li>
+<li>为什么用<strong>推挽</strong>而不是开漏：PWM 要主动输出高电平去点亮 LED，开漏只能拉低。</li>
+</ul>
+<h3>第 4~6 句：时基（决定频率）</h3>
+<pre><code class="language-c">TIM2-&gt;ARR = 100 - 1;    /* 99：一个周期 100 个计数点 */
+TIM2-&gt;PSC = 720 - 1;    /* 719：72MHz / 720 = 100kHz */
+TIM2-&gt;CR1 里的 DIR = 0; /* 向上计数 */
+TIM2-&gt;EGR  = UG;        /* 立即装载 PSC，CNT 清 0（顺带置 UIF） */
+</code></pre>
+<ul>
+<li>频率 = <code>72MHz / 720 / 100 = 1kHz</code>，周期 1ms。1kHz 远高于人眼能分辨的闪烁频率（约 60Hz），所以看到的是&quot;连续亮度&quot;而不是&quot;闪&quot;。</li>
+<li><strong>先定 <code>ARR</code> 再算 <code>PSC</code></strong> 是本课的取巧：<code>ARR = 99</code> 让 <code>CCR</code> 直接等于百分比，省掉一层换算。</li>
+<li><code>TIM_ClockDivision</code>（<code>CKD</code>）是给输入滤波/死区用的，<strong>不影响计数频率</strong>，别拿它当分频。</li>
+<li><code>EGR = UG</code> 会让 <code>UIF</code> 置 1——本课不用定时器中断，所以没影响；但如果哪天给 TIM2 开了更新中断，记得在使能前清一次标志。</li>
+</ul>
+<h3>第 7 句：<code>TIM_OCStructInit(&amp;TIM_OCInitStructure)</code></h3>
+<pre><code class="language-c">/* 这一句一行寄存器都不写，只把结构体填成安全默认值 */
+</code></pre>
+<ul>
+<li>局部结构体不初始化时，成员是<strong>栈上的随机值</strong>。如果随机值让 <code>TIM_OutputState</code> 恰好是&quot;关&quot;，通道就不开，波形为零；让它恰好是 <code>PWM2</code>，亮灭就反过来。</li>
+<li>默认值里 <code>TIM_Pulse = 0</code>、<code>TIM_OutputState = Disable</code>、<code>TIM_OCMode = Timing</code>，都是&quot;先别动&quot;的意思，然后你再逐项覆盖。</li>
+<li>这也是&quot;代码一模一样、换台电脑现象就变&quot;的经典原因——未初始化的栈内容不同。</li>
+</ul>
+<h3>第 8 句：<code>TIM_OC1Init(TIM2, &amp;TIM_OCInitStructure)</code></h3>
+<pre><code class="language-c">TIM2-&gt;CCMR1 &amp;= ~(0x7 &lt;&lt; 4);  TIM2-&gt;CCMR1 |= (0x6 &lt;&lt; 4);  /* OC1M = 110：PWM1 */
+TIM2-&gt;CCMR1 &amp;= ~0x3;                                     /* CC1S = 00：输出 */
+TIM2-&gt;CCER  |=  (1 &lt;&lt; 0);                                /* CC1E = 1：开通道 */
+TIM2-&gt;CCER  &amp;= ~(1 &lt;&lt; 1);                                /* CC1P = 0：高有效 */
+TIM2-&gt;CCR1   = 0;                                        /* TIM_Pulse */
+</code></pre>
+<p>四个参数各管一件事：</p>
+<table>
+<thead>
+<tr>
+<th>结构体成员</th>
+<th>写进哪</th>
+<th>写错的现象</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>TIM_OCMode = PWM1</code></td>
+<td><code>CCMR1.OC1M = 110</code></td>
+<td>改成 <code>PWM2</code>：亮的时间段整个反过来（占空比 25% 变成 75% 亮）</td>
+</tr>
+<tr>
+<td><code>TIM_OCPolarity = High</code></td>
+<td><code>CCER.CC1P = 0</code></td>
+<td>改成 <code>Low</code>：占空比越大反而越暗</td>
+</tr>
+<tr>
+<td><code>TIM_OutputState = Enable</code></td>
+<td><code>CCER.CC1E = 1</code></td>
+<td>改成 <code>Disable</code>：完全没有波形，和&quot;引脚没配成复用&quot;一个现象</td>
+</tr>
+<tr>
+<td><code>TIM_Pulse = 0</code></td>
+<td><code>CCR1 = 0</code></td>
+<td>写成 100：一上电就最亮，没有&quot;从暗开始&quot;的过程</td>
+</tr>
+</tbody></table>
+
+<section class="callout note"><h3 class="callout-title">一个可以更严谨的地方（不改本课代码也能跑）</h3><p>本课没有调用 <code>TIM_OC1PreloadConfig(TIM2, TIM_OCPreload_Enable)</code>，所以 <code>OC1PE = 0</code>：<code>TIM_SetCompare1()</code> 写进 <code>CCR1</code> 的值<strong>立刻生效</strong>。如果正好在 <code>CNT</code> 已经越过旧 <code>CCR</code> 的那个周期里改值，这一个周期的高电平宽度会异常（出现一次&quot;毛刺周期&quot;）。呼吸灯每 10ms 才改一步，肉眼完全看不出来；要做精密 PWM（比如驱动电机）时，打开预装载让新值在下一个更新事件统一生效。</p>
+</section>
+<h3>第 9 句：<code>TIM_Cmd(TIM2, ENABLE)</code></h3>
+<pre><code class="language-c">TIM2-&gt;CR1 |= 0x01;    /* CEN = 1 */
+</code></pre>
+<ul>
+<li>前面所有配置都只是&quot;摆姿势&quot;，<code>CEN = 1</code> 之后 <code>CNT</code> 才开始跑，引脚才开始有波形。</li>
+<li>漏了它：<code>CCR</code> 改了没反应、引脚一直是低电平——和&quot;忘了配复用&quot;很像，但 <code>CC1E</code> 是开着的，用示波器看是<strong>一条直线而不是浮空</strong>。</li>
+</ul>
+<h3>第 10 句：<code>PWM_SetDuty()</code> 为什么先限幅</h3>
+<pre><code class="language-c">if (duty &gt; 100) duty = 100;      /* duty 是 uint8_t，最大 255 */
+TIM2-&gt;CCR1 = duty;               /* 等价于 TIM_SetCompare1(TIM2, duty) */
+</code></pre>
+<ul>
+<li><code>TIM_SetCompare1()</code> 只做一件事：<code>TIM2-&gt;CCR1 = compare</code>，它<strong>不会检查范围</strong>。</li>
+<li><code>CCR1 &gt; ARR+1</code> 时占空比已经是 100%，再大也没用（灯不会更亮），但会让&quot;占空比&quot;这个概念失真；如果以后把 <code>ARR</code> 改小（比如 <code>ARR = 49</code>），<code>CCR = 80</code> 就已经恒亮了。</li>
+<li>限幅放在<strong>驱动层</strong>而不是业务层：<code>Breath_Task()</code> 只管&quot;下一步该多少&quot;，越界责任由 <code>PWM_SetDuty()</code> 兜住。</li>
+</ul>
+<h3><code>Breath_Task()</code> 的节奏是怎么来的</h3>
+<pre><code class="language-c">PWM_SetDuty(duty);      /* 写 CCR1 */
+Delay_ms(10);           /* 停 10ms 再走下一步 */
+if (duty &gt;= 100) step = -1;
+if (duty == 0)   step = 1;
+duty += step;           /* 0→1→…→100→99→…→0 */
+</code></pre>
+<ul>
+<li>0 到 100 共 101 步，每步 10ms，一上一下约 <strong>2 秒</strong>一个呼吸周期；想快就把 <code>Delay_ms(10)</code> 改小。</li>
+<li><code>step</code> 用 <code>int8_t</code> 而不是 <code>uint8_t</code>：要能表示 −1，<code>uint8_t</code> 存不下负数。</li>
+<li><code>duty + step</code> 在 C 里会提升成 <code>int</code> 再算，最后强转回 <code>uint8_t</code>，所以不会在 0 处&quot;回绕成 255&quot;——前提是 <code>step</code> 在边界已经被翻过来了（上面两行 <code>if</code> 就是干这个的）。</li>
+<li><code>static</code> 是必须的：函数返回后局部变量消失，<code>duty</code>/<code>step</code> 要跨调用记住，才能一步步往上走。</li>
+</ul>
+<h2 id="sec-8">7. 配错会看到什么（照着表查）</h2>
 <table>
 <thead>
 <tr>
@@ -422,16 +805,16 @@ int main(void)
 <tr>
 <td>灯在闪，不是渐变</td>
 <td><code>Delay_ms(10)</code> 写成了 200 之类</td>
-<td>一步 10ms，100 步刚好 1 秒</td>
+<td>一步 10ms：走完 0→100 约 1 秒，一上一下约 2 秒</td>
 </tr>
 <tr>
 <td>频率不对（示波器量出来差 10 倍）</td>
-<td>PSC 或 ARR 少减了 1</td>
-<td>记住：填进去的值 = 想要的次数 − 1</td>
+<td>PSC 或 ARR <strong>少写/多写了一位</strong>（比如 <code>719</code> 写成 <code>71</code>），或误按 36MHz 算</td>
+<td>记住：填进去的值 = 想要的次数 − 1。<strong>少减 1 只差 0.1% 左右，量不出来</strong>，差 10 倍一定是位数或时钟源错了</td>
 </tr>
 </tbody></table>
 <hr>
-<h2 id="sec-8">8. 同一个 PWM，换成舵机</h2>
+<h2 id="sec-9">8. 同一个 PWM，换成舵机</h2>
 <p>舵机要 <strong>50Hz、高电平 0.5~2.5ms</strong>：</p>
 <ul>
 <li>计数频率：50Hz × 20000 = 1MHz → <code>PSC = 72 - 1 = 71</code></li>
@@ -443,7 +826,7 @@ int main(void)
 <section class="callout warn"><h3 class="callout-title">舵机别用板子的 5V 直接带</h3><p>舵机堵转电流能到几百 mA，会把你板子的 5V 拉垮（现象：一转身单片机就复位）。电源单独给，<strong>GND 必须和板子共地</strong>。</p>
 </section>
 <hr>
-<h2 id="sec-9">9. 练习</h2>
+<h2 id="sec-10">9. 练习</h2>
 
 <section class="callout exercise"><h3 class="callout-title">练习 1：改频率</h3><p>现在 1kHz，要改成 <strong>2kHz</strong>，PSC 和 ARR 怎么填？占空比公式变了吗？</p>
 </section>

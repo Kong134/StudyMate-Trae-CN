@@ -23,10 +23,13 @@
     <span class="badge ghost">100 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. I2C 为什么只要两根线</a></li><li><a href="#sec-2">2. 写一个字节到 OLED 的完整流程</a></li><li><a href="#sec-3">3. 接线：四根线</a></li><li><a href="#sec-4">4. 配置表：每个参数配错会怎样</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">7. 配错会看到什么</a></li><li><a href="#sec-8">8. 练习</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. I2C 为什么只要两根线</a></li><li><a href="#sec-2">2. 写一个字节到 OLED 的完整流程</a></li><li><a href="#sec-3">3. 接线：四根线</a></li><li><a href="#sec-4">4. 配置表：每个参数配错会怎样</a></li><li><a href="#sec-5">5. SSD1306 初始化序列：每一条在改什么</a></li><li><a href="#sec-6">6. Keil 里文件放哪</a></li><li><a href="#sec-7">7. 完整代码</a></li><li><a href="#sec-8">代码逐行讲：每个函数改了哪个寄存器、拉了几次线</a></li><li><a href="#sec-9">8. 配错会看到什么</a></li><li><a href="#sec-10">9. 练习</a></li></ol></nav>
   <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：用两根线把 PB6/PB7 接到 OLED；理解&quot;起始—地址—应答—数据—停止&quot;这五步；用软件模拟 I2C 点亮屏幕、清屏、画出进度条；分清&quot;全黑&quot;&quot;花屏&quot;&quot;卡住不动&quot;分别是哪一步错了。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器与时序）、接线、每个函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>先看四个现象：</p>
 <ul>
@@ -67,6 +70,94 @@
 <td>这一位是 0 还是 1</td>
 </tr>
 </tbody></table>
+<h3>1.1 为什么两根线必须开漏 + 上拉：线与</h3>
+<p>把两个引脚接到同一根线上，两种输出模式的结果完全不同：</p>
+<table>
+<thead>
+<tr>
+<th>引脚模式</th>
+<th>主机想输出高</th>
+<th>对方这时拉低</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>推挽</td>
+<td>主动把线顶到 3.3V</td>
+<td>对方把线拉到 GND</td>
+<td>两只导通的 MOS 直通电源与地，<strong>大电流短路</strong></td>
+</tr>
+<tr>
+<td>开漏</td>
+<td>松手（高阻）</td>
+<td>对方拉低，线就是低</td>
+<td>各说各的不会打架，线 = 低</td>
+</tr>
+</tbody></table>
+<p>关键在：开漏输出&quot;1&quot;其实是<strong>高阻</strong>，并不是真的给 3.3V。所以：</p>
+<ul>
+<li>想让线变高，只能靠<strong>外部上拉电阻</strong>（模块上那两颗 4.7kΩ）；</li>
+<li>任何一个设备拉低，整根线立刻是低——逻辑上等价于<strong>与（AND）</strong>，所以叫&quot;线与&quot;。</li>
+</ul>
+<p>线与正好解决 I2C 的两个需求：</p>
+<ol>
+<li><strong>多设备共享一根线不短路</strong>：谁都能拉低，谁都不会硬顶高；</li>
+<li><strong>应答（ACK）才能实现</strong>：主机发完 8 位后必须松手，让从机去拉低。如果是推挽，主机会一直顶高，从机永远没法表达&quot;低&quot;，ACK 就不存在。</li>
+</ol>
+<p>另一个常被忽略的副产品是<strong>上升沿时间</strong>：线是高阻态，靠上拉电阻给线电容充电，<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>4.7</mn><mi>k</mi><mi mathvariant="normal">Ω</mi></mrow><annotation encoding="application/x-tex">4.7k\Omega</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6944em;"></span><span class="mord">4.7</span><span class="mord mathnormal" style="margin-right:0.03148em;">k</span><span class="mord">Ω</span></span></span></span> 配约 100pF 大约是 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0.7</mn><mi>R</mi><mi>C</mi><mo>≈</mo><mn>0.33</mn><mtext> </mtext><mi>μ</mi><mi>s</mi></mrow><annotation encoding="application/x-tex">0.7RC \approx 0.33\,\mu s</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">0.7</span><span class="mord mathnormal" style="margin-right:0.07153em;">RC</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8389em;vertical-align:-0.1944em;"></span><span class="mord">0.33</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">μ</span><span class="mord mathnormal">s</span></span></span></span>。这就是为什么 <code>Delay_us</code> 不能省到 0——省掉以后波形还没爬上去，从机就采到 0 了。</p>
+<h3>1.2 逐位时序：SCL 高时看数据，SCL 低时改数据</h3>
+<p>I2C 所有动作都归到一条规则：<strong>SCL 为高时 SDA 不许动（动了就是起始/停止）；SCL 为低时才可以改 SDA。</strong></p>
+<pre><code>SCL  ‾‾‾‾‾‾‾‾\______/‾‾‾‾‾‾\______/‾‾‾‾‾‾\___
+SDA  ‾‾‾‾\____________________/‾‾‾‾‾‾‾‾‾‾‾‾‾‾
+         ↑               ↑
+        起始            采样 D7（SCL 高电平中间）
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>动作</th>
+<th>当时 SCL</th>
+<th>SDA 怎么动</th>
+<th>记法</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>起始 START</strong></td>
+<td>已经是高</td>
+<td><strong>高 → 低（下降沿）</strong></td>
+<td>高电平期间下降 = 开始</td>
+</tr>
+<tr>
+<td><strong>停止 STOP</strong></td>
+<td>已经是高</td>
+<td><strong>低 → 高（上升沿）</strong></td>
+<td>高电平期间上升 = 结束</td>
+</tr>
+<tr>
+<td><strong>发一位数据</strong></td>
+<td>高电平期间</td>
+<td><strong>保持不变</strong>（从机在这一段采样）</td>
+<td>高电平是&quot;拍照时刻&quot;</td>
+</tr>
+<tr>
+<td><strong>换下一位</strong></td>
+<td>低电平期间</td>
+<td>可以变化</td>
+<td>低电平是&quot;换姿势&quot;</td>
+</tr>
+<tr>
+<td><strong>看应答 ACK</strong></td>
+<td>第 9 个时钟的高电平</td>
+<td>从机把 SDA 拉低 = 应答 0</td>
+<td>数到第 9 拍</td>
+</tr>
+</tbody></table>
+<p>所以&quot;发一位&quot;永远是三步，缺一不可：</p>
+<pre><code class="language-c">SDA = bit;   /* SCL 还是低：现在换数据安全 */
+SCL = 1;     /* 拉高：从机在这一拍采样 */
+SCL = 0;     /* 拉低：准备换下一位 */
+</code></pre>
+<p>第 9 拍的细节：主机必须<strong>先把 SDA 释放（写 1）</strong>，再去看电平。否则主机自己拉着低，读到的一定是 0——&quot;假应答&quot;。代码里 <code>SDA_H(); … ack = SDA_READ();</code> 就是干这件事。</p>
 <hr>
 <h2 id="sec-2">2. 写一个字节到 OLED 的完整流程</h2>
 <pre><code>START → 0x78(地址+写) → ACK → 0x00(后面是命令) → ACK → 命令字节 → ACK → STOP
@@ -100,6 +191,66 @@ START → 0x78(地址+写) → ACK → 0x40(后面是数据) → ACK → 数据�
 
 <section class="callout note"><h3 class="callout-title">为什么地址要左移一位</h3><p>7 位地址 + 1 位读写标志拼成一个字节。<code>0x3C &lt;&lt; 1 = 0x78</code> 是写，<code>0x3C &lt;&lt; 1 | 1 = 0x79</code> 是读。模块背面常印 &quot;0x3C&quot; 或 &quot;0x78&quot;，都是同一块屏。</p>
 </section>
+<h3>2.1 7 位地址为什么要左移一位：0x78 是怎么来的</h3>
+<p>I2C 的一帧里，&quot;地址&quot;和&quot;数据&quot;用的是<strong>同一种字节格式</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>bit7</th>
+<th>bit6</th>
+<th>bit5</th>
+<th>bit4</th>
+<th>bit3</th>
+<th>bit2</th>
+<th>bit1</th>
+<th>bit0</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A6</td>
+<td>A5</td>
+<td>A4</td>
+<td>A3</td>
+<td>A2</td>
+<td>A1</td>
+<td>A0</td>
+<td><strong>R/W</strong></td>
+</tr>
+</tbody></table>
+<ul>
+<li>高 7 位是<strong>从机地址</strong>（SSD1306 出厂默认 <code>0x3C</code>）；</li>
+<li>最低位是<strong>方向</strong>：<code>0</code> = 主机写，<code>1</code> = 主机读。</li>
+</ul>
+<p>所以真正发到总线上的地址字节 = <code>地址 &lt;&lt; 1 | 方向</code>：</p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>0x3C</mtext><mo>≪</mo><mn>1</mn><mo>=</mo><mtext>0x78 </mtext><mo stretchy="false">(</mo><mtext>写</mtext><mo stretchy="false">)</mo><mo separator="true">,</mo><mspace width="2em"/><mo stretchy="false">(</mo><mtext>0x3C</mtext><mo>≪</mo><mn>1</mn><mo stretchy="false">)</mo><mo>∣</mo><mn>1</mn><mo>=</mo><mtext>0x79 </mtext><mo stretchy="false">(</mo><mtext>读</mtext><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\text{0x3C} \ll 1 = \text{0x78}\ (\text{写}), \qquad (\text{0x3C} \ll 1) \mid 1 = \text{0x79}\ (\text{读})</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7224em;vertical-align:-0.0391em;"></span><span class="mord text"><span class="mord">0x3C</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≪</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">1</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord text"><span class="mord">0x78</span></span><span class="mspace"> </span><span class="mopen">(</span><span class="mord text"><span class="mord cjk_fallback">写</span></span><span class="mclose">)</span><span class="mpunct">,</span><span class="mspace" style="margin-right:2em;"></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mopen">(</span><span class="mord text"><span class="mord">0x3C</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≪</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">1</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∣</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">1</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord text"><span class="mord">0x79</span></span><span class="mspace"> </span><span class="mopen">(</span><span class="mord text"><span class="mord cjk_fallback">读</span></span><span class="mclose">)</span></span></span></span></span></p>
+<p>为什么会搞混：<strong>模块背面的丝印常常直接印 <code>0x78</code></strong>（那是已经左移过的 8 位地址），而 SSD1306 手册里写的是 7 位地址 <code>0x3C</code>。两者是同一块屏——看到 <code>0x78</code> 就不要再左移，看到 <code>0x3C</code> 就必须左移。</p>
+<p>代码里 <code>#define OLED_ADDR 0x78</code> 用的是<strong>已经左移完的最终字节</strong>，所以后面直接 <code>I2C_WriteByte(OLED_ADDR)</code>，不做二次移位。</p>
+<p>顺带一句：有些模块（如 128x32 版本）用的是 <code>0x3D</code>，对应字节 <code>0x7A</code>——这就是排错表里&quot;换一块同型号屏不亮&quot;的原因。</p>
+<h3>2.2 <code>0x00</code> 和 <code>0x40</code>：SSD1306 靠控制字节区分命令和数据</h3>
+<p><code>0x78</code> 之后紧跟的那一个字节，既不是命令也不是显存内容，而是 <strong>SSD1306 自己的&quot;控制字节&quot;</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>控制字节</th>
+<th>含义</th>
+<th>后面跟什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>0x00</code></td>
+<td>接下来是<strong>命令</strong>（配置芯片寄存器）</td>
+<td>命令码，如 <code>0xAF</code></td>
+</tr>
+<tr>
+<td><code>0x40</code></td>
+<td>接下来是<strong>显存数据</strong>（一个字节 = 竖着 8 个像素）</td>
+<td>像素点阵字节</td>
+</tr>
+</tbody></table>
+<p>这一层最容易混，因为总线上有三个&quot;看起来像命令&quot;的东西：</p>
+<pre><code>START | 0x78（设备地址）| ACK | 0x00（控制字节）| ACK | 0xAE（真正的命令）| ACK | STOP
+</code></pre>
+<p>把 <code>0x00</code> 写成 <code>0x40</code>，屏幕会把 <code>0xAE</code> 当成一个像素图案写进显存 → 花屏；反过来把数据当命令发，屏幕毫无变化。排错表里&quot;屏幕亮但满屏雪花&quot;就是这一条。</p>
 <hr>
 <h2 id="sec-3">3. 接线：四根线</h2>
 <svg class="diagram" viewBox="0 0 460 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OLED 接线：VCC 接 3.3V，GND 接 GND，SCL 接 PB6，SDA 接 PB7">
@@ -196,8 +347,160 @@ START → 0x78(地址+写) → ACK → 0x40(后面是数据) → ACK → 数据�
 <section class="callout note"><h3 class="callout-title">本课用&quot;软件模拟 I2C&quot;，不用硬件 I2C 外设</h3><p>原因有三个：<strong>时序看得见</strong>（每一根线是你亲手拉的）、<strong>不受外设怪问题影响</strong>（F1 的硬件 I2C 有已知的卡死问题，新手很难查）、<strong>和江协的讲法一致</strong>。</p>
 <p>等你到阶段二用 HAL，直接调 <code>HAL_I2C_Master_Transmit</code> 就行，理解成本课这套时序后，那个函数就是&quot;帮你把下面这些位操作做完&quot;。</p>
 </section>
+<h3>4.1 每个 <code>Delay_us</code> 落在哪一拍，总线到底多快</h3>
+<p>软件 I2C 的时钟完全由 <code>I2C_Delay()</code> 撑出来。数一下 <code>I2C_WriteByte</code> 里发一位用了几次：</p>
+<pre><code class="language-c">SDA = bit;      /* ① 改数据：此时 SCL 还是低，改是安全的 */
+I2C_Delay();    /*    数据建立时间：等 SDA 稳定 */
+SCL_H();        /*    从机开始采样 */
+I2C_Delay();    /* ② SCL 高电平持续时间：从机在这一段里采样 */
+SCL_L();
+I2C_Delay();    /* ③ SCL 低电平持续时间：留给从机准备下一位 */
+</code></pre>
+<p>每一位 = 3 × <code>Delay_us(2)</code> ≈ <strong>6µs</strong>，于是：</p>
+<ul>
+<li>时钟频率约 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mi mathvariant="normal">/</mi><mn>6</mn><mtext> </mtext><mi>μ</mi><mi>s</mi><mo>≈</mo><mn>160</mn><mtext> </mtext><mi>k</mi><mi>H</mi><mi>z</mi></mrow><annotation encoding="application/x-tex">1 / 6\,\mu s \approx 160\,kHz</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">1/6</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">μ</span><span class="mord mathnormal">s</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6944em;"></span><span class="mord">160</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.03148em;">k</span><span class="mord mathnormal" style="margin-right:0.04398em;">Hz</span></span></span></span>（标准模式 100kHz、快速模式 400kHz 都能过）；</li>
+<li>一个字节 = 8 位 + 1 拍应答 = 9 位 ≈ 54µs；</li>
+<li>一次 <code>OLED_WriteCmd</code>（地址 + 控制字节 + 命令 = 3 字节 + START/STOP）≈ 200µs；</li>
+<li>全屏清屏 = 8 页 ×（128 数据 + 3 字节头）≈ 8 × 131 × 54µs ≈ <strong>57ms</strong>。</li>
+</ul>
+<p>三个延时各有各的活，不能合并省掉：</p>
+<ul>
+<li><strong>①</strong> 太短：SDA 还没稳定，从机会把这次变化误认成起始/停止，或者采到旧电平；</li>
+<li><strong>②</strong> 太短：从机来不及在 SCL 高电平窗口里采样（SSD1306 要求 SCL 高电平至少约 0.6µs）；</li>
+<li><strong>③</strong> 太短：从机还没准备好下一位，等于把总线拉速到超出器件规格。</li>
+</ul>
+<p><code>Delay_us</code> 本身是空循环估算的（见 s2b 的 <code>delay.c</code>），不精确，所以本课取 2µs 留够余量。想再快，就先用示波器量 <code>SCL</code> 的实际周期，再决定能降到多少，别凭感觉调。</p>
 <hr>
-<h2 id="sec-5">5. Keil 里文件放哪</h2>
+<h2 id="sec-5">5. SSD1306 初始化序列：每一条在改什么</h2>
+<p>初始化就是往屏幕里写二十多个<strong>命令</strong>（<code>0x00</code> 控制字节之后的字节）。顺序有讲究：<strong>先关显示，全部配完再开</strong>，否则上电瞬间会看到一阵花屏。</p>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>参数</th>
+<th>名字</th>
+<th>干了什么</th>
+<th>少了会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>0xAE</code></td>
+<td>—</td>
+<td>Display OFF</td>
+<td><strong>关显示</strong>（后面配参数时屏幕不闪）</td>
+<td>配置过程中屏幕闪花</td>
+</tr>
+<tr>
+<td><code>0xD5</code></td>
+<td><code>0x80</code></td>
+<td>时钟分频 / 振荡频率</td>
+<td>高 4 位振荡频率 = 8，低 4 位分频 = 0（不分频）</td>
+<td>刷新率异常、闪烁</td>
+</tr>
+<tr>
+<td><code>0xA8</code></td>
+<td><code>0x3F</code></td>
+<td>Multiplex Ratio</td>
+<td>复用率 1/64，128x64 的屏正好 64 行</td>
+<td>只有半屏、行错位</td>
+</tr>
+<tr>
+<td><code>0xD3</code></td>
+<td><code>0x00</code></td>
+<td>Display Offset</td>
+<td>显示整体不偏移</td>
+<td>画面上下错开几行</td>
+</tr>
+<tr>
+<td><code>0x40</code></td>
+<td>—</td>
+<td>Start Line</td>
+<td>从第 0 行开始扫描</td>
+<td>画面上下滚动</td>
+</tr>
+<tr>
+<td><code>0x8D</code></td>
+<td><code>0x14</code></td>
+<td><strong>Charge Pump</strong></td>
+<td><code>0x14</code> = 打开电荷泵（内部升压到约 7.5V）</td>
+<td><strong>屏幕全黑</strong>——OLED 像素需要高压驱动</td>
+</tr>
+<tr>
+<td><code>0x20</code></td>
+<td><code>0x02</code></td>
+<td>Memory Addressing Mode</td>
+<td>页寻址：写完一列自动下一列</td>
+<td>数据写乱、花屏</td>
+</tr>
+<tr>
+<td><code>0xA1</code></td>
+<td>—</td>
+<td>Segment Remap</td>
+<td>列 127 映射到 SEG0（左右镜像）</td>
+<td>画面左右反</td>
+</tr>
+<tr>
+<td><code>0xC8</code></td>
+<td>—</td>
+<td>COM Scan Direction</td>
+<td>COM 从 63 扫到 0（上下翻转）</td>
+<td>画面上下倒</td>
+</tr>
+<tr>
+<td><code>0xDA</code></td>
+<td><code>0x12</code></td>
+<td>COM Pins</td>
+<td>交替 COM 引脚配置，适配 128x64</td>
+<td>隔行显示异常</td>
+</tr>
+<tr>
+<td><code>0x81</code></td>
+<td><code>0xCF</code></td>
+<td>Contrast</td>
+<td>对比度 <code>0xCF</code>（<code>0x00</code> 最暗、<code>0xFF</code> 最亮）</td>
+<td>显示很淡</td>
+</tr>
+<tr>
+<td><code>0xD9</code></td>
+<td><code>0xF1</code></td>
+<td>Pre-charge Period</td>
+<td>预充电周期，影响亮度与残影</td>
+<td>亮度不均</td>
+</tr>
+<tr>
+<td><code>0xDB</code></td>
+<td><code>0x40</code></td>
+<td>VCOMH Deselect</td>
+<td>VCOM 电压档位</td>
+<td>偏暗或有残影</td>
+</tr>
+<tr>
+<td><code>0xA4</code></td>
+<td>—</td>
+<td>Entire Display</td>
+<td>显示<strong>跟随显存内容</strong>（<code>0xA5</code> 才是无视内容全亮）</td>
+<td>全屏亮或全黑</td>
+</tr>
+<tr>
+<td><code>0xA6</code></td>
+<td>—</td>
+<td>Normal / Inverse</td>
+<td>正常显示（<code>0xA7</code> 是反色）</td>
+<td>黑白颠倒</td>
+</tr>
+<tr>
+<td><code>0xAF</code></td>
+<td>—</td>
+<td>Display ON</td>
+<td><strong>开显示</strong></td>
+<td>全黑</td>
+</tr>
+</tbody></table>
+<p>为什么 <code>0x8D 0x14</code> 是最关键的一条：OLED 的每个像素都是发光二极管，需要 7V 以上的驱动电压，而模块只给 3.3V。SSD1306 内部有电荷泵负责升压，<strong>上电默认是关的</strong>——初始化里漏了这一条，现象就是&quot;通了电、全黑、什么都没有&quot;，与坏点、花屏完全不同。</p>
+<p>注意一个纯属巧合的数值冲突：这里的 <code>0x40</code> 是<strong>命令</strong>（Set Start Line），而 2.2 里说的 <code>0x40</code> 是<strong>控制字节</strong>（后面跟数据）。同一个数在不同位置上意思完全不同，看代码时要看它出现在 <code>OLED_WriteCmd()</code> 里还是 <code>I2C_WriteByte()</code> 的连续数据流里。</p>
+<p>为什么用<strong>页寻址</strong>（<code>0x20 0x02</code>）：128x64 的显存在 SSD1306 内部被切成 <strong>8 页 × 128 列</strong>，每页 8 行像素，一个字节的 8 个 bit <strong>竖着</strong>对应这 8 行。页寻址模式下，你只要&quot;设好页和列，然后连续写 128 个字节&quot;就画满一整页——这正是 <code>OLED_FillPage</code> 和 <code>OLED_ProgressBar</code> 的工作方式。</p>
+<hr>
+<h2 id="sec-6">6. Keil 里文件放哪</h2>
 <table>
 <thead>
 <tr>
@@ -233,7 +536,7 @@ START → 0x78(地址+写) → ACK → 0x40(后面是数据) → ACK → 数据�
 </tr>
 </tbody></table>
 <hr>
-<h2 id="sec-6">6. 完整代码</h2>
+<h2 id="sec-7">7. 完整代码</h2>
 <p><strong>文件：<code>Hardware\i2c_soft.h</code></strong></p>
 <pre><code class="language-c">#ifndef __I2C_SOFT_H
 #define __I2C_SOFT_H
@@ -265,7 +568,7 @@ uint8_t I2C_WriteByte(uint8_t byte);   /* 返回 0 表示收到应答 */
 
 static void I2C_Delay(void)
 {
-    Delay_us(2);          /* 半周期约 2µs → 总线约 250kHz */
+    Delay_us(2);          /* 每位要 3 次延时 ≈ 6µs → 总线约 160kHz */
 }
 
 void I2C_Init(void)
@@ -501,7 +804,169 @@ int main(void)
 </ul>
 </section>
 <hr>
-<h2 id="sec-7">7. 配错会看到什么</h2>
+<h2 id="sec-8">代码逐行讲：每个函数改了哪个寄存器、拉了几次线</h2>
+<p>软件 I2C 不经过任何外设，能碰的&quot;寄存器&quot;只有 GPIO 那几个；真正的主角是<strong>线序</strong>。先看总表：</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>寄存器动作</th>
+<th>总线上的结果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>I2C_Init</code></td>
+<td><code>RCC-&gt;APB2ENR</code> bit3 置 1；<code>GPIOB-&gt;CRL</code> 的 PB6/PB7 两组 4 位写 <code>0x7</code>（开漏 50MHz）</td>
+<td>总线空闲：SCL=1、SDA=1</td>
+</tr>
+<tr>
+<td><code>SCL_H()</code> / <code>SCL_L()</code></td>
+<td><code>GPIOB-&gt;BSRR = 1&lt;&lt;6</code> / <code>GPIOB-&gt;BRR = 1&lt;&lt;6</code></td>
+<td>释放 / 拉低 SCL</td>
+</tr>
+<tr>
+<td><code>SDA_H()</code> / <code>SDA_L()</code></td>
+<td><code>GPIOB-&gt;BSRR = 1&lt;&lt;7</code> / <code>GPIOB-&gt;BRR = 1&lt;&lt;7</code></td>
+<td>释放 / 拉低 SDA</td>
+</tr>
+<tr>
+<td><code>SDA_READ()</code></td>
+<td>读 <code>GPIOB-&gt;IDR</code> 的 bit7</td>
+<td>看对方（或自己）把线放成什么电平</td>
+</tr>
+<tr>
+<td><code>I2C_Start</code></td>
+<td>SDA=1 → SCL=1 → 延时 → SDA=0 → 延时 → SCL=0</td>
+<td>START 条件</td>
+</tr>
+<tr>
+<td><code>I2C_Stop</code></td>
+<td>SDA=0 → SCL=1 → 延时 → SDA=1</td>
+<td>STOP 条件</td>
+</tr>
+<tr>
+<td><code>I2C_WriteByte</code></td>
+<td>循环 8 次：SDA=位 → 延时 → SCL=1 → 延时 → SCL=0；第 9 拍 SDA=1 后读 IDR</td>
+<td>8 位数据 + 1 拍应答</td>
+</tr>
+<tr>
+<td><code>OLED_WriteCmd</code></td>
+<td>自己不动寄存器，只调上面三个函数</td>
+<td>一次完整的&quot;命令事务&quot;</td>
+</tr>
+<tr>
+<td><code>OLED_SetPos</code></td>
+<td>同上，发 3 条命令</td>
+<td>把写指针移到指定页/列</td>
+</tr>
+</tbody></table>
+<h3><code>I2C_Init</code>：只做两件事，但两件都不能省</h3>
+<pre><code class="language-c">RCC-&gt;APB2ENR |= (1 &lt;&lt; 3);   /* GPIOB 时钟，不开就写不进 CRL */
+</code></pre>
+<pre><code class="language-c">uint32_t tmp = GPIOB-&gt;CRL;
+tmp &amp;= ~(0xFFu &lt;&lt; 24);      /* 清掉 PB6（bit27~24）和 PB7（bit31~28）共 8 位 */
+tmp |=  (0x77u &lt;&lt; 24);      /* 两组都写 0x7 = CNF=01 开漏、MODE=11 50MHz */
+GPIOB-&gt;CRL = tmp;
+</code></pre>
+<ul>
+<li>开漏的 4 位编码是 <code>0b0111</code> = <code>0x7</code>（<code>CNF=01</code> 开漏、<code>MODE=11</code> 高速），和点灯用的 <code>0x3</code>（推挽）只差 <code>CNF</code> 那一位；</li>
+<li>PB6、PB7 都在 <code>CRL</code> 里（低 8 个脚），PB6 占 bit24<del>27、PB7 占 bit28</del>31——<strong>一个 <code>CRL</code> 装了 8 个脚，所以必须先读再改</strong>；</li>
+<li>最后 <code>SCL_H(); SDA_H();</code> 在开漏下等于&quot;松手&quot;，两根线被模块上的 4.7kΩ 拉到 3.3V，总线进入空闲态。</li>
+</ul>
+<h3><code>SCL_H()</code> / <code>SCL_L()</code>：为什么是 BSRR/BRR，不是 <code>ODR |=</code></h3>
+<pre><code class="language-c">GPIOB-&gt;BSRR = GPIO_Pin_6;    /* 写 1 = 释放，靠上拉拉高 */
+GPIOB-&gt;BRR  = GPIO_Pin_6;    /* 写 1 = 主动拉低 */
+</code></pre>
+<p>用 <code>BSRR/BRR</code> 是<strong>一条写指令</strong>完成，不会出现&quot;读—改—写&quot;被别人插进来的情况；而且它只动指定的那个脚，PB7 不受影响。如果你手动写 <code>GPIOB-&gt;ODR |= (1&lt;&lt;6)</code>，除了多两条指令外，效果其实一样（开漏下写 1 就是释放），但没有必要。</p>
+<h3><code>I2C_Start</code>：五行做完的事</h3>
+<pre><code class="language-c">SDA_H();   /* 先把 SDA 释放成高：万一上次异常退出，SDA 还被人拉着低 */
+SCL_H();   /* SCL 也先释放成高 */
+I2C_Delay();  /* 等两根线真正爬高（上拉是 RC 充电，不是瞬间） */
+SDA_L();   /* ★ SCL 高电平期间 SDA 由高变低 = 起始条件 */
+I2C_Delay();
+SCL_L();   /* 拉低 SCL，准备发第一位（低电平期间才允许改 SDA） */
+I2C_Delay();
+</code></pre>
+<ul>
+<li>前两句是<strong>容错</strong>：如果总线处于异常状态，先把两根线都放成高，模拟一次&quot;总线恢复&quot;；</li>
+<li>★ 那一行是全函数的核心：<strong>只有 SCL 为高时 SDA 下降</strong>才叫起始；如果 SCL 是低，SDA 怎么动都只是&quot;改数据&quot;；</li>
+<li>最后 <code>SCL_L()</code> 不能省：数据位必须在 SCL 低电平期间准备好。</li>
+</ul>
+<h3><code>I2C_Stop</code>：四行做完的事</h3>
+<pre><code class="language-c">SDA_L();   /* 先确保 SDA 是低 */
+SCL_H();   /* 再抬 SCL（此时 SDA 低，不会误判成起始） */
+I2C_Delay();
+SDA_H();   /* ★ SCL 高电平期间 SDA 由低变高 = 停止条件 */
+I2C_Delay();
+</code></pre>
+<p>顺序反过来（先抬 SDA 再抬 SCL）就会得到一次&quot;起始&quot;，屏幕会一直等后续字节，现象是&quot;卡住不动&quot;。</p>
+<p>补充一句：标准模式要求 STOP 之后总线空闲时间 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>t</mi><mrow><mi>B</mi><mi>U</mi><mi>F</mi></mrow></msub><mo>≥</mo><mn>4.7</mn><mtext> </mtext><mi>μ</mi><mi>s</mi></mrow><annotation encoding="application/x-tex">t_{BUF} \ge 4.7\,\mu s</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.786em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal">t</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.05017em;">B</span><span class="mord mathnormal mtight" style="margin-right:0.10903em;">U</span><span class="mord mathnormal mtight" style="margin-right:0.13889em;">F</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≥</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8389em;vertical-align:-0.1944em;"></span><span class="mord">4.7</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">μ</span><span class="mord mathnormal">s</span></span></span></span> 才能发下一次 START。本课 <code>I2C_Stop()</code> 末尾延时 2µs，紧接着的 <code>I2C_Start()</code> 开头还会把两根线释放并再延时 2µs，实际间隔约 4~6µs，SSD1306 能接受。想更稳，可以在 <code>I2C_Stop()</code> 最后再加一次 <code>I2C_Delay()</code>。</p>
+<h3><code>I2C_WriteByte</code>：8 位 + 第 9 拍</h3>
+<pre><code class="language-c">for (i = 0; i &lt; 8; i++)
+{
+    if (byte &amp; 0x80) SDA_H(); else SDA_L();   /* 取最高位，放到线上 */
+    byte &lt;&lt;= 1;                               /* 左移，让下一位升到最高位 */
+    I2C_Delay();                              /* 数据建立时间 */
+    SCL_H();                                  /* 从机在这一拍采样 */
+    I2C_Delay();                              /* 保持高电平 */
+    SCL_L();                                  /* 采样结束，允许改下一位 */
+    I2C_Delay();
+}
+</code></pre>
+<ul>
+<li><strong>高位先发</strong>：I2C 和串口相反，串口是低位先发（LSB first），I2C 是<strong>最高位先发</strong>（MSB first）。用 <code>0x80</code> 掩码 + 左移就是这个意思；</li>
+<li>三次 <code>I2C_Delay()</code> 对应 4.1 里的 ① ② ③；</li>
+<li>第 9 拍：</li>
+</ul>
+<pre><code class="language-c">SDA_H();          /* 主机必须松手，否则读到的是自己的低电平 */
+I2C_Delay();
+SCL_H();
+I2C_Delay();
+ack = SDA_READ(); /* 0 = 从机把线拉低 = 应答；1 = 没人应答 */
+SCL_L();
+I2C_Delay();
+</code></pre>
+<p>返回值 <code>0</code> 表示应答成功。<strong>本课 <code>OLED_WriteCmd</code> 没有检查这个返回值</strong>——所以地址写错、屏幕没插好时程序不会报错，只是屏幕不亮。想定位问题，就在 <code>ack = SDA_READ();</code> 处下断点看返回值（排错表里也是这么写的）。</p>
+<h3><code>OLED_WriteCmd</code>：一次事务为什么是三个字节</h3>
+<pre><code class="language-c">I2C_Start();                 /* 起始 */
+I2C_WriteByte(OLED_ADDR);    /* 0x78：我叫谁 */
+I2C_WriteByte(OLED_CMD);     /* 0x00：接下来是命令 */
+I2C_WriteByte(cmd);          /* 真正的命令，如 0xAF */
+I2C_Stop();                  /* 停止 */
+</code></pre>
+<p>三个字节各管一件事：<strong>设备地址 → 数据类型 → 内容</strong>。少了中间那个，屏幕就分不清 <code>0xAF</code> 是命令还是一个像素图案（见 2.2）。</p>
+<p>命令每条都单独 Start/Stop：命令数量少、逻辑最直观，出错时也容易定位是哪一条。</p>
+<h3><code>OLED_SetPos</code>：三条命令算出页和列</h3>
+<pre><code class="language-c">OLED_WriteCmd(0xB0 | (page &amp; 0x07));        /* 页地址：0xB0~0xB7 对应第 0~7 页 */
+OLED_WriteCmd(col &amp; 0x0F);                  /* 列地址低 4 位（0x00~0x0F） */
+OLED_WriteCmd(0x10 | ((col &gt;&gt; 4) &amp; 0x0F));  /* 列地址高 4 位（0x10~0x1F） */
+</code></pre>
+<ul>
+<li>列地址在 SSD1306 里是 <strong>10 位</strong>，但命令被拆成&quot;低 4 位&quot;和&quot;高 4 位&quot;两条（<code>0x00~0x0F</code> 与 <code>0x10~0x1F</code>），这是芯片的历史设计；</li>
+<li>128 列的屏只用得到高 4 位里的低 3 位（0~7），所以 <code>col</code> 超过 127 是无效的；</li>
+<li><code>page &amp; 0x07</code> 保证 <code>page</code> 落在 0~7，防止越界写到不存在的页——&quot;只有半屏有内容&quot;往往就是页号算错。</li>
+</ul>
+<h3><code>OLED_FillPage</code> / <code>OLED_ProgressBar</code>：一次 START 连写 128 字节</h3>
+<pre><code class="language-c">OLED_SetPos(page, 0);
+I2C_Start();
+I2C_WriteByte(OLED_ADDR);
+I2C_WriteByte(OLED_DATA);   /* 0x40：后面都是显存数据 */
+for (i = 0; i &lt; 128; i++) { I2C_WriteByte(value); }
+I2C_Stop();
+</code></pre>
+<ul>
+<li>页寻址模式下，<strong>列地址由芯片自动加 1</strong>，所以一个事务里连写 128 个字节就填满一整页；</li>
+<li>如果每写一个字节都 Start/Stop，一页要多出 128 倍的额外开销（START/STOP + 2 个字节头），清屏会慢到肉眼可见的程度——这就是&quot;数据连续发、命令各自发&quot;的原因；</li>
+<li>每个字节都会返回应答，代码同样没有检查（见上）。</li>
+</ul>
+<h3><code>OLED_ProgressBar</code> 的换算</h3>
+<pre><code class="language-c">cols = (uint8_t)(percent * 128 / 100);   /* 0% → 0 列，100% → 128 列 */
+</code></pre>
+<p><code>percent</code> 先被提升成 <code>int</code> 参与运算，<code>100 × 128 = 12800</code> 不会溢出，最后才截成 <code>uint8_t</code>（128 装得下）。已走到的列填 <code>0xFF</code>（这一列的 8 个像素全亮），后面的列填 <code>0x00</code>（全灭），所以进度条高度正好是 8 个像素。</p>
+<h3><code>OLED_Init</code> 的两段</h3>
+<p><code>I2C_Init()</code> 配的是<strong>引脚</strong>（GPIO 寄存器），后面那二十多条 <code>OLED_WriteCmd</code> 发的是<strong>屏幕内部配置</strong>（见第 5 节的表），最后 <code>OLED_Clear()</code> 把显存全写 0，避免上电残留的随机图案。整个过程 ≈ 25 条命令 × 200µs + 清屏 57ms ≈ 60ms，肉眼几乎看不出延迟。</p>
+<hr>
+<h2 id="sec-9">8. 配错会看到什么</h2>
 <table>
 <thead>
 <tr>
@@ -547,7 +1012,7 @@ int main(void)
 </tr>
 </tbody></table>
 <hr>
-<h2 id="sec-8">8. 练习</h2>
+<h2 id="sec-10">9. 练习</h2>
 
 <section class="callout exercise"><h3 class="callout-title">练习 1：全屏点亮</h3><p>让 8 页全部填 <code>0xFF</code>（全亮），怎么看屏幕有没有坏点？</p>
 </section>

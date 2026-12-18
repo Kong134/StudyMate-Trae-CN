@@ -23,7 +23,7 @@
     <span class="badge ghost">120 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 一个引脚能干什么</a></li><li><a href="#sec-2">2. 为什么必须串电阻</a></li><li><a href="#sec-3">3. 第一步：先点板载 LED（一根线都不用接）</a></li><li><a href="#sec-4">4. 第二步：外接 LED 到 PB0</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">6.1 逐行讲：每个函数到底改了哪个寄存器</a></li><li><a href="#sec-8">7. 配错会看到什么</a></li><li><a href="#sec-9">8. 开漏到底什么时候用（先记住场景）</a></li><li><a href="#sec-10">9. 练习</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 一个引脚能干什么</a></li><li><a href="#sec-2">2. 为什么必须串电阻</a></li><li><a href="#sec-3">3. 第一步：先点板载 LED（一根线都不用接）</a></li><li><a href="#sec-4">4. 第二步：外接 LED 到 PB0</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">6.1 代码逐行讲：每个函数到底改了哪个寄存器</a></li><li><a href="#sec-8">7. 配错会看到什么</a></li><li><a href="#sec-9">8. 开漏到底什么时候用（先记住场景）</a></li><li><a href="#sec-10">9. 练习</a></li></ol></nav>
   <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：用标准库让一个引脚输出高/低电平；算出 LED 该串多大电阻；分清推挽和开漏；知道&quot;代码没错但灯不亮&quot;时先查哪三处。</p>
@@ -497,7 +497,7 @@ int main(void)
 <li><strong>为什么不用 <code>GPIO_Mode_Out_OD</code>？</strong> 开漏只能拉低，输出高要靠外部上拉；点灯用推挽最直接。</li>
 </ul>
 </section>
-<h2 id="sec-7">6.1 逐行讲：每个函数到底改了哪个寄存器</h2>
+<h2 id="sec-7">6.1 代码逐行讲：每个函数到底改了哪个寄存器</h2>
 <p>先看总表，再逐条拆：</p>
 <table>
 <thead>

@@ -23,10 +23,13 @@
     <span class="badge ghost">100 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. DMA 解决什么问题</a></li><li><a href="#sec-2">2. 三个必须配对的东西</a></li><li><a href="#sec-3">3. 接线：沿用 s15b 的电位器</a></li><li><a href="#sec-4">4. 配置表：每个参数配错会怎样</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">7. 配错会看到什么</a></li><li><a href="#sec-8">8. 练习</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. DMA 解决什么问题</a></li><li><a href="#sec-2">2. 三个必须配对的东西</a></li><li><a href="#sec-3">3. 接线：沿用 s15b 的电位器</a></li><li><a href="#sec-4">4. 配置表：每个参数配错会怎样</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-8">7. 配错会看到什么</a></li><li><a href="#sec-9">8. 练习</a></li></ol></nav>
   <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：让 ADC 连续采样、由 DMA 自动把结果搬进数组；主循环随时取用平均值；说清&quot;外设地址固定、内存地址递增、循环模式&quot;三个关键设置；出现&quot;数据不动&quot;&quot;只搬一个&quot;&quot;全 0&quot;时知道查哪。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（DMA1 通道映射、CCR/CNDTR/CPAR/CMAR 每个位、启动顺序）、接线、每个函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>先看四个现象：</p>
 <ul>
@@ -105,6 +108,302 @@
 
 <section class="callout note"><h3 class="callout-title">为什么数据宽度必须是 HalfWord</h3><p>ADC 结果是 12 位，存在 16 位寄存器里。DMA 按 <code>HalfWord</code>（16 位）搬正好一个数；设成 <code>Byte</code> 只会搬低 8 位，看到的值永远小于 256。</p>
 </section>
+<h3>2.1 DMA1 的通道是硬件写死的，不能随便挑</h3>
+<p>DMA1 有 7 个通道，每个通道<strong>固定</strong>接哪些外设请求，是芯片内部连好的，改不了。选错通道 = 请求永远不来 = 数组永远是 0。</p>
+<table>
+<thead>
+<tr>
+<th>通道</th>
+<th>主要请求源（F103 中等容量）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>DMA1_Channel1</strong></td>
+<td><strong>ADC1</strong>、TIM2_CH3、TIM4_CH1</td>
+</tr>
+<tr>
+<td><strong>DMA1_Channel2</strong></td>
+<td><strong>SPI1_RX</strong>、USART3_TX、TIM1_CH1、TIM2_UP、TIM3_CH3</td>
+</tr>
+<tr>
+<td>DMA1_Channel3</td>
+<td>SPI1_TX、USART3_RX、TIM1_CH2、TIM3_CH4、TIM3_UP</td>
+</tr>
+<tr>
+<td><strong>DMA1_Channel4</strong></td>
+<td><strong>USART1_TX</strong>、SPI2_RX、I2C2_TX、TIM1_CH4、TIM1_TRIG、TIM1_COM、TIM4_CH2</td>
+</tr>
+<tr>
+<td>DMA1_Channel5</td>
+<td>USART1_RX、SPI2_TX、I2C2_RX、TIM1_UP、TIM2_CH1、TIM4_CH3</td>
+</tr>
+<tr>
+<td>DMA1_Channel6</td>
+<td>USART2_RX、I2C1_TX、TIM1_CH3、TIM3_CH1</td>
+</tr>
+<tr>
+<td>DMA1_Channel7</td>
+<td>USART2_TX、I2C1_RX、TIM2_CH2、TIM2_CH4、TIM4_UP</td>
+</tr>
+</tbody></table>
+<p>所以本课 <strong>ADC1 必须用通道 1</strong>；以后做串口 DMA 发送就是 <strong>USART1_TX → 通道 4</strong>，SPI1 接收是 <strong>通道 2</strong>。这张表建议直接记住三行（1/2/4），够用到毕业。</p>
+<p>DMA1 挂在 <strong>AHB</strong> 总线上，所以开时钟用的是 <code>RCC_AHBPeriphClockCmd</code>，不是 APB2。</p>
+<h3>2.2 五个寄存器：搬什么、搬多少、搬完没</h3>
+<p>每个通道有自己独立的一组寄存器，<code>DMA1_Channel1</code> 展开就是基址 <code>0x4002_0008</code> 起的一块：</p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>全名</th>
+<th>管什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CCR</code></td>
+<td>配置寄存器</td>
+<td>使能、方向、循环、地址递增、数据宽度、优先级、中断使能</td>
+</tr>
+<tr>
+<td><code>CNDTR</code></td>
+<td>传输数量</td>
+<td>还要搬多少个；每搬一个自动减 1</td>
+</tr>
+<tr>
+<td><code>CPAR</code></td>
+<td>外设地址</td>
+<td>从哪儿搬（或搬到哪儿，看方向）</td>
+</tr>
+<tr>
+<td><code>CMAR</code></td>
+<td>内存地址</td>
+<td>搬到哪儿（或从哪儿搬）</td>
+</tr>
+<tr>
+<td><code>ISR</code> / <code>IFCR</code></td>
+<td>中断状态 / 清除</td>
+<td>全局、传输完成、半传输、传输出错四类标志；<strong>IFCR 写 1 清除</strong></td>
+</tr>
+</tbody></table>
+<p><code>CCR</code> 的关键位（本课的值都在里面）：</p>
+<table>
+<thead>
+<tr>
+<th>位</th>
+<th>名字</th>
+<th>本课</th>
+<th>含义</th>
+<th>写错会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>bit0</td>
+<td><code>EN</code></td>
+<td>1</td>
+<td>通道使能</td>
+<td>0：完全不动，<code>CNDTR</code> 不减</td>
+</tr>
+<tr>
+<td>bit1</td>
+<td><code>TCIE</code></td>
+<td>0</td>
+<td>传输完成中断</td>
+<td>1 但没写 ISR：会一直进中断</td>
+</tr>
+<tr>
+<td>bit4</td>
+<td><code>DIR</code></td>
+<td>0</td>
+<td>0 = 外设→内存；1 = 内存→外设</td>
+<td>写反：把数组内容灌进 ADC</td>
+</tr>
+<tr>
+<td>bit5</td>
+<td><code>CIRC</code></td>
+<td>1</td>
+<td>循环模式</td>
+<td>0：搬满 100 个就停</td>
+</tr>
+<tr>
+<td>bit6</td>
+<td><code>PINC</code></td>
+<td>0</td>
+<td>外设地址递增</td>
+<td>1：第二次就搬到不存在的寄存器</td>
+</tr>
+<tr>
+<td>bit7</td>
+<td><code>MINC</code></td>
+<td>1</td>
+<td>内存地址递增</td>
+<td>0：100 个数全挤在 <code>buf[0]</code></td>
+</tr>
+<tr>
+<td>bit8~9</td>
+<td><code>PSIZE</code></td>
+<td><code>01</code></td>
+<td>外设数据宽度：00=8 位、01=16 位、10=32 位</td>
+<td>与 ADC 宽度不符：值被截断或越界</td>
+</tr>
+<tr>
+<td>bit10~11</td>
+<td><code>MSIZE</code></td>
+<td><code>01</code></td>
+<td>内存数据宽度，同上</td>
+<td>同上</td>
+</tr>
+<tr>
+<td>bit12~13</td>
+<td><code>PL</code></td>
+<td><code>01</code></td>
+<td>优先级：低/中/高/最高</td>
+<td>多通道抢总线时低优先级会被饿死</td>
+</tr>
+<tr>
+<td>bit14</td>
+<td><code>MEM2M</code></td>
+<td>0</td>
+<td>内存到内存</td>
+<td>本课不能开，开了就不看外设请求了</td>
+</tr>
+</tbody></table>
+<p><code>CNDTR</code> 有两个&quot;身份&quot;：<strong>写它 = 设定总搬运量；读它 = 还剩多少没搬</strong>。所以&quot;已经搬了几个&quot;就是 <code>ADC_BUF_LEN - CNDTR</code>。</p>
+<h3>2.3 为什么外设地址固定、内存地址必须递增</h3>
+<pre><code>CPAR = 0x4001244C  ← ADC1-&gt;DR，每次都是这同一个地址
+CMAR = &amp;buf[0]     → &amp;buf[1] → &amp;buf[2] → … 每搬一个自动 +2（HalfWord）
+</code></pre>
+<ul>
+<li><code>ADC1-&gt;DR</code> <strong>只有一个</strong>。ADC 每次转换完就把结果写进这个寄存器，DMA 来读的时候地址当然不变。所以 <code>PINC = Disable</code>。</li>
+<li>数组要的是 <code>buf[0]</code>、<code>buf[1]</code>……一百个不同位置，所以 <code>MINC = Enable</code>。</li>
+</ul>
+<p>如果 <code>PINC</code> 误开了：第二次读的地址变成 <code>0x4001244E</code>，那是 ADC 的另一个寄存器（不是 <code>DR</code>），搬回来的是配置位的值，看起来是&quot;一堆奇怪的小数&quot;。</p>
+<h3>2.4 为什么宽度必须是 HalfWord（以及开成 Word 会怎么炸）</h3>
+<table>
+<thead>
+<tr>
+<th>设置</th>
+<th>每次搬几个字节</th>
+<th>100 个点的后果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Byte</code></td>
+<td>1</td>
+<td>只拿到 <code>DR</code> 的低 8 位，值永远 &lt; 256</td>
+</tr>
+<tr>
+<td><strong><code>HalfWord</code></strong></td>
+<td>2</td>
+<td>正好一个 12 位采样值，<code>uint16_t</code> 数组刚好装下</td>
+</tr>
+<tr>
+<td><code>Word</code></td>
+<td>4</td>
+<td>100 次 = 400 字节，而 <code>uint16_t buf[100]</code> 只有 200 字节 → <strong>写穿数组，踩坏后面的变量</strong></td>
+</tr>
+</tbody></table>
+<p><code>Word</code> 这一档特别阴：程序可能还能跑，但莫名其妙改变量、HardFault，查半天查不到。看到&quot;数组只有 100 个元素但写到了 400 字节&quot;，就该想到这里。</p>
+<h3>2.5 循环模式与那几个标志位</h3>
+<p><code>CNDTR</code> 从 100 开始，每搬一个减 1：</p>
+<table>
+<thead>
+<tr>
+<th>时刻</th>
+<th><code>CNDTR</code></th>
+<th>标志</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>搬了 50 个</td>
+<td>50</td>
+<td><code>HTIF</code>（半传输）置 1</td>
+</tr>
+<tr>
+<td>搬了 100 个</td>
+<td>0</td>
+<td><code>TCIF</code>（传输完成）置 1</td>
+</tr>
+<tr>
+<td>循环模式（本课）</td>
+<td>自动重装回 100</td>
+<td>继续搬，永远不停</td>
+</tr>
+<tr>
+<td>普通模式</td>
+<td>停在 0，<code>EN</code> 被硬件清 0</td>
+<td>要重新写 <code>CNDTR</code> 再 <code>EN</code> 才能再搬</td>
+</tr>
+</tbody></table>
+<ul>
+<li>本课 <code>TCIE = 0</code>，所以这些标志只是躺在 <code>ISR</code> 里，没人管也不影响搬运。</li>
+<li>想&quot;精确采满 100 点做一次处理&quot;，就用 <code>Normal</code> + 打开 <code>TCIE</code>，在中断里处理。</li>
+<li><code>HTIF</code> 是双缓冲的钥匙：搬完前半时切换读指针，避免读到&quot;半新半旧&quot;的数组。</li>
+</ul>
+<h3>2.6 启动顺序为什么必须是&quot;先 DMA 后 ADC&quot;</h3>
+<p>ADC 一旦开始连续转换，每转完一个就立刻发一次 DMA 请求。而 DMA 通道 <code>EN = 0</code> 时，<strong>请求会被直接丢弃，不会排队等</strong>。</p>
+<table>
+<thead>
+<tr>
+<th>顺序</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>先 <code>DMA_Cmd(ENABLE)</code> 再启动 ADC</td>
+<td>第一个数据就有人接，一个不丢</td>
+</tr>
+<tr>
+<td>先启动 ADC 再 <code>DMA_Cmd</code></td>
+<td>头几个转换结果丢了，<code>buf</code> 前面几个值是 0 或旧值</td>
+</tr>
+</tbody></table>
+<p>所以代码里的固定次序是：</p>
+<pre><code>配 DMA → DMA_Cmd(ENABLE) → 配 ADC → ADC_DMACmd(ENABLE) → ADC_Cmd(ENABLE)
+      → 校准（RSTCAL → 等 → CAL → 等）→ ADC_SoftwareStartConvCmd
+</code></pre>
+<p>校准必须放在 <code>ADC_Cmd(ENABLE)</code> 之后，因为校准需要 ADC 已经上电。</p>
+<h3>2.7 逐行讲 ADC_DMA_Init</h3>
+<pre><code class="language-c">RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_ADC1, ENABLE);
+RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);      /* → RCC-&gt;AHBENR bit0 */
+RCC_ADCCLKConfig(RCC_PCLK2_Div6);                       /* → RCC-&gt;CFGR 的 ADCPRE = 10 */
+</code></pre>
+<p>三条时钟缺一不可：GPIOA 和 ADC1 在 APB2，DMA1 在 AHB。ADC 时钟 = 72MHz / 6 = <strong>12MHz</strong>（上限 14MHz）。</p>
+<pre><code class="language-c">GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AIN;   /* GPIOA-&gt;CRL bit0~3 = CNF=00,MODE=00 */
+</code></pre>
+<pre><code class="language-c">DMA_DeInit(DMA1_Channel1);                      /* 把该通道 CCR/CNDTR 复位成默认值 */
+DMA_InitStructure.DMA_PeripheralBaseAddr = (uint32_t)&amp;ADC1-&gt;DR;   /* → CPAR */
+DMA_InitStructure.DMA_MemoryBaseAddr     = (uint32_t)g_adc_buf;   /* → CMAR */
+DMA_InitStructure.DMA_DIR                = DMA_DIR_PeripheralSRC; /* → CCR.DIR = 0 */
+DMA_InitStructure.DMA_BufferSize         = ADC_BUF_LEN;           /* → CNDTR = 100 */
+DMA_InitStructure.DMA_PeripheralInc      = DMA_PeripheralInc_Disable; /* → CCR.PINC = 0 */
+DMA_InitStructure.DMA_MemoryInc          = DMA_MemoryInc_Enable;      /* → CCR.MINC = 1 */
+DMA_InitStructure.DMA_PeripheralDataSize = DMA_PeripheralDataSize_HalfWord; /* → CCR.PSIZE = 01 */
+DMA_InitStructure.DMA_MemoryDataSize     = DMA_MemoryDataSize_HalfWord;     /* → CCR.MSIZE = 01 */
+DMA_InitStructure.DMA_Mode               = DMA_Mode_Circular;     /* → CCR.CIRC = 1 */
+DMA_InitStructure.DMA_Priority           = DMA_Priority_Medium;   /* → CCR.PL = 01 */
+DMA_InitStructure.DMA_M2M                = DMA_M2M_Disable;       /* → CCR.MEM2M = 0 */
+DMA_Init(DMA1_Channel1, &amp;DMA_InitStructure);
+DMA_Cmd(DMA1_Channel1, ENABLE);                                 /* → CCR.EN = 1 */
+</code></pre>
+<p>结构体本身不碰硬件，<code>DMA_Init</code> 才把上面这些位一次性写进 <code>CCR</code>，并把 <code>CNDTR</code> 装成 100。</p>
+<pre><code class="language-c">ADC_InitStructure.ADC_ContinuousConvMode = ENABLE;    /* → ADC1-&gt;CR2.CONT = 1 */
+ADC_InitStructure.ADC_ExternalTrigConv   = ADC_ExternalTrigConv_None;  /* → CR2.EXTSEL = SWSTART */
+ADC_InitStructure.ADC_DataAlign          = ADC_DataAlign_Right;        /* → CR2.ALIGN = 0 */
+ADC_Init(ADC1, &amp;ADC_InitStructure);
+ADC_RegularChannelConfig(ADC1, ADC_Channel_0, 1, ADC_SampleTime_55Cycles5);
+/* → SQR1/SQR2/SQR3 排规则组顺序，SMPR2 设采样时间 */
+</code></pre>
+<p>采样 55.5 个周期 + 转换 12.5 个周期 = 68 个 ADC 时钟 ≈ <strong>5.67µs</strong> 一个点。</p>
+<pre><code class="language-c">ADC_DMACmd(ADC1, ENABLE);   /* → ADC1-&gt;CR2.DMA = 1：允许 ADC 发 DMA 请求 */
+ADC_Cmd(ADC1, ENABLE);      /* → ADC1-&gt;CR2.ADON = 1：ADC 上电 */
+</code></pre>
+<pre><code class="language-c">ADC_ResetCalibration(ADC1);                       /* → CR2.RSTCAL = 1 */
+while (ADC_GetResetCalibrationStatus(ADC1) == SET) {}   /* 等 RSTCAL 由硬件清 0 */
+ADC_StartCalibration(ADC1);                       /* → CR2.CAL = 1 */
+while (ADC_GetCalibrationStatus(ADC1) == SET) {}        /* 等 CAL 由硬件清 0 */
+</code></pre>
+<pre><code class="language-c">ADC_SoftwareStartConvCmd(ADC1, ENABLE);   /* → CR2.SWSTART = 1，开始连续转换 */
+</code></pre>
+<p>从这一句起，ADC 每 5.67µs 产生一个数，DMA 自动搬走，CPU 完全不用管。</p>
 <hr>
 <h2 id="sec-3">3. 接线：沿用 s15b 的电位器</h2>
 <ul>
@@ -460,7 +759,202 @@ int main(void)
 </ul>
 </section>
 <hr>
-<h2 id="sec-7">7. 配错会看到什么</h2>
+<h2 id="sec-7">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>先看总表：</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>一句话职责</th>
+<th>真正动到的硬件</th>
+<th>写错最先出现的现象</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>USART1_Init()</code></td>
+<td>115200 打印</td>
+<td><code>APB2ENR</code> bit2/14、<code>GPIOA-&gt;CRH</code>、<code>USART1-&gt;BRR/CR1</code></td>
+<td>乱码或不打印</td>
+</tr>
+<tr>
+<td><code>ADC_DMA_Init()</code></td>
+<td>配 DMA1_CH1 + ADC1 连续转换</td>
+<td><code>AHBENR</code> bit0、<code>DMA1_Channel1</code> 的 <code>CCR/CNDTR/CPAR/CMAR</code>、<code>ADC1-&gt;CR1/CR2/SMPR2/SQR</code></td>
+<td>数组全 0 或只动一个数</td>
+</tr>
+<tr>
+<td><code>ADC_DMA_GetAverageRaw()</code></td>
+<td>100 点求和再除</td>
+<td>只读 RAM（DMA 已在后台改它）</td>
+<td>平均值明显偏大/偏小</td>
+</tr>
+<tr>
+<td><code>ADC_DMA_GetAverageMillivolt()</code></td>
+<td>原始值 → 毫伏</td>
+<td>不碰硬件</td>
+<td>满量程不是 3300mV</td>
+</tr>
+</tbody></table>
+<h3><code>ADC_DMA_Init()</code>：DMA 部分</h3>
+<table>
+<thead>
+<tr>
+<th>做什么</th>
+<th>对应寄存器</th>
+<th>为什么</th>
+<th>写错会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>开 DMA1 时钟</td>
+<td><code>RCC-&gt;AHBENR</code> bit0</td>
+<td>DMA 挂在 AHB，不是 APB</td>
+<td>用 <code>APB2PeriphClockCmd</code> 开：DMA 完全不工作</td>
+</tr>
+<tr>
+<td><code>DMA_DeInit</code></td>
+<td>复位该通道 <code>CCR</code>/<code>CNDTR</code></td>
+<td>清掉上次实验的残留配置</td>
+<td>不复位：<code>EN</code> 可能还是 1，新配置半生效</td>
+</tr>
+<tr>
+<td>源地址</td>
+<td><code>CPAR = &amp;ADC1-&gt;DR</code></td>
+<td>ADC 结果都写在这一个寄存器</td>
+<td>写成数组地址：方向反了，搬的是垃圾</td>
+</tr>
+<tr>
+<td>目标地址</td>
+<td><code>CMAR = g_adc_buf</code></td>
+<td>用数组名就是首地址</td>
+<td>写常数地址：写进非法内存 → HardFault</td>
+</tr>
+<tr>
+<td><code>DIR = PeripheralSRC</code></td>
+<td><code>CCR.DIR = 0</code></td>
+<td>外设 → 内存</td>
+<td>写反：把内存内容灌进 ADC 的 DR</td>
+</tr>
+<tr>
+<td><code>BufferSize = 100</code></td>
+<td><code>CNDTR = 100</code></td>
+<td>搬 100 个后触发完成</td>
+<td>写 0：通道使能了也不搬</td>
+</tr>
+<tr>
+<td><code>PINC = Disable</code></td>
+<td><code>CCR.PINC = 0</code></td>
+<td><code>DR</code> 地址固定</td>
+<td>使能：第二次就搬到别的寄存器</td>
+</tr>
+<tr>
+<td><code>MINC = Enable</code></td>
+<td><code>CCR.MINC = 1</code></td>
+<td>数组要一个个往后放</td>
+<td>不使能：100 个数全挤在 <code>buf[0]</code></td>
+</tr>
+<tr>
+<td><code>PSIZE/MSIZE = HalfWord</code></td>
+<td><code>CCR.PSIZE = 01</code>、<code>MSIZE = 01</code></td>
+<td>12 位 ADC 值占 16 位</td>
+<td>设 <code>Byte</code>：值 &lt; 256；设 <code>Word</code>：写穿数组</td>
+</tr>
+<tr>
+<td><code>CIRC = Circular</code></td>
+<td><code>CCR.CIRC = 1</code></td>
+<td>搬满自动回开头</td>
+<td>用 <code>Normal</code>：100 个之后就不动了</td>
+</tr>
+<tr>
+<td><code>DMA_Cmd(ENABLE)</code></td>
+<td><code>CCR.EN = 1</code></td>
+<td>通道开始监听请求</td>
+<td>忘了这句：<code>CNDTR</code> 一直等于 100</td>
+</tr>
+</tbody></table>
+<h3><code>ADC_DMA_Init()</code>：ADC 部分</h3>
+<table>
+<thead>
+<tr>
+<th>做什么</th>
+<th>对应寄存器</th>
+<th>为什么</th>
+<th>写错会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ADC 时钟 /6</td>
+<td><code>RCC-&gt;CFGR</code> 的 <code>ADCPRE</code></td>
+<td>72/6 = 12MHz ≤ 14MHz 上限</td>
+<td>不分频：24MHz 超限，转换结果不可信</td>
+</tr>
+<tr>
+<td>PA0 模拟输入</td>
+<td><code>GPIOA-&gt;CRL</code> bit0~3 = <code>0x0</code></td>
+<td>模拟模式断开数字输入</td>
+<td>配成浮空/上拉：读数带偏</td>
+</tr>
+<tr>
+<td>连续转换</td>
+<td><code>ADC1-&gt;CR2.CONT = 1</code></td>
+<td>转完立刻转下一个，才能持续产生 DMA 请求</td>
+<td>关闭：只转一次，<code>buf</code> 只有一个数</td>
+</tr>
+<tr>
+<td>单通道、非扫描</td>
+<td><code>CR1.SCAN = 0</code>、<code>SQR1.L = 0</code></td>
+<td>只采 PA0</td>
+<td>开着扫描但只配 1 个通道：行为不确定</td>
+</tr>
+<tr>
+<td>规则通道 rank1</td>
+<td><code>SQR3</code>、<code>SMPR2</code></td>
+<td>定&quot;采哪个脚、采样多久&quot;</td>
+<td>采样时间太短：读数抖动大</td>
+</tr>
+<tr>
+<td><code>ADC_DMACmd</code></td>
+<td><code>CR2.DMA = 1</code></td>
+<td>不加这句，ADC 转换完<strong>不发</strong> DMA 请求</td>
+<td>DMA 配得再对也没人触发</td>
+</tr>
+<tr>
+<td><code>ADC_Cmd</code></td>
+<td><code>CR2.ADON = 1</code></td>
+<td>ADC 上电</td>
+<td>不上电：校准和转换都不做</td>
+</tr>
+<tr>
+<td>校准两步</td>
+<td><code>CR2.RSTCAL</code> → <code>CR2.CAL</code></td>
+<td>去掉内部电容误差</td>
+<td>跳过：读数有几十 LSB 的固定偏差</td>
+</tr>
+<tr>
+<td>软件启动</td>
+<td><code>CR2.SWSTART = 1</code></td>
+<td>触发第一次转换，之后靠 CONT 自续</td>
+<td>忘了：<code>CNDTR</code> 永远 100，数组全 0</td>
+</tr>
+</tbody></table>
+<h3><code>ADC_DMA_GetAverageRaw()</code> / <code>ADC_DMA_GetAverageMillivolt()</code></h3>
+<pre><code class="language-c">sum += g_adc_buf[i];                 /* 读的是 DMA 后台正在写的数组 */
+return (uint16_t)(sum / ADC_BUF_LEN);
+return (uint16_t)(raw * 3300 / 4096);   /* 12 位满量程 = 4096 */
+</code></pre>
+<ul>
+<li><strong>做什么</strong>：纯软件运算，一个寄存器都不碰。</li>
+<li><strong>为什么 <code>sum</code> 用 <code>uint32_t</code></strong>：100 个最大 4095 累加是 409500，超过 <code>uint16_t</code> 的 65535，用 16 位会溢出。</li>
+<li><strong>为什么除 4096 而不是 4095</strong>：参考电压对应的码值范围是 0~4095 共 4096 档，按 4096 除才让 4095 对应接近 3300mV。</li>
+<li><strong>写错会怎样</strong>：<code>sum</code> 用 <code>uint16_t</code> → 平均值乱跳；除法写成 <code>raw * 3300 / 4096</code> 但 <code>raw</code> 是 <code>uint16_t</code> 且编译器按 16 位算 → 溢出成负数（这里 <code>uint32_t raw</code> 已经规避了）。</li>
+</ul>
+<h3><code>USART1_Init()</code> / <code>Delay_ms()</code></h3>
+<ul>
+<li><code>USART1_Init</code> 动 <code>APB2ENR</code> bit2/14、<code>GPIOA-&gt;CRH</code>（PA9 复用推挽、PA10 上拉输入）、<code>USART1-&gt;BRR</code>（由 PCLK2 和波特率算出）和 <code>CR1</code>（<code>UE</code>、<code>TE</code>）。波特率依赖当前主频，时钟不对就全是乱码。</li>
+<li><code>Delay_ms</code> 是空循环 + <code>__NOP()</code>，不碰寄存器，只用来定 500ms 打印间隔。</li>
+</ul>
+<hr>
+<h2 id="sec-8">7. 配错会看到什么</h2>
 <table>
 <thead>
 <tr>
@@ -511,7 +1005,7 @@ int main(void)
 </tr>
 </tbody></table>
 <hr>
-<h2 id="sec-8">8. 练习</h2>
+<h2 id="sec-9">8. 练习</h2>
 
 <section class="callout exercise"><h3 class="callout-title">练习 1：看搬运进度</h3><p>怎么知道 DMA 搬了多少个了？</p>
 </section>

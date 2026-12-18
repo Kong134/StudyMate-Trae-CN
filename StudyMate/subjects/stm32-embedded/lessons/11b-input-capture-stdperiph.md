@@ -11,6 +11,10 @@ duration: 100
 读完并动手做完，你能：用 TIM3_CH1 捕获 PA6 上的上升沿；算出"两次捕获差多少个 1µs"；把差值换算成频率；用自己输出的 1kHz PWM 飞线回来自测；看到"频率为 0""乱跳""差十倍"时知道查哪。
 :::
 
+::: note 这一课不需要配合视频
+原理（CCMR1/CCER 的每个位、捕获时序、16 位溢出的无符号减法）、接线、每个函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。
+:::
+
 先看四个现象：
 
 - 频率一直是 0——捕获中断没进，或者信号没接到 PA6。
@@ -38,6 +42,165 @@ CNT:  0 → 1 → 2 → … → 999（上升沿）→ 记为 CCR1=999
 1. **计数单位要定好**：72MHz 经 72 分频 = 1MHz，即 1 个计数 = 1µs。
 2. **两次捕获要做减法**：单看 `CCR1` 没有意义。
 3. **溢出要处理**：16 位最多数到 65535，超过 65.5ms 的周期会绕回。
+
+### 1.1 CCMR1：捕获通道用哪个脚、怎么滤波、要不要分频
+
+`TIM3->CCMR1` 分两半：低 8 位管 **CH1**，高 8 位管 CH2。本课只用低 8 位，里面三个字段：
+
+| 位 | 字段 | 本课的值 | 含义 |
+| --- | --- | --- | --- |
+| bit1~0 | `CC1S[1:0]` | `01` | `01` = IC1 接到 **TI1**（PA6）；`10` = 接 TI2（PA7）；`00` = 输出模式 |
+| bit3~2 | `IC1PSC[1:0]` | `00` | 捕获预分频：`00` 每个边沿都捕获，`01` 每 2 个，`10` 每 4 个，`11` 每 8 个 |
+| bit7~4 | `IC1F[3:0]` | `1111` | 输入数字滤波，`0x0F` = 以 fDTS/32 采样、连续 8 个点一致才认这个边沿 |
+
+对应到标准库的三个字段：
+
+| 结构体字段 | 写进哪个位 |
+| --- | --- |
+| `TIM_ICSelection = DirectTI` | `CC1S = 01` |
+| `TIM_ICPrescaler = TIM_ICPSC_DIV1` | `IC1PSC = 00` |
+| `TIM_ICFilter = 0x0F` | `IC1F = 1111` |
+
+两点容易误解的地方：
+
+- **`CC1S` 不是"选通道号"**：通道 1 就是通道 1，`CC1S` 决定它**从哪个输入脚取信号**（TI1 还是 TI2）。写成 `00` 时 CH1 变成输出比较，捕获功能整个消失。
+- **`IC1PSC` 是"每几个边沿捕获一次"**，不是时钟分频。设成 `DIV2` 就变成每两个上升沿才记一次数，测出来的周期是真实的 2 倍，频率显示成一半——这就是"频率差一倍"的典型原因。
+
+滤波 `0x0F` 的代价要知道：8 个采样点、每点 32 个 fDTS 周期，在 72MHz 下约 **3.6µs**。所以它只滤掉几十纳秒级的毛刺；要测 100kHz 以上的信号，得把 `IC1F` 调小。
+
+### 1.2 CCER：使能捕获通道 + 选边沿
+
+| 位 | 名字 | 本课的值 | 含义 |
+| --- | --- | --- | --- |
+| bit0 | `CC1E` | `1` | CH1 捕获使能。写 0 = 通道彻底关掉，`CCR1` 不再更新 |
+| bit1 | `CC1P` | `0` | 捕获极性：`0` = **上升沿**捕获，`1` = 下降沿捕获 |
+
+对应 `TIM_ICPolarity = TIM_ICPolarity_Rising` → `CC1P = 0`。
+
+注意：`CC1E` 和 `CC1P` 跟 `CCMR1` 是两组独立的寄存器。**只配了 CCMR1 忘了 CC1E**，现象是"滤波、选脚全对，但 `CCR1` 永远是 0"。
+
+### 1.3 捕获那一瞬间，硬件到底做了什么
+
+```
+          CNT  1234  1235  1236  ...
+                       ↑ 上升沿到达
+                       ① 硬件把 CNT 的值复制进 CCR1（同一时钟周期，不会读到"半个值"）
+                       ② SR 的 CC1IF 位置 1
+                       ③ 若 DIER 的 CC1IE = 1 → 产生中断请求送 NVIC
+```
+
+- 复制是**硬件原子动作**，所以 `CCR1` 里永远是一个完整、当时的计数值。
+- 捕获**不会**停止计数，CNT 继续往下数，下一次边沿再复制一次。
+- `CC1IF` 必须软件清除（`TIM_ClearITPendingBit`），否则出中断立刻又被拉回去。
+- 中断函数里 `TIM_GetCapture1(TIM3)` 读的就是 `CCR1`。
+
+### 1.4 为什么第一次捕获必须丢掉
+
+`s_last` 初值是 0。第一次边沿到来时：
+
+```
+diff = cnt - 0 = 定时器从启动到现在数了多少个 µs
+```
+
+这个数跟信号周期**毫无关系**，取决于你上电后等了多久。不丢的话，第一行打印出来的频率是个荒谬值（可能是 15Hz，也可能是 500kHz），学生会以为代码坏了。
+
+程序用一个 `s_first` 标志实现"第一次只记录、不算差值"。
+
+### 1.5 16 位溢出：为什么无符号减法天然就对
+
+CNT 和 `CCR1` 都只有 16 位，65535 之后回到 0。假设：
+
+```
+上一次捕获 s_last = 65000
+这一次捕获 cnt    = 1000      （中间绕过了 65535 → 0）
+```
+
+真实间隔是 `(65535 - 65000) + 1 + 1000 = 1536` 个计数。代码里写的是
+
+```c
+diff = (uint16_t)(cnt - s_last);   /* 1000 - 65000 */
+```
+
+在 16 位无符号运算里 `1000 - 65000` 按模 65536 计算，结果正好是 **1536**——和真实值一致。这就是"无符号减法自动处理溢出"。
+
+成立的前提只有一个：**两次捕获之间最多绕一圈**，即周期 < 65536 个计数（本课 = 65.5ms）。周期更长就必须另开更新中断统计溢出次数，用 `周期 = 溢出次数 × 65536 + diff` 算。
+
+用 `int16_t` 或普通 `int` 存这个差值就错了：结果是负数，换算频率直接崩。
+
+### 1.6 1MHz 是怎么来的：PSC = 71 与测频下限 15Hz
+
+TIM3 挂在 **APB1** 上。APB1 被 2 分频跑 36MHz，但**分频系数不为 1 时定时器时钟自动 ×2**，所以 TIM3 的计数时钟是 **72MHz**。
+
+$$\text{CNT 频率} = \frac{72\,\text{MHz}}{\text{PSC}+1} = \frac{72\,\text{MHz}}{71+1} = 1\,\text{MHz}$$
+
+于是 **1 个计数 = 1µs**，`CCR` 的差值直接就是微秒数。这就是 `TIM_Prescaler = 72 - 1` 的全部理由（寄存器里存的是 `PSC`，实际分频是 `PSC+1`，所以永远要减 1）。
+
+测频下限由 16 位计数长度决定：
+
+$$f_{\min} = \frac{1\,000\,000\,\mu s/s}{65535\,\mu s} \approx 15.3\,\text{Hz}$$
+
+要测更低频，只能让每个计数变长（加大 PSC，但那样 1 计数就不再是 1µs）或统计溢出。
+
+上限不受 16 位限制，受**中断响应时间**限制：每次捕获要进一次中断（几微秒），信号周期短于这个量级就会漏边沿。
+
+### 1.7 逐行讲 Capture_Init 与中断读数
+
+```c
+RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);
+RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);
+```
+GPIOA 在 APB2（`RCC->APB2ENR` bit2），TIM3 在 APB1（`RCC->APB1ENR` bit1）。两个总线不要搞混，写错总线时钟就不开。
+
+```c
+GPIO_InitStructure.GPIO_Mode = GPIO_Mode_IPU;   /* CNF=10, MODE=00 → GPIOA->CRL bit24~27 = 0x8 */
+GPIO_InitStructure.GPIO_Pin  = GPIO_Pin_6;
+GPIO_Init(GPIOA, &GPIO_InitStructure);
+```
+PA6 用上拉输入：空闲电平确定为高，边沿才干净；这里**不能**配 `AF_PP`，那是输出模式。
+
+```c
+TIM_TimeBaseStructure.TIM_Prescaler = 72 - 1;   /* → PSC = 71 */
+TIM_TimeBaseStructure.TIM_Period    = 65535;    /* → ARR = 65535，最晚溢出 */
+TIM_TimeBaseStructure.TIM_CounterMode = TIM_CounterMode_Up;
+TIM_TimeBaseInit(TIM3, &TIM_TimeBaseStructure);
+```
+`TIM_TimeBaseInit` 写 `TIM3->PSC`、`ARR`、`CR1`（计数方向）；它还会顺手产生一次更新事件把 PSC 立刻装入影子寄存器。
+
+```c
+TIM_ICInitStructure.TIM_Channel     = TIM_Channel_1;
+TIM_ICInitStructure.TIM_ICPolarity  = TIM_ICPolarity_Rising;      /* CCER.CC1P = 0 */
+TIM_ICInitStructure.TIM_ICSelection = TIM_ICSelection_DirectTI;   /* CCMR1.CC1S = 01 */
+TIM_ICInitStructure.TIM_ICPrescaler = TIM_ICPSC_DIV1;             /* CCMR1.IC1PSC = 00 */
+TIM_ICInitStructure.TIM_ICFilter    = 0x0F;                       /* CCMR1.IC1F = 1111 */
+TIM_ICInit(TIM3, &TIM_ICInitStructure);                           /* 同时置 CCER.CC1E = 1 */
+```
+这一个函数同时写了 `CCMR1`（选脚、分频、滤波）和 `CCER`（使能、极性）两个寄存器。
+
+```c
+TIM_ITConfig(TIM3, TIM_IT_CC1, ENABLE);   /* → DIER bit1 CC1IE = 1 */
+```
+允许捕获事件产生中断。不写这句，`CCR1` 仍然会被硬件更新，但没人去读。
+
+```c
+NVIC_InitStructure.NVIC_IRQChannel = TIM3_IRQn;   /* TIM3 的通道号是 29 */
+...
+NVIC_Init(&NVIC_InitStructure);
+```
+
+```c
+TIM_Cmd(TIM3, ENABLE);   /* → CR1 bit0 CEN = 1，计数器开始跑 */
+```
+
+中断里：
+
+```c
+if (TIM_GetITStatus(TIM3, TIM_IT_CC1) != RESET)   /* 读 SR 的 CC1IF */
+{
+    TIM_ClearITPendingBit(TIM3, TIM_IT_CC1);      /* 写 SR 的 CC1IF = 0 */
+    Capture_OnEdge(TIM_GetCapture1(TIM3));        /* 读 CCR1 */
+}
+```
+`CC1IF` 是**写 0 清除**（与 EXTI 的 `PR` 相反），标准库已经在 `TIM_ClearITPendingBit` 里处理好，自己手写千万不要用 `|=`。
 
 ---
 
@@ -84,7 +247,7 @@ $$\text{频率} = \frac{1\,000\,000}{\text{两次捕获之差}}$$
 ::: warn 接错会看到什么
 - **PA6 悬空**：频率显示 0，或者偶尔一个巨大值（噪声触发的假边沿）。
 - **接到 5V 信号**：PA6 不是 5V 容忍脚，可能损坏。
-- **接了但读到 500Hz 或 2kHz**：500Hz 说明测到的是**两倍周期**（漏了一个边沿，如 `DIV2` 预分频）；2kHz 说明测的是**半个周期**（上升沿和下降沿都捕获到了）。
+- **接了但读到 500Hz 或 2kHz**：500Hz 说明测到的是**两倍周期**（漏了一个边沿，如 `DIV2` 预分频）；2kHz 说明测的是**半个周期**（在中断里翻转了 `CC1P`，或另一路通道同时也在捕获）。
 :::
 
 ---
@@ -473,6 +636,80 @@ int main(void)
 - **为什么在中断里只存数、主循环算频率？** 除法比较慢，放中断里会拖长中断时间；而且频率显示晚 500ms 无所谓。
 - **为什么捕获脚要上拉？** 输入空闲时要有确定电平，否则噪声会造出假边沿。信号源是推挽输出时上拉也不会冲突。
 :::
+
+---
+
+## 代码逐行讲：每个函数改了哪个寄存器
+
+本课 6 个函数，分成"产信号"和"测信号"两条线。先看总表：
+
+| 函数 | 一句话职责 | 真正动到的硬件 | 写错最先出现的现象 |
+| --- | --- | --- | --- |
+| `USART1_Init()` | 115200 打印 | `APB2ENR` bit2/14、`GPIOA->CRH`、`USART1->BRR/CR1` | 全是乱码或不打印 |
+| `PWM_Init()` | PA0 输出 1kHz | `APB1ENR` bit0、`TIM2->PSC/ARR/CCMR1/CCER`、`CR1.CEN` | PA6 测不到边沿 |
+| `Capture_Init()` | PA6 上升沿捕获 | `APB2ENR` bit2、`APB1ENR` bit1、`TIM3->PSC/ARR/CCMR1/CCER/DIER`、`NVIC->ISER` | 频率恒为 0 |
+| `TIM3_IRQHandler()` | 读 `CCR1` 交给应用层 | `TIM3->SR` 的 `CC1IF`、`TIM3->CCR1` | 进一次后卡死 |
+| `Capture_OnEdge()` | 算两次捕获之差 | 只读写 RAM | 第一次结果离谱 / 溢出错 |
+| `Capture_GetFreqHz()` | 差值 → Hz | 不碰硬件 | 打印 0 或恒为同值 |
+
+### `Capture_Init()`
+
+| 做什么 | 对应寄存器 | 为什么 | 写错会怎样 |
+| --- | --- | --- | --- |
+| 开 GPIOA 时钟 | `RCC->APB2ENR` bit2 | 不开时钟，CRL 写了无效 | PA6 读到恒 0 |
+| 开 TIM3 时钟 | `RCC->APB1ENR` bit1 | 同上 | 定时器完全不跑，`CEN` 写了无效 |
+| PA6 上拉输入 | `GPIOA->CRL` bit24~27 = `0x8` | 空闲为高，边沿干净 | 浮空：噪声造出假边沿，频率乱跳 |
+| 预分频 71 | `TIM3->PSC = 71` | 72MHz / 72 = 1MHz，1 计数 = 1µs | 写 7200：频率差 100 倍；忘减 1：差 1.4% |
+| 自动重装 65535 | `TIM3->ARR = 65535` | 16 位满量程，尽量晚溢出 | 设小了：频繁溢出，差值全是错的 |
+| 选输入脚 | `TIM3->CCMR1.CC1S = 01` | 把 IC1 接到 TI1（PA6） | 写 `00`：变成输出比较，捕获功能消失 |
+| 捕获预分频 | `CCMR1.IC1PSC = 00` | 每个上升沿都捕获 | 写 `01`：每 2 个边沿捕获一次，频率显示一半 |
+| 数字滤波 | `CCMR1.IC1F = 1111` | 滤掉几十纳秒的毛刺 | 写 0：毛刺也算边沿，读数乱跳 |
+| 上升沿 | `CCER.CC1P = 0` | 上升沿到上升沿 = 一个完整周期 | 混用两种极性：测出半个或两个周期 |
+| 通道使能 | `CCER.CC1E = 1` | 不使能，`CCR1` 永不更新 | 其他全对，频率恒为 0 |
+| 中断使能 | `TIM3->DIER.CC1IE = 1` | 捕获事件要通知 CPU | `CCR1` 在变，但没人读 |
+| NVIC 通道 | `NVIC->ISER[0]` bit29 | TIM3 的通道号是 29 | 外设侧全对，函数不进 |
+| 启动计数 | `TIM3->CR1.CEN = 1` | 不置位，CNT 停在 0 | 频率恒为 0 |
+
+`TIM_ICInit` 一次就写完了 `CCMR1` 和 `CCER` 两个寄存器，所以上面四行（选脚、捕获预分频、滤波、极性/使能）都出自那一个函数调用。
+
+### `TIM3_IRQHandler()` → `Capture_OnEdge()`
+
+| 步骤 | 对应寄存器 | 为什么 | 写错会怎样 |
+| --- | --- | --- | --- |
+| `TIM_GetITStatus(TIM3, TIM_IT_CC1)` | 读 `TIM3->SR` 的 `CC1IF` | 确认是捕获事件，不是更新事件 | 不判断：更新中断也会走进来 |
+| `TIM_ClearITPendingBit(...)` | `SR.CC1IF` **写 0** | CC1IF 是写 0 清除 | 手写成 `\|=`：清不掉，出中断立刻又进 |
+| `TIM_GetCapture1(TIM3)` | 读 `TIM3->CCR1` | 硬件已经把当时的 CNT 存这儿了 | 在中断外读：读到的是新值，可能已过期 |
+| `(uint16_t)(cnt - s_last)` | 纯 RAM 运算 | 16 位无符号减法自带溢出处理 | 用有符号：绕回后变负数 |
+| `s_period = diff; s_ready = 1;` | 纯 RAM | 中断里只存不算 | 在中断里做除法/打印：拖长中断 |
+
+### `Capture_GetFreqHz()`
+
+```c
+if (s_ready == 0) return 0;
+s_ready = 0;
+return 1000000UL / period;      /* 1MHz 计数 → 每个计数 1µs */
+```
+
+- **做什么**：把"周期是多少个 µs"换成"每秒多少个周期"。
+- **对应寄存器**：没有，全在 RAM 里算。
+- **为什么放主循环**：32 位除法要几十个时钟周期，放中断里会拖长中断；而显示晚 500ms 完全无所谓。
+- **写错会怎样**：`1000000UL` 的 `UL` 去掉、又用 `int` 接，会整数溢出成负数；把 `s_ready` 清了却不读新值，会打印重复的旧频率。
+
+### `PWM_Init()`
+
+| 做什么 | 对应寄存器 | 为什么 | 写错会怎样 |
+| --- | --- | --- | --- |
+| 开 GPIOA / TIM2 时钟 | `APB2ENR` bit2、`APB1ENR` bit0 | 同上 | PA0 没有波形 |
+| PA0 复用推挽 | `GPIOA->CRL` bit0~3 = `0xB` | 引脚交给片上外设驱动 | 配普通推挽：引脚不听定时器，恒定电平 |
+| 720 分频 + ARR=99 | `TIM2->PSC = 719`、`ARR = 99` | 72MHz/720/100 = 1kHz | 算错一处频率就整倍数偏 |
+| PWM1 模式 | `TIM2->CCMR1.OC1M = 110` | 计数值 < CCR 时输出高 | 模式错：占空比反相 |
+| `TIM_Pulse = 50` | `TIM2->CCR1 = 50` | 50/100 = 50% 占空比 | 设成 100（=ARR+1）：输出恒高，没有边沿 |
+| `TIM_Cmd(TIM2, ENABLE)` | `TIM2->CR1.CEN = 1` | 计数器开始跑 | PA0 一直是低电平 |
+
+### `USART1_Init()` / `Delay_ms()`
+
+- `USART1_Init` 动的是 `APB2ENR` bit2/bit14、`GPIOA->CRH`（PA9 复用推挽、PA10 上拉输入）、`USART1->BRR`（由 `PCLK2` 和波特率算出）和 `CR1`（`UE`、`TE`）。**波特率是用当前主频算的**，所以时钟必须先配好。
+- `Delay_ms` 只做空循环 + `__NOP()`，不碰任何寄存器，精度靠经验值，只用来定打印间隔。
 
 ---
 

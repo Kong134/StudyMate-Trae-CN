@@ -23,10 +23,13 @@
     <span class="badge ghost">110 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. SPI 凭什么比 I2C 快</a></li><li><a href="#sec-2">2. 四种模式：CPOL 和 CPHA</a></li><li><a href="#sec-3">3. 接线：六根线</a></li><li><a href="#sec-4">4. 配置表：每个参数配错会怎样</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">7. 配错会看到什么</a></li><li><a href="#sec-8">8. 练习</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. SPI 凭什么比 I2C 快</a></li><li><a href="#sec-2">2. 四种模式：CPOL 和 CPHA</a></li><li><a href="#sec-3">3. 接线：六根线</a></li><li><a href="#sec-4">4. 配置表：每个参数配错会怎样</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-8">7. 配错会看到什么</a></li><li><a href="#sec-9">8. 练习</a></li></ol></nav>
   <h2 id="sec-0">这一课要解决的问题</h2>
 
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：用六根线接好 W25Q64；读出芯片 ID 确认通信成功；擦除、写入、读回一段数据并比对；看到全 FF、ID 不对、写进去读不出来时，知道分别查哪一步。</p>
+</section>
+
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（寄存器与时序）、接线、每个函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>先看四个现象：</p>
 <ul>
@@ -105,6 +108,83 @@
 <section class="callout warn"><h3 class="callout-title">SPI 没有&quot;应答&quot;，所以错不错你不知道</h3><p>I2C 从机不回 ACK，程序能立刻发现。SPI 没有这个机制：线接反、芯片没响应，你收到的就是 <code>0xFF</code>（MISO 被上拉），<strong>看起来像&quot;数据&quot;</strong>。</p>
 <p>所以 SPI 调试第一件事永远是：<strong>读 ID</strong>。ID 对了，说明线、模式、时钟全对；ID 不对，别急着读写数据。</p>
 </section>
+<h3>1.1 SPI1 挂在 APB2 上：9MHz 的时钟从哪来</h3>
+<p>SPI1 是<strong>挂在 APB2 总线上的外设</strong>，和 GPIOA 同一条总线：</p>
+<table>
+<thead>
+<tr>
+<th>外设</th>
+<th>挂在</th>
+<th>总线频率（本课工程）</th>
+<th>使能位</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GPIOA</td>
+<td>APB2</td>
+<td>72MHz</td>
+<td><code>RCC_APB2ENR</code> bit2</td>
+</tr>
+<tr>
+<td>SPI1</td>
+<td>APB2</td>
+<td>72MHz</td>
+<td><code>RCC_APB2ENR</code> bit12</td>
+</tr>
+<tr>
+<td>SPI2</td>
+<td>APB1</td>
+<td>36MHz</td>
+<td><code>RCC_APB1ENR</code> bit14</td>
+</tr>
+</tbody></table>
+<p>所以初始化里那一句 <code>RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_SPI1, ENABLE);</code> 同时打开了两个时钟，等价于：</p>
+<pre><code class="language-c">RCC-&gt;APB2ENR |= (1 &lt;&lt; 2) | (1 &lt;&lt; 12);   /* bit2 = GPIOA，bit12 = SPI1 */
+</code></pre>
+<p>SPI1 的 SCK 就是把这 72MHz 按 <code>CR1</code> 里的 <code>BR[2:0]</code> 分频得到的（换算见 2.2）。注意 SPI2 挂在 APB1 上只有 36MHz，同样的分频系数，SPI2 的速度是 SPI1 的一半——换外设时别忘了这一点。</p>
+<h3>1.2 三个寄存器就够：CR1、CR2、SR</h3>
+<p>SPI 外设内部寄存器不少，但真正决定&quot;能不能通信&quot;的只有三个：</p>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>全名</th>
+<th>你关心的位</th>
+<th>忘了会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>SPI1-&gt;CR1</code></td>
+<td>控制寄存器 1</td>
+<td><code>CPHA</code>(bit0)、<code>CPOL</code>(bit1)、<code>MSTR</code>(bit2) 主机、<code>BR[2:0]</code>(bit5:3) 分频、<code>SPE</code>(bit6) 使能、<code>LSBFIRST</code>(bit7) 位序、<code>SSI</code>(bit8)、<code>SSM</code>(bit9)、<code>DFF</code>(bit11) 8/16 位</td>
+<td><code>SPE=0</code>：SCK 一根沿都不动，写进 <code>DR</code> 的数据没人搬，读回全 <code>FF</code></td>
+</tr>
+<tr>
+<td><code>SPI1-&gt;CR2</code></td>
+<td>控制寄存器 2</td>
+<td><code>SSOE</code>(bit2)、<code>ERRIE</code>(bit5)、<code>RXNEIE</code>(bit6)、<code>TXEIE</code>(bit7)、<code>RXDMAEN</code>(bit0)、<code>TXDMAEN</code>(bit1)</td>
+<td>本课轮询，全用默认 0；若误开 <code>TXEIE</code> 却没写中断函数，会跑进默认的死循环</td>
+</tr>
+<tr>
+<td><code>SPI1-&gt;SR</code></td>
+<td>状态寄存器</td>
+<td>只读：<code>RXNE</code>(bit0) 收到数据、<code>TXE</code>(bit1) 发送区空、<code>BSY</code>(bit7) 正在移位</td>
+<td>不看 <code>TXE</code> 就写：覆盖上一个字节；不看 <code>RXNE</code> 就读：读到旧值</td>
+</tr>
+</tbody></table>
+<p>一句话记法：<strong>CR1 决定&quot;怎么发&quot;，SR 告诉你&quot;发到哪一步了&quot;，DR 是数据进出的那扇门。</strong></p>
+<h3>1.3 全双工的本质：发一个字节的同时收一个字节</h3>
+<p>SPI 内部是一条<strong>8 位移位寄存器</strong>，链在 MOSI 和 MISO 之间。SCK 每来一个脉冲，主机移出一位到 MOSI，同时从 MISO 移入一位：</p>
+<pre><code>主机移位寄存器 [b7 b6 b5 b4 b3 b2 b1 b0]
+                 │  ← 每来一个 SCK 沿整体移一位
+                 ├──→ MOSI ──→ 从机
+                 └──← MISO ←── 从机
+</code></pre>
+<p>两个必须记住的推论：</p>
+<ol>
+<li><strong>&quot;发送&quot;和&quot;接收&quot;是同一个动作</strong>。<code>SPI1_SwapByte(0xFF)</code> 里，硬件既把 <code>0xFF</code> 推出去，也把 MISO 上那 8 位收进接收寄存器——<strong>返回值就是收进来的字节</strong>，这也是函数名叫 <code>Swap</code> 而不是 <code>Send</code> 的原因。</li>
+<li><strong>想收 N 个字节，就必须发 N 个字节</strong>。不发，SCK 就不打脉冲，从机一位都送不出来。这就是读数据时要发&quot;哑字节&quot;（dummy byte）的原因。读 Flash 时 MOSI 上发什么芯片根本不看，惯例发 <code>0xFF</code>（MOSI 全程高电平，示波器上最干净）。</li>
+</ol>
 <hr>
 <h2 id="sec-2">2. 四种模式：CPOL 和 CPHA</h2>
 <ul>
@@ -154,6 +234,125 @@
 
 <section class="callout note"><h3 class="callout-title">模式配错会怎样</h3><p>数据整体<strong>错一位</strong>。现象很有特点：读 ID 得到 <code>7F 80 2E</code> 这类&quot;看起来像但不对&quot;的值，或者读出 <code>FF</code>。改模式（CPOL/CPHA 四个组合）试一遍就知道对不对——这也是为什么先读 ID。</p>
 </section>
+<h3>2.1 四种模式只是 CPOL/CPHA 的两个二值组合</h3>
+<p>CPOL 一个位、CPHA 一个位，2 × 2 = <strong>4 种组合</strong>，没有第五种。关键在于&quot;采样沿&quot;和&quot;移出沿&quot;永远是<strong>交替</strong>的：</p>
+<ul>
+<li><strong>CPHA = 0</strong>：第一个边沿采样、第二个边沿移出下一位；</li>
+<li><strong>CPHA = 1</strong>：第一个边沿移出、第二个边沿采样。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>CPOL</th>
+<th>CPHA</th>
+<th>空闲电平</th>
+<th>第一个边沿</th>
+<th>采样沿</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>低</td>
+<td>上升</td>
+<td><strong>上升（第 1 个）</strong></td>
+</tr>
+<tr>
+<td>1</td>
+<td>0</td>
+<td>1</td>
+<td>低</td>
+<td>上升</td>
+<td>下降（第 2 个）</td>
+</tr>
+<tr>
+<td>2</td>
+<td>1</td>
+<td>0</td>
+<td>高</td>
+<td>下降</td>
+<td>下降（第 1 个）</td>
+</tr>
+<tr>
+<td>3</td>
+<td>1</td>
+<td>1</td>
+<td>高</td>
+<td>下降</td>
+<td><strong>上升（第 2 个）</strong></td>
+</tr>
+</tbody></table>
+<p>W25Q64 手册写明支持<strong>模式 0 和模式 3</strong>。这两种模式有个共同点：<strong>采样都发生在 SCK 的上升沿</strong>，此时 SCK 正好从低变高、电平已经稳定了半个周期，从机有充裕的时间把数据摆上去。模式 1、2 的采样沿在&quot;数据刚变化的那一刻&quot;，对从机的时序要求更苛刻，所以 Flash 不保证支持。</p>
+<p>所以模式配错的现象不是&quot;完全没反应&quot;，而是<strong>位对齐错了一拍</strong>——ID 会读成 <code>7F 80 2E</code> 这种&quot;看着像但差值&quot;的乱码，或者整字节变成 <code>FF</code>/<code>00</code>。</p>
+<h3>2.2 分频：72MHz 怎么变成 9MHz</h3>
+<p>SCK 频率 = APB2 频率 ÷ 分频系数；分频系数由 <code>CR1</code> 的 <code>BR[2:0]</code> 三位决定，硬件只提供 8 档（都是 2 的幂）：</p>
+<table>
+<thead>
+<tr>
+<th><code>BR[2:0]</code></th>
+<th>标准库宏</th>
+<th>分频</th>
+<th>SCK（APB2 = 72MHz）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>000</code></td>
+<td><code>SPI_BaudRatePrescaler_2</code></td>
+<td>/2</td>
+<td>36MHz</td>
+</tr>
+<tr>
+<td><code>001</code></td>
+<td><code>SPI_BaudRatePrescaler_4</code></td>
+<td>/4</td>
+<td>18MHz</td>
+</tr>
+<tr>
+<td><code>010</code></td>
+<td><code>SPI_BaudRatePrescaler_8</code></td>
+<td><strong>/8</strong></td>
+<td><strong>9MHz（本课）</strong></td>
+</tr>
+<tr>
+<td><code>011</code></td>
+<td><code>SPI_BaudRatePrescaler_16</code></td>
+<td>/16</td>
+<td>4.5MHz</td>
+</tr>
+<tr>
+<td><code>100</code></td>
+<td><code>SPI_BaudRatePrescaler_32</code></td>
+<td>/32</td>
+<td>2.25MHz</td>
+</tr>
+<tr>
+<td><code>101</code></td>
+<td><code>SPI_BaudRatePrescaler_64</code></td>
+<td>/64</td>
+<td>1.125MHz</td>
+</tr>
+<tr>
+<td><code>110</code></td>
+<td><code>SPI_BaudRatePrescaler_128</code></td>
+<td>/128</td>
+<td>562.5kHz</td>
+</tr>
+<tr>
+<td><code>111</code></td>
+<td><code>SPI_BaudRatePrescaler_256</code></td>
+<td>/256</td>
+<td>281.25kHz</td>
+</tr>
+</tbody></table>
+<p>算一下本课：72MHz ÷ 8 = <strong>9MHz</strong>，一个 SCK 周期约 111ns，一个字节 8 拍约 0.89µs。</p>
+<p>为什么不用最快的 36MHz？三个原因：</p>
+<ol>
+<li>W25Q64 的普通读指令 <code>0x03</code> 手册上限 <strong>80MHz</strong>（快速读 <code>0x0B</code> 才能上 100MHz 以上），9MHz 只用了一成多，余量充足；</li>
+<li>面包板 + 杜邦线的分布电容和串扰，跑 20MHz 以上时波形已经明显变形，会出现&quot;偶发读错&quot;这种最难查的间歇故障；</li>
+<li>一次页编程要等 0.7ms、一次擦除要等 45ms，那是芯片内部的高压操作时间，<strong>和 SCK 快慢无关</strong>——把 SCK 从 9MHz 提到 18MHz，整体写入速度几乎不变。所以教学板一律先用 9MHz 把通信跑通，提速留到 PCB 上再说。</li>
+</ol>
 <hr>
 <h2 id="sec-3">3. 接线：六根线</h2>
 <svg class="diagram" viewBox="0 0 460 260" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="W25Q64 接线：CS 接 PA4，CLK 接 PA5，DO 接 PA6，DI 接 PA7">
@@ -274,6 +473,107 @@
 <td>完全没反应</td>
 </tr>
 </tbody></table>
+<h3>4.1 W25Q64 的内部结构：页和扇区</h3>
+<p>容量 64Mbit = <strong>8MB</strong> = 8,388,608 字节，按三层组织：</p>
+<table>
+<thead>
+<tr>
+<th>单位</th>
+<th>大小</th>
+<th>数量</th>
+<th>用来做什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>页（Page）</td>
+<td><strong>256 字节</strong></td>
+<td>32768 页</td>
+<td>一次&quot;页编程&quot;最多写一页</td>
+</tr>
+<tr>
+<td>扇区（Sector）</td>
+<td><strong>4KB</strong> = 16 页</td>
+<td>2048 个</td>
+<td><strong>擦除的最小单位</strong></td>
+</tr>
+<tr>
+<td>块（Block）</td>
+<td>64KB = 16 扇区</td>
+<td>128 个</td>
+<td>也可以整块擦，本课不用</td>
+</tr>
+</tbody></table>
+<p>三条硬规则，全部来自这张表：</p>
+<ol>
+<li><strong>写的最小单位是一次一页（≤256 字节）</strong>。一次页编程超过 256 字节，芯片内部地址不会进位到下一页，而是在本页内<strong>绕回页首</strong>，把这一页开头的数据覆盖掉。想写 300 字节必须由软件拆成两次（见练习 2）。</li>
+<li><strong>擦的最小单位是一个 4KB 扇区</strong>。哪怕只想改一个字节，也要付掉 4KB 的擦除代价和时间。</li>
+<li><strong>写之前必须先擦</strong>（见 4.3）。</li>
+</ol>
+<h3>4.2 六条指令：本课的代码就是这六条</h3>
+<table>
+<thead>
+<tr>
+<th>指令</th>
+<th>名字</th>
+<th>后面跟什么</th>
+<th>谁在调用它</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>0x9F</code></td>
+<td>读 JEDEC ID</td>
+<td>不跟参数，连读 3 字节</td>
+<td><code>W25Q64_ReadID</code></td>
+</tr>
+<tr>
+<td><code>0x06</code></td>
+<td>写使能</td>
+<td>不跟参数</td>
+<td>每次写 / 擦之前</td>
+</tr>
+<tr>
+<td><code>0x05</code></td>
+<td>读状态寄存器 1</td>
+<td>不跟参数，可连读</td>
+<td><code>W25Q64_WaitBusy</code></td>
+</tr>
+<tr>
+<td><code>0x20</code></td>
+<td>扇区擦除（4KB）</td>
+<td>24 位地址</td>
+<td><code>W25Q64_SectorErase</code></td>
+</tr>
+<tr>
+<td><code>0x02</code></td>
+<td>页编程（≤256 字节）</td>
+<td>24 位地址 + 数据</td>
+<td><code>W25Q64_PageProgram</code></td>
+</tr>
+<tr>
+<td><code>0x03</code></td>
+<td>读数据</td>
+<td>24 位地址，然后一直读</td>
+<td><code>W25Q64_ReadData</code></td>
+</tr>
+</tbody></table>
+<p>三个细节：</p>
+<ul>
+<li><strong>地址永远是 24 位、高位先发</strong>。8MB 要 23 位地址，所以发 3 个字节，分别取 <code>addr &gt;&gt; 16</code>、<code>addr &gt;&gt; 8</code>、<code>addr</code> 的低 8 位。</li>
+<li><strong>状态寄存器 1 的 bit0 是 <code>BUSY</code></strong>。擦除/编程期间它一直是 1，此时芯片除了&quot;读状态&quot;什么都不接受。<code>0x05</code> 之后可以连续读，只要 CS 保持低，一直问到 <code>BUSY = 0</code>。</li>
+<li><strong><code>0x05</code> 读回的值里还有 <code>WEL</code>（写使能锁存位）在 bit1</strong>。它和 <code>BUSY</code> 只差一位，写错掩码（<code>&amp; 0x02</code> 而不是 <code>&amp; 0x01</code>）程序照样能编译、能跑，就是不等待——这是最隐蔽的一类错。</li>
+</ul>
+<h3>4.3 为什么写之前必须擦</h3>
+<p>Flash 的存储单元是浮栅 MOS 管，物理上只能做两件事：</p>
+<ul>
+<li><strong>编程（写）</strong>：把电子注入浮栅，把某一位从 <code>1</code> 变成 <code>0</code>；</li>
+<li><strong>擦除</strong>：把电子抽走，把一个扇区整体从 <code>0</code> 变回 <code>1</code>。</li>
+</ul>
+<p><strong>没有&quot;单独把 0 变回 1&quot;的操作</strong>。所以：</p>
+<ul>
+<li>目标区域是全新（擦过）的，里面全是 <code>0xFF</code>，想写什么写什么；</li>
+<li>目标区域已经写过，新数据只是把更多的 <code>1</code> 变成 <code>0</code>，最终结果是<strong>新旧数据按位与</strong>，读回来就是乱码。</li>
+</ul>
+<p>现象特别有迷惑性：程序不报错，<code>WaitBusy</code> 也正常返回，就是读回来的数据不对。这就是本课自检里必须先 <code>SectorErase(0x000000)</code> 再 <code>PageProgram</code> 的原因。</p>
 <hr>
 <h2 id="sec-5">5. Keil 里文件放哪</h2>
 <table>
@@ -620,7 +920,351 @@ int main(void)
 </ul>
 </section>
 <hr>
-<h2 id="sec-7">7. 配错会看到什么</h2>
+<h2 id="sec-7">代码逐行讲：每个函数改了哪个寄存器</h2>
+<p>先看总表。<strong>STM32 这一侧真正参与通信的只有 <code>CR1</code>、<code>SR</code>、<code>DR</code> 三个寄存器</strong>，其余函数大多是在&quot;发命令字节&quot;，改的是 <strong>W25Q64 芯片内部</strong>的状态，不是 STM32 的寄存器——这一点先分清楚，后面才不会到处找&quot;写数据的寄存器&quot;。</p>
+<table>
+<thead>
+<tr>
+<th>函数 / 宏</th>
+<th>一句话做什么</th>
+<th>真正碰到的寄存器</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CS_LOW()</code> / <code>CS_HIGH()</code></td>
+<td>把 PA4 拉低 / 拉高，选中 / 释放芯片</td>
+<td><code>GPIOA-&gt;BRR</code> / <code>GPIOA-&gt;BSRR</code></td>
+</tr>
+<tr>
+<td><code>SPI1_Init</code></td>
+<td>开时钟、配 4 个引脚的 <code>CRL</code>、填 <code>CR1</code>/<code>CR2</code>、置 <code>SPE</code></td>
+<td><code>RCC-&gt;APB2ENR</code>、<code>GPIOA-&gt;CRL</code>、<code>SPI1-&gt;CR1</code>、<code>SPI1-&gt;CR2</code></td>
+</tr>
+<tr>
+<td><code>SPI1_SwapByte</code></td>
+<td>等 <code>TXE</code> → 写 <code>DR</code> → 等 <code>RXNE</code> → 读 <code>DR</code></td>
+<td><code>SPI1-&gt;SR</code>、<code>SPI1-&gt;DR</code></td>
+</tr>
+<tr>
+<td><code>W25Q64_WriteEnable</code></td>
+<td>发 <code>0x06</code>，置位芯片内部的写允许锁存位</td>
+<td>芯片内部，STM32 侧无</td>
+</tr>
+<tr>
+<td><code>W25Q64_WaitBusy</code></td>
+<td>发 <code>0x05</code>，反复读状态直到 <code>BUSY = 0</code></td>
+<td>同上</td>
+</tr>
+<tr>
+<td><code>W25Q64_Init</code></td>
+<td>只是调用 <code>SPI1_Init</code></td>
+<td>同上（间接）</td>
+</tr>
+<tr>
+<td><code>W25Q64_ReadID</code></td>
+<td>发 <code>0x9F</code>，连读 3 字节</td>
+<td>无</td>
+</tr>
+<tr>
+<td><code>W25Q64_ReadData</code></td>
+<td>发 <code>0x03</code> + 24 位地址，再发 N 个 <code>0xFF</code> 收 N 字节</td>
+<td>无</td>
+</tr>
+<tr>
+<td><code>W25Q64_SectorErase</code></td>
+<td>写使能 → <code>0x20</code> + 地址 → 等 <code>BUSY</code></td>
+<td>无</td>
+</tr>
+<tr>
+<td><code>W25Q64_PageProgram</code></td>
+<td>写使能 → <code>0x02</code> + 地址 + 数据 → 等 <code>BUSY</code></td>
+<td>无</td>
+</tr>
+<tr>
+<td><code>W25Q64_SelfTest</code></td>
+<td>读 ID → 擦 → 写 → 读 → 逐字节比对</td>
+<td>无</td>
+</tr>
+</tbody></table>
+<h3>第 1 句：<code>SPI1_Init</code> 第一行，一句话开了两个时钟</h3>
+<pre><code class="language-c">RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_SPI1, ENABLE);
+/* 等价于 */
+RCC-&gt;APB2ENR |= (1 &lt;&lt; 2) | (1 &lt;&lt; 12);   /* bit2 = GPIOA，bit12 = SPI1 */
+</code></pre>
+<ul>
+<li>为什么用 <code>|=</code>：<code>APB2ENR</code> 里还挂着 AFIO、USART1、TIM1、ADC1 等使能位，直接赋值会把别的外设一起关掉。</li>
+<li>漏掉 <code>RCC_APB2Periph_SPI1</code> 会怎样：GPIO 配好了、CS 也能拉低，但 <code>SPE</code> 写不进有效值，<code>SPI1_SwapByte</code> 的<strong>第二个</strong> <code>while</code>（等 <code>RXNE</code>）会永远转下去——因为 <code>SR</code> 复位值是 <code>TXE = 1</code>，第一个 <code>while</code> 直接通过，写进 <code>DR</code> 的数据却没人搬走。</li>
+</ul>
+<h3>第 2~4 句：三个 <code>GPIO_Init</code>，写的是 <code>GPIOA-&gt;CRL</code> 的不同 4 位</h3>
+<p><code>CRL</code> 管 PA0~PA7，每脚 4 位：高 2 位 <code>CNF</code>、低 2 位 <code>MODE</code>，位置 = <code>脚号 × 4</code>。</p>
+<table>
+<thead>
+<tr>
+<th>引脚</th>
+<th>角色</th>
+<th><code>GPIO_Mode</code></th>
+<th>CNF MODE</th>
+<th>4 位值</th>
+<th>落在 <code>CRL</code> 的哪几位</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>PA5</td>
+<td>SCK</td>
+<td><code>GPIO_Mode_AF_PP</code></td>
+<td><code>10</code> <code>11</code></td>
+<td><code>0xB</code></td>
+<td>bit23:20</td>
+</tr>
+<tr>
+<td>PA7</td>
+<td>MOSI</td>
+<td><code>GPIO_Mode_AF_PP</code></td>
+<td><code>10</code> <code>11</code></td>
+<td><code>0xB</code></td>
+<td>bit31:28</td>
+</tr>
+<tr>
+<td>PA6</td>
+<td>MISO</td>
+<td><code>GPIO_Mode_IPU</code></td>
+<td><code>10</code> <code>00</code></td>
+<td><code>0x8</code></td>
+<td>bit27:24</td>
+</tr>
+<tr>
+<td>PA4</td>
+<td>CS</td>
+<td><code>GPIO_Mode_Out_PP</code></td>
+<td><code>00</code> <code>11</code></td>
+<td><code>0x3</code></td>
+<td>bit19:16</td>
+</tr>
+</tbody></table>
+<p>三个为什么：</p>
+<ul>
+<li><strong>PA5/PA7 必须是 <code>AF_PP</code>（复用推挽）</strong>：只有复用模式才把引脚交给 SPI 外设驱动。配成普通 <code>Out_PP</code>，引脚由 <code>ODR</code> 驱动，SPI 自己产生的 SCK/MOSI 出不来，现象是&quot;CS 拉低了，SCK 一动不动&quot;。</li>
+<li><strong>PA6 必须是输入（本课用 <code>IPU</code> 上拉）</strong>：它是数据流入方向。两边都配成输出，芯片的 DO 和 MCU 引脚会&quot;对顶&quot;，读回来恒为某个值。上拉的作用是没接芯片时读 <code>FF</code>，一眼能看出&quot;线没接&quot;。</li>
+<li><strong>PA4 必须是普通输出，不能是 <code>AF_PP</code></strong>：<code>AF_PP</code> 会让 <code>NSS</code> 接管这个脚，<code>GPIO_SetBits/ResetBits</code> 拉它没反应，芯片永远选不中，读 ID 得 <code>FF</code>。</li>
+</ul>
+<p>三次 <code>GPIO_Init</code> 都是&quot;读 <code>CRL</code> → 清掉那 4 位 → 写入新值 → 写回&quot;，所以改 PA5 不会动到 PA6/PA7/PA4。</p>
+<h3>第 5 句：<code>SPI_Init</code> 到底往 <code>CR1</code>/<code>CR2</code> 里写了什么</h3>
+<p>结构体本身不碰硬件，它只是一张&quot;配置清单&quot;；真正写寄存器的是 <code>SPI_Init</code>：</p>
+<table>
+<thead>
+<tr>
+<th>结构体字段</th>
+<th>本课的值</th>
+<th>落到 <code>CR1</code> 的位</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>SPI_Mode</code></td>
+<td><code>SPI_Mode_Master</code></td>
+<td><code>MSTR</code>(bit2) = 1；<strong>这个宏的值 <code>0x0104</code> 本身就带 <code>SSI</code>(bit8) = 1</strong></td>
+<td>主机，SCK 由自己产生</td>
+</tr>
+<tr>
+<td><code>SPI_DataSize</code></td>
+<td><code>SPI_DataSize_8b</code></td>
+<td><code>DFF</code>(bit11) = 0</td>
+<td>8 位一帧</td>
+</tr>
+<tr>
+<td><code>SPI_CPOL</code></td>
+<td><code>SPI_CPOL_Low</code></td>
+<td><code>CPOL</code>(bit1) = 0</td>
+<td>空闲时 SCK 低</td>
+</tr>
+<tr>
+<td><code>SPI_CPHA</code></td>
+<td><code>SPI_CPHA_1Edge</code></td>
+<td><code>CPHA</code>(bit0) = 0</td>
+<td>第一个边沿采样</td>
+</tr>
+<tr>
+<td><code>SPI_NSS</code></td>
+<td><code>SPI_NSS_Soft</code></td>
+<td><code>SSM</code>(bit9) = 1、<code>SSI</code>(bit8) = 1</td>
+<td>片选由软件决定，且内部 NSS 视为高</td>
+</tr>
+<tr>
+<td><code>SPI_BaudRatePrescaler</code></td>
+<td><code>SPI_BaudRatePrescaler_8</code></td>
+<td><code>BR[2:0]</code>(bit5:3) = <code>010</code></td>
+<td>72MHz / 8 = 9MHz</td>
+</tr>
+<tr>
+<td><code>SPI_FirstBit</code></td>
+<td><code>SPI_FirstBit_MSB</code></td>
+<td><code>LSBFIRST</code>(bit7) = 0</td>
+<td>高位先出</td>
+</tr>
+<tr>
+<td><code>SPI_Direction</code></td>
+<td><code>2Lines_FullDuplex</code></td>
+<td><code>BIDIMODE</code>(bit15) = 0、<code>RXONLY</code>(bit10) = 0</td>
+<td>标准双线全双工</td>
+</tr>
+</tbody></table>
+<p><code>SSM</code>/<code>SSI</code> 这一对值得单独说：<code>SSM = 1</code> 表示&quot;NSS 由软件控制，别去找硬件 NSS 引脚&quot;；<code>SSI = 1</code> 告诉外设&quot;我自己的 NSS 是高电平&quot;。<strong>少了 <code>SSI</code>，主机会误判&quot;总线上还有别的 master&quot;（模式错误 <code>MODF</code>），<code>MSTR</code> 位被硬件自动清掉，SPI 立刻罢工</strong>——现象是&quot;配了主机却一动不动&quot;。标准库里这两位来自不同地方：<code>SSM</code> 由 <code>SPI_NSS_Soft</code>（值 <code>0x0200</code>）带来，<code>SSI</code> 藏在 <code>SPI_Mode_Master</code>（值 <code>0x0104</code>）里。这也是&quot;照着手册自己写 CR1 版&quot;最容易漏的一位。</p>
+<p><code>CR2</code> 本课全用默认值（<code>SSOE = 0</code>、中断与 DMA 使能位全 0），因为我们用<strong>轮询</strong>，不用中断也不上 DMA。</p>
+<p>最后 <code>SPI_Cmd(SPI1, ENABLE)</code> 置的是 <code>CR1</code> 的 <code>SPE</code>(bit6)——<strong>总开关</strong>。没置位，前面配的全是&quot;预置状态&quot;，一个 SCK 都不会发出来。</p>
+<h3>第 6 句：<code>SPI1_SwapByte</code> —— 整个通信的核心</h3>
+<pre><code class="language-c">while (SPI_I2S_GetFlagStatus(SPI1, SPI_I2S_FLAG_TXE) == RESET) { }   /* 读 SR.bit1 */
+SPI_I2S_SendData(SPI1, byte);                                        /* 写 DR       */
+while (SPI_I2S_GetFlagStatus(SPI1, SPI_I2S_FLAG_RXNE) == RESET) { }  /* 读 SR.bit0 */
+return (uint8_t)SPI_I2S_ReceiveData(SPI1);                           /* 读 DR       */
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>调用</th>
+<th>实际动作</th>
+<th>寄存器</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>SPI_I2S_GetFlagStatus(SPI1, SPI_I2S_FLAG_TXE)</code></td>
+<td>读 <code>SR</code> 的 bit1</td>
+<td><code>SPI1-&gt;SR</code></td>
+</tr>
+<tr>
+<td><code>SPI_I2S_SendData(SPI1, byte)</code></td>
+<td>写 <code>DR</code>（低 8 位）</td>
+<td><code>SPI1-&gt;DR</code></td>
+</tr>
+<tr>
+<td><code>...SPI_I2S_FLAG_RXNE</code></td>
+<td>读 <code>SR</code> 的 bit0</td>
+<td><code>SPI1-&gt;SR</code></td>
+</tr>
+<tr>
+<td><code>SPI_I2S_ReceiveData(SPI1)</code></td>
+<td>读 <code>DR</code></td>
+<td><code>SPI1-&gt;DR</code></td>
+</tr>
+</tbody></table>
+<p>四个为什么：</p>
+<ul>
+<li><strong>为什么先等 <code>TXE</code></strong>：<code>TXE = 1</code> 表示发送缓冲区空、可以装新数据。不等就写，会把上一个还没移走的字节覆盖掉，数据静默丢失。</li>
+<li><strong>为什么写 <code>DR</code> 就自动开始</strong>：写 <code>DR</code> 是&quot;装弹&quot;，硬件检测到发送区有数据就自己启动移位，<strong>SCK 的 8 个脉冲由外设产生，不需要软件翻转引脚</strong>。</li>
+<li><strong>为什么发完还要等 <code>RXNE</code></strong>：见 1.3，发一个字节必然同时收一个字节，8 个脉冲打完，收的那 8 位才凑齐，<code>RXNE</code> 才置 1。</li>
+<li><strong>为什么读 <code>DR</code> 能清 <code>RXNE</code></strong>：硬件约定&quot;读 <code>SR</code> 再读 <code>DR</code>&quot;即清除，不用手写清标志。</li>
+</ul>
+<p>写错会怎样：把 <code>RXNE</code> 和 <code>TXE</code> 两个标志弄反（先等 <code>RXNE</code> 再发），第一字节就永远等不到；把 <code>SPI1</code> 写成 <code>SPI2</code>，<code>SPI2-&gt;SR</code> 停在复位值（<code>TXE = 1</code>、<code>RXNE = 0</code>），程序卡在第二个 <code>while</code>。</p>
+<h3>第 7 句：<code>CS_LOW()</code> / <code>CS_HIGH()</code></h3>
+<pre><code class="language-c">#define CS_LOW()   GPIO_ResetBits(GPIOA, GPIO_Pin_4)   /* GPIOA-&gt;BRR  = 0x0010 */
+#define CS_HIGH()  GPIO_SetBits(GPIOA, GPIO_Pin_4)     /* GPIOA-&gt;BSRR = 0x0010 */
+</code></pre>
+<ul>
+<li>用 <code>BRR</code>/<code>BSRR</code> 而不是读改写 <code>ODR</code>：一条写指令完成，天然原子，且顺手改不到 PA0<del>PA3、PA5</del>PA7。</li>
+<li>时序规则：<strong>一条完整命令从 <code>CS_LOW()</code> 开始，到 <code>CS_HIGH()</code> 结束，中间绝不能拉高</strong>。W25Q64 在 CS 的上升沿&quot;结账&quot;：这时才把收到的命令、地址、数据真正执行。中途拉高，芯片判定命令被截断，整条丢弃。</li>
+</ul>
+<h3>第 8 句：<code>W25Q64_ReadID</code></h3>
+<pre><code class="language-c">CS_LOW();
+SPI1_SwapByte(0x9F);                          /* 命令：读 JEDEC ID */
+*mid  = SPI1_SwapByte(0xFF);                  /* 第 1 字节：厂商 0xEF */
+*did  = (uint16_t)(SPI1_SwapByte(0xFF) &lt;&lt; 8); /* 第 2 字节：0x40 */
+*did |= SPI1_SwapByte(0xFF);                  /* 第 3 字节：0x17 */
+CS_HIGH();
+</code></pre>
+<ul>
+<li>后三次调用的<strong>参数毫无意义</strong>（芯片此时只看 SCK），返回值才是数据。发 <code>0xFF</code> 只是惯例。</li>
+<li><code>(uint16_t)(x &lt;&lt; 8)</code> 的强转不能省：<code>SPI1_SwapByte</code> 返回 <code>uint8_t</code>，参与移位会被整型提升为 <code>int</code>，再截回 <code>uint16_t</code> 才是想要的高字节。</li>
+<li>正确结果是 <code>EF 40 17</code>。<strong>这一步就是物理层自检</strong>：ID 对了，说明供电、接线、模式、分频全对。</li>
+</ul>
+<p>写错会怎样：</p>
+<ul>
+<li>三个字节的读取顺序颠倒 → 得到 <code>EF 17 40</code>，拼出的 <code>did = 0x1740</code>，&quot;看起来也是数据&quot;。</li>
+<li>在 <code>0x9F</code> 后多发一个地址字节（把读数据命令的格式套过来）→ ID 命令后面本来不需要地址，多发的那一字节会推进一位，第 3 字节就不是 <code>0x17</code>。</li>
+</ul>
+<h3>第 9 句：<code>W25Q64_WriteEnable</code> 和 <code>W25Q64_WaitBusy</code></h3>
+<pre><code class="language-c">static void W25Q64_WriteEnable(void)
+{
+    CS_LOW();  SPI1_SwapByte(0x06);  CS_HIGH();   /* CS 上升沿才真正生效 */
+}
+
+static void W25Q64_WaitBusy(void)
+{
+    CS_LOW();
+    SPI1_SwapByte(0x05);                      /* 读状态寄存器 1 */
+    while (SPI1_SwapByte(0xFF) &amp; 0x01) { }    /* bit0 = BUSY */
+    CS_HIGH();
+}
+</code></pre>
+<ul>
+<li>这两个函数<strong>不碰 STM32 任何寄存器</strong>，改的是芯片内部的&quot;写允许锁存位 <code>WEL</code>&quot;和&quot;状态寄存器&quot;。</li>
+<li><code>0x06</code> 后面紧跟 <code>CS_HIGH()</code> 不是多余动作：写使能被 CS 上升沿&quot;确认&quot;，而且它是<strong>一次性</strong>的——下一次擦/写执行完就失效，所以每条写/擦命令前都要重新发一次。</li>
+<li><code>WaitBusy</code> 里 <code>0x05</code> 之后连续读：芯片允许在 CS 保持低的情况下反复输出状态字节，<code>while</code> 可以一直问。<code>&amp; 0x01</code> 判断的正是 <code>BUSY</code>。</li>
+</ul>
+<p>写错会怎样：把 <code>&amp; 0x01</code> 写成 <code>&amp; 0x02</code>（那就成了 <code>WEL</code>）——擦除刚开始 <code>WEL = 1</code>，<code>while</code> 立刻退出，下一条命令在芯片还在擦的时候发过去被丢弃，读回来是乱码。<strong>这是本课最典型的&quot;流程看着全对但数据不对&quot;。</strong></p>
+<h3>第 10 句：<code>W25Q64_ReadData</code> 的地址怎么发</h3>
+<pre><code class="language-c">SPI1_SwapByte(0x03);                    /* 命令 */
+SPI1_SwapByte((uint8_t)(addr &gt;&gt; 16));   /* bit23:16 先发 */
+SPI1_SwapByte((uint8_t)(addr &gt;&gt; 8));    /* bit15:8 */
+SPI1_SwapByte((uint8_t)addr);           /* bit7:0 */
+while (len-- &gt; 0) { *buf = SPI1_SwapByte(0xFF); buf++; }  /* 发哑字节，收数据 */
+CS_HIGH();
+</code></pre>
+<ul>
+<li><strong>高位先发（大端）</strong>：芯片把先收到的当地址高位。三个字节顺序颠倒，地址就变成完全不同的位置（<code>0x0000FF</code> 变成 <code>0xFF0000</code>），现象是&quot;能读，但读到的不是刚写的&quot;。</li>
+<li><code>(uint8_t)(addr &gt;&gt; 16)</code> 的强转是给编译器和读者看的：<code>addr</code> 是 <code>uint32_t</code>，传进 <code>uint8_t</code> 形参会隐式截断，强转把&quot;只要低 8 位&quot;的意图写明。</li>
+<li>读循环里的 <code>SPI1_SwapByte(0xFF)</code>：<strong>每调一次产生 8 个 SCK，从机吐出 1 个字节</strong>，所以循环次数 = 要读的字节数。这里如果误用 <code>SPI1_SwapByte(0x00)</code> 也能工作，只是 MOSI 全程低，硬件上更容易被干扰误判。</li>
+<li><code>CS_HIGH()</code> 必须在循环<strong>之后</strong>：中途拉高，芯片复位内部地址计数器，之后读到的字节从头开始。</li>
+</ul>
+<h3>第 11 句：<code>W25Q64_SectorErase</code> 和 <code>W25Q64_PageProgram</code> 的差异</h3>
+<p>两者结构几乎一样，只有首字节和&quot;后面跟什么&quot;不同：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>扇区擦除</th>
+<th>页编程</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>命令</td>
+<td><code>0x20</code></td>
+<td><code>0x02</code></td>
+</tr>
+<tr>
+<td>命令后跟</td>
+<td>24 位地址</td>
+<td>24 位地址 + 最多 256 字节数据</td>
+</tr>
+<tr>
+<td>典型耗时</td>
+<td>约 45ms（最大 400ms）</td>
+<td>约 0.7ms（最大 3ms）</td>
+</tr>
+<tr>
+<td>是否必须 <code>WaitBusy</code></td>
+<td>必须</td>
+<td>必须</td>
+</tr>
+</tbody></table>
+<ul>
+<li><code>if (len &gt; 256) len = 256;</code> 是<strong>保护</strong>：超过一页，芯片内部地址在页内绕回，会覆盖本页开头。要写 300 字节必须在调用方拆成两次（练习 2）。</li>
+<li>两个函数都先调 <code>W25Q64_WriteEnable()</code>：没有写使能，<code>0x20</code>/<code>0x02</code> 会被<strong>静默忽略</strong>——不报错、<code>BUSY</code> 也不置位，<code>WaitBusy</code> 立刻返回，你只会看到&quot;数据没变&quot;。</li>
+<li>擦除耗时是毫秒级，<code>WaitBusy</code> 里的 <code>while</code> 会空转 45ms 左右。这期间 CPU 什么都不能干，这也是后面课程里改用&quot;检查 + 状态机&quot;而不是死等的原因。</li>
+</ul>
+<h3>第 12 句：<code>W25Q64_SelfTest</code> 的五步顺序不能换</h3>
+<pre><code class="language-c">W25Q64_ReadID(&amp;mid, &amp;did);                   /* 1. 先确认通信通了 */
+if (mid != 0xEF) return 1;                   /*    不通 → 返回 1      */
+W25Q64_SectorErase(0x000000);                /* 2. 擦成全 FF           */
+W25Q64_PageProgram(0x000000, write_buf, 8);  /* 3. 写 8 字节           */
+W25Q64_ReadData(0x000000, read_buf, 8);      /* 4. 读回来              */
+/* 5. 逐字节比对，不等则 return 2 */
+</code></pre>
+<ul>
+<li><code>return 1</code> / <code>return 2</code> 是&quot;错在哪一步&quot;的编码：<code>1</code> = 通信没通（查接线、模式、分频），<code>2</code> = 写进去读不对（查擦除、写使能、BUSY 判断）。<code>main.c</code> 按返回值用不同闪灯频率提示，就是为了让这两个错误<strong>一眼可分</strong>。</li>
+<li>顺序不能换：没擦就写，读回来是&quot;新旧按位与&quot;的乱码；没读 ID 就先擦，通信根本没通时你会把&quot;擦除成功&quot;当真。</li>
+<li>擦的是整个 4KB 扇区、写只用前 8 字节——这就是 Flash 的正常用法：<strong>用一页，付一个扇区的擦除代价</strong>。</li>
+</ul>
+<hr>
+<h2 id="sec-8">7. 配错会看到什么</h2>
 <table>
 <thead>
 <tr>
@@ -671,7 +1315,7 @@ int main(void)
 </tr>
 </tbody></table>
 <hr>
-<h2 id="sec-8">8. 练习</h2>
+<h2 id="sec-9">8. 练习</h2>
 
 <section class="callout exercise"><h3 class="callout-title">练习 1：从 ID 判断型号与容量</h3><p>读回 ID 是 <code>EF 40 17</code>。<code>0x17</code> 是什么？W25Q64 一共多少字节？</p>
 </section>
