@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>项目：做一个迷你实验 · 心理学导论</title>
+<link rel="stylesheet" href="../assets/katex/katex.min.css" />
+<link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="../index.html">学习搭档</a>
+    <nav class="crumbs"><a href="../index.html">全部科目</a><span>/</span><a href="index.html">心理学导论</a></nav>
+  </div>
+</header>
+<main class="page">
+
+<article class="lesson">
+  <div class="lesson-meta">
+    <span class="badge">project</span>
+    <span class="badge lib">HAL</span>
+    <span class="badge ghost">120 分钟</span>
+    
+  </div>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">先看一个任务</a></li><li><a href="#sec-1">① 问题与假设：可检验、有方向</a></li><li><a href="#sec-2">② 操作化：把&amp;quot;记忆&amp;quot;&amp;quot;分心&amp;quot;变成数字</a></li><li><a href="#sec-3">③ 被试与分组：为什么不能自己挑组</a></li><li><a href="#sec-4">④ 控制变量：让两组只差一件事</a></li><li><a href="#sec-5">⑤ 收集数据：用一张表接住一切</a></li><li><a href="#sec-6">⑥ 算数画图：三个数加一张图</a></li><li><a href="#sec-7">⑦ 写两页报告：四段就够</a></li><li><a href="#sec-8">伦理：四条底线</a></li><li><a href="#sec-9">可选题目清单</a></li><li><a href="#sec-10">常见误解：样本小也能下结论</a></li><li><a href="#sec-11">练习</a></li></ol></nav>
+  <h2 id="sec-0">先看一个任务</h2>
+<p>前七课你学会了两件事：把模糊说法变成可检验的假设，以及用几个数描述一群人。现在把它们接起来——<strong>自己跑一遍完整流程</strong>。</p>
+<p>要求只有一条：<strong>规模可以很小，流程必须完整</strong>。3 个人做出来的实验，只要假设清楚、分组随机、记录规范，就是一次真研究；30 个人做出来但没对照组的，仍然只是聊天。这一课解决一个问题：<strong>从提问到写出两页报告，每一步具体做什么？</strong></p>
+
+<section class="callout goal"><h3 class="callout-title">本课目标</h3><p>完成本项目你能：</p>
+<ol>
+<li>写出一个可检验、有方向的假设，并完成操作化；</li>
+<li>用随机分配把被试分到两组，列出必须控制的变量；</li>
+<li>用一张记录表收完数据，算出均值与标准差，画一张对比图；</li>
+<li>写出一份结构完整的两页报告，并说清它的局限；</li>
+<li>说出知情同意、可退出、事后说明这三条伦理要求。</li>
+</ol>
+</section>
+<p>七步顺序是：假设 → 操作化 → 分组 → 控制变量 → 收数据 → 算数画图 → 写报告。前四步是设计，占时间的一半以上，<strong>实验做砸，绝大多数砸在第四步之前</strong>。</p>
+<h2 id="sec-1">① 问题与假设：可检验、有方向</h2>
+
+<section class="callout key"><h3 class="callout-title">一条合格假设的三个条件</h3><ul>
+<li><strong>可检验</strong>：能用某个数字说&quot;支持&quot;或&quot;不支持&quot;。</li>
+<li><strong>有方向</strong>：说清是哪一组更高/更快/更少，而不是&quot;有影响&quot;。</li>
+<li><strong>可反驳</strong>：想得出&quot;什么结果会证明我错了&quot;。</li>
+</ul>
+</section>
+<table>
+<thead>
+<tr>
+<th>不合格</th>
+<th>为什么</th>
+<th>改成</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>背景音乐会影响记忆</td>
+<td>没说哪个方向，测出来怎样都算&quot;有影响&quot;</td>
+<td>有背景音乐时，单词记忆正确率低于安静环境</td>
+</tr>
+<tr>
+<td>睡眠很重要</td>
+<td>不是命题，是感叹</td>
+<td>前一晚睡眠 ≥ 7 小时者，反应时短于 &lt; 6 小时者</td>
+</tr>
+<tr>
+<td>手机让人分心</td>
+<td>概念没定义，无法判定</td>
+<td>手机放在桌面可见处时，注意测验正确数少于放在包里时</td>
+</tr>
+</tbody></table>
+
+<section class="callout example"><h3 class="callout-title">例子：一条能用的假设</h3><blockquote>
+<p><strong>H1</strong>：在同样的背诵时间下，听背景音乐组（有歌词流行歌）的 20 词记忆正确数，低于安静组的正确数。</p>
+</blockquote>
+<p>配套的零假设：两组正确数没有差别。你在报告里要能说出——<strong>如果音乐组反而更高，我的假设就错了</strong>。这句话说不出来，假设就没写合格。</p>
+</section>
+<h2 id="sec-2">② 操作化：把&quot;记忆&quot;&quot;分心&quot;变成数字</h2>
+<table>
+<thead>
+<tr>
+<th>概念</th>
+<th>操作化后的自变量</th>
+<th>操作化后的因变量</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>背景音乐</td>
+<td>有没有播放指定歌单（同一首，音量固定）</td>
+<td>——</td>
+</tr>
+<tr>
+<td>记忆</td>
+<td>——</td>
+<td>5 分钟后默写 20 个词的<strong>正确个数</strong>（0–20）</td>
+</tr>
+<tr>
+<td>分心</td>
+<td>手机在桌面 / 在包内</td>
+<td>2 分钟连续心算的<strong>正确题数</strong></td>
+</tr>
+<tr>
+<td>放松</td>
+<td>1 分钟深呼吸 / 静坐</td>
+<td>焦虑自评 0–10 分（同一句话、同一量表）</td>
+</tr>
+</tbody></table>
+
+<section class="callout note"><h3 class="callout-title">操作化的三个自检</h3><ol>
+<li><strong>别人照着做能重复吗</strong>：歌单是什么、音量多少、背诵几分钟、间隔多久默写——全部写死。</li>
+<li><strong>指标只有一个意思吗</strong>：正确数要事先定好&quot;拼错一个字母算不算对&quot;。</li>
+<li><strong>有没有天花板或地板</strong>：20 个词如果所有人都能全对，这个指标就测不出差别，换成 40 个词或加长间隔。</li>
+</ol>
+</section>
+<h2 id="sec-3">③ 被试与分组：为什么不能自己挑组</h2>
+<p><strong>必须随机分配。</strong> 做法很土也行：编号后抽签、掷硬币、用手机随机数。</p>
+
+<section class="callout warn"><h3 class="callout-title">为什么不能让人自己选组</h3><p>假设你问&quot;谁愿意在有音乐的环境下背书&quot;，自愿来的人可能是本来就习惯边听歌边学的人——他们可能更擅长在有噪音时集中注意。这时<strong>组间差异里混着&quot;谁选了哪个组&quot;的差异</strong>，你就分不清是音乐的作用还是人的作用。</p>
+<p>自己挑组还会制造更隐蔽的问题：怕吵的人躲进安静组，安静组整体更敏感、更容易受影响。<strong>随机分配是让两组在&quot;你能想到和想不到的所有方面&quot;大致相当的唯一简单办法。</strong></p>
+</section>
+<p>人数与配平：</p>
+<ul>
+<li>每组至少 3 人，理想是每组 10 人以上；两组人数尽量相等。本项目规模下，<strong>宁可承认样本小，也不要假装它能代表所有人</strong>。</li>
+<li>一人只能进一组（同一个人两组都做叫<strong>被试内设计</strong>，要另想办法平衡顺序）；顺手记下年龄与测试时段，用来检查两组是不是差得离谱。</li>
+</ul>
+<h2 id="sec-4">④ 控制变量：让两组只差一件事</h2>
+<table>
+<thead>
+<tr>
+<th>要控制的</th>
+<th>具体做法</th>
+<th>不控制会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>时间</td>
+<td>两组在同一时段测（如都在晚上 8 点）</td>
+<td>上午组可能天然更清醒</td>
+</tr>
+<tr>
+<td>环境</td>
+<td>同一间房、同一张桌、同样光照</td>
+<td>差异可能来自光线或椅子</td>
+</tr>
+<tr>
+<td>材料</td>
+<td>两组用<strong>同一份</strong>词表、同样顺序</td>
+<td>单词难度不同，结论作废</td>
+</tr>
+<tr>
+<td>练习效应</td>
+<td>前后测用<strong>等难度但不同</strong>的材料；或只测一次后测</td>
+<td>第二次测同一批词必然更快，与处理无关</td>
+</tr>
+<tr>
+<td>主试行为</td>
+<td>同一人、同一段指导语（念稿）</td>
+<td>语气差异会被当成处理效应</td>
+</tr>
+</tbody></table>
+
+<section class="callout example"><h3 class="callout-title">例子：练习效应会假装成你的效果</h3><p>上周你背一份 20 词表，正确 8 个；今天换一份<strong>同样难</strong>的 20 词表，正确 13 个。你很想说&quot;新方法有效&quot;，但真正变化的是你更熟悉这套流程了——认词更快、更知道该盯哪里、也不那么紧张。</p>
+<p>这就是<strong>练习效应</strong>：同一个人做同一类任务第二次，通常会更熟练，所以&quot;先测一次再测一次&quot;的设计里，<strong>第二次变好不能直接归功于你的处理</strong>。处理办法：设一个&quot;什么都没做但也测两次&quot;的对照组，或者干脆只做一次后测。</p>
+</section>
+<h2 id="sec-5">⑤ 收集数据：用一张表接住一切</h2>
+
+<section class="callout project"><h3 class="callout-title">记录表模板（照着抄）</h3><table>
+<thead>
+<tr>
+<th>被试编号</th>
+<th>组别</th>
+<th>年龄</th>
+<th>测试时段</th>
+<th>前测得分</th>
+<th>后测得分</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>S01</td>
+<td>音乐</td>
+<td>21</td>
+<td>20:10</td>
+<td>9</td>
+<td>12</td>
+<td></td>
+</tr>
+<tr>
+<td>S02</td>
+<td>安静</td>
+<td>20</td>
+<td>20:15</td>
+<td>10</td>
+<td>15</td>
+<td>中途接了一次电话</td>
+</tr>
+<tr>
+<td>S03</td>
+<td>音乐</td>
+<td>22</td>
+<td>20:22</td>
+<td>7</td>
+<td>10</td>
+<td></td>
+</tr>
+</tbody></table>
+<p>三条规矩：<strong>编号而不是姓名</strong>（报告里只出现 S01、S02）；<strong>当场记，不靠回忆</strong>；<strong>异常也记</strong>——接电话、提前走、看错题目都写进备注，分析时才知道该不该排除。</p>
+</section>
+<h2 id="sec-6">⑥ 算数画图：三个数加一张图</h2>
+<p>先分组算均值与标准差（公式与手算步骤见第 6 课，分母用 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">n-1</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6667em;vertical-align:-0.0833em;"></span><span class="mord mathnormal">n</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">1</span></span></span></span>），再画一张对比图。</p>
+
+<section class="callout example"><h3 class="callout-title">例子：一组真实规模的迷你数据</h3><p>安静组 3 人正确数：<strong>12、14、16</strong><br>音乐组 3 人正确数：<strong>8、10、12</strong></p>
+<ul>
+<li>安静组：均值 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mn>12</mn><mo>+</mo><mn>14</mn><mo>+</mo><mn>16</mn><mo stretchy="false">)</mo><mi mathvariant="normal">/</mi><mn>3</mn><mo>=</mo><mn>42</mn><mi mathvariant="normal">/</mi><mn>3</mn><mo>=</mo><mn>14</mn></mrow><annotation encoding="application/x-tex">(12+14+16)/3=42/3=14</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">(</span><span class="mord">12</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">14</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">16</span><span class="mclose">)</span><span class="mord">/3</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">42/3</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">14</span></span></span></span>；离均差 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>2</mn><mo separator="true">,</mo><mn>0</mn><mo separator="true">,</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">-2,0,2</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8389em;vertical-align:-0.1944em;"></span><span class="mord">−</span><span class="mord">2</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">0</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">2</span></span></span></span>；平方和 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>=</mo><mn>4</mn><mo>+</mo><mn>0</mn><mo>+</mo><mn>4</mn><mo>=</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">=4+0+4=8</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">4</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">0</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">4</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">8</span></span></span></span>；<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>s</mi><mn>2</mn></msup><mo>=</mo><mn>8</mn><mi mathvariant="normal">/</mi><mn>2</mn><mo>=</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">s^2=8/2=4</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8141em;"></span><span class="mord"><span class="mord mathnormal">s</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8141em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">8/2</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">4</span></span></span></span>；<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">s=2</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal">s</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">2</span></span></span></span></li>
+<li>音乐组：均值 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mn>8</mn><mo>+</mo><mn>10</mn><mo>+</mo><mn>12</mn><mo stretchy="false">)</mo><mi mathvariant="normal">/</mi><mn>3</mn><mo>=</mo><mn>30</mn><mi mathvariant="normal">/</mi><mn>3</mn><mo>=</mo><mn>10</mn></mrow><annotation encoding="application/x-tex">(8+10+12)/3=30/3=10</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">(</span><span class="mord">8</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">10</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">12</span><span class="mclose">)</span><span class="mord">/3</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">30/3</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">10</span></span></span></span>；离均差 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>2</mn><mo separator="true">,</mo><mn>0</mn><mo separator="true">,</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">-2,0,2</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8389em;vertical-align:-0.1944em;"></span><span class="mord">−</span><span class="mord">2</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">0</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">2</span></span></span></span>；平方和 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>=</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">=8</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">8</span></span></span></span>；<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>s</mi><mn>2</mn></msup><mo>=</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">s^2=4</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8141em;"></span><span class="mord"><span class="mord mathnormal">s</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8141em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">4</span></span></span></span>；<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">s=2</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal">s</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">2</span></span></span></span></li>
+<li>差异：均值差 4 个词，两组标准差都只有 2</li>
+</ul>
+<p><strong>怎么读这个结果</strong>：差距（4）大于组内波动（2），方向也符合假设。但每组只有 3 人，换 3 个人很可能就变样——所以结论只能写成&quot;初步提示&quot;，不能写成&quot;证明了&quot;。本课后半段会专门说这件事。</p>
+</section>
+<p><strong>对比图怎么画（没有统计软件也能画）</strong>：</p>
+<ol>
+<li>横轴放两个组（安静、音乐），纵轴放因变量（正确数），画两根柱子，高度等于各组均值。</li>
+<li>每根柱子顶端画一条竖短线，长度表示标准差——这叫<strong>误差线</strong>，它让看图的人知道&quot;这群人自己有多散&quot;。两组标准差要是比均值差还大，就别急着说&quot;有效果&quot;。</li>
+<li>如果数据是一对数一对数（如&quot;睡眠时长&quot;和&quot;反应时&quot;），改用<strong>散点图</strong>：横轴睡眠、纵轴反应时，先把图看一遍再谈数字。</li>
+</ol>
+<h2 id="sec-7">⑦ 写两页报告：四段就够</h2>
+<table>
+<thead>
+<tr>
+<th>部分</th>
+<th>写什么</th>
+<th>大概篇幅</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>引言</td>
+<td>问题、为什么值得问、你的假设（含方向）</td>
+<td>半页</td>
+</tr>
+<tr>
+<td>方法</td>
+<td>被试（几人、怎么来的）、材料、自变量与因变量、怎么随机分组、控制了哪些变量、伦理处理</td>
+<td>半页</td>
+</tr>
+<tr>
+<td>结果</td>
+<td>两组均值与标准差、差值、图；<strong>只陈述，不解释</strong></td>
+<td>三分之一页</td>
+</tr>
+<tr>
+<td>讨论</td>
+<td>结果支持还是不支持假设、可能的原因、<strong>局限</strong>（样本小、只测一次、无法排除什么）</td>
+<td>三分之二页</td>
+</tr>
+</tbody></table>
+<p>写作纪律：结果部分不出现&quot;因为&quot;&quot;说明&quot;&quot;证明&quot;；每个数字后面带单位（个词、毫秒、分）；局限必须自己写出来，别等人问——<strong>能说出自己研究的边界，才说明你知道自己在做什么。</strong></p>
+<h2 id="sec-8">伦理：四条底线</h2>
+
+<section class="callout warn"><h3 class="callout-title">做之前必须做到</h3><ol>
+<li><strong>知情同意</strong>：说清要做什么、花多久、数据怎么用，对方同意才开始。不能&quot;先做了再说&quot;。</li>
+<li><strong>随时可退出</strong>：任何时刻可以停，不用给理由，不影响任何关系，数据随之作废。</li>
+<li><strong>不欺骗，或事后说明</strong>：尽量不要隐瞒真实目的；如果设计上必须隐瞒（比如测&quot;被观察时的表现&quot;），结束后必须<strong>完整说明</strong>，这叫事后说明（debriefing）。</li>
+<li><strong>保密与最小风险</strong>：只用编号存档，不公开可识别个人的信息；不设计会让人难受、被羞辱或生理有风险的任务。不要让别人为你熬夜、断食、喝大量咖啡因，<strong>项目分数不值得任何人付出代价</strong>。</li>
+</ol>
+</section>
+<h2 id="sec-9">可选题目清单</h2>
+<table>
+<thead>
+<tr>
+<th>题目</th>
+<th>自变量</th>
+<th>因变量</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>背景音乐对单词记忆的影响</td>
+<td>有歌词音乐 / 安静</td>
+<td>20 词默写正确数</td>
+<td>同词表、同时长</td>
+</tr>
+<tr>
+<td>手机位置对注意的影响</td>
+<td>桌面可见 / 包内</td>
+<td>2 分钟心算正确题数</td>
+<td>不要偷看手机来&quot;检查&quot;</td>
+</tr>
+<tr>
+<td>分组背诵 vs 整体背诵</td>
+<td>分批学 / 一次学完</td>
+<td>24 小时后回忆正确数</td>
+<td>需要隔天再测一次</td>
+</tr>
+<tr>
+<td>字体大小对阅读速度</td>
+<td>小字号 / 大字号</td>
+<td>读完 300 字所需秒数 + 理解题正确数</td>
+<td>必须同时测理解，否则&quot;快&quot;没意义</td>
+</tr>
+<tr>
+<td>睡眠时长与反应时</td>
+<td>前一晚睡眠时长（自然发生）</td>
+<td>反应时测试平均毫秒</td>
+<td>这是<strong>准实验</strong>：不能随机分配睡眠，只能说相关</td>
+</tr>
+</tbody></table>
+
+<section class="callout note"><h3 class="callout-title">准实验也是好研究</h3><p>最后一条不能随机分配——你不能命令别人睡几个小时。这种&quot;分组按自然情况、但测量严格&quot;的设计叫<strong>准实验</strong>。它比实验弱一档：结论只能说到&quot;睡眠短的人反应更慢&quot;，不能说&quot;睡少了导致变慢&quot;。<strong>知道自己站在哪一档，比假装站在最高档更专业。</strong></p>
+</section>
+<h2 id="sec-10">常见误解：样本小也能下结论</h2>
+
+<section class="callout warn"><h3 class="callout-title">为什么&quot;3 对 3 差 4 分&quot;不能算结论</h3><p>每个人的成绩里都混着当天的状态：昨晚睡得好不好、有没有走神、这几个词恰好熟不熟。这叫<strong>随机波动</strong>。</p>
+<p>样本越小，均值的随机波动越大。3 个人算出来的均值，换 3 个人就可能完全反过来——<strong>你测到的&quot;差异&quot;，很可能只是&quot;你恰好抽到了这几个人&quot;</strong>。</p>
+<p>判断方法很简单，问自己一句：<strong>如果明天换一批人重做，我有多大把握得到同样的方向？</strong> 答不上来，就说明样本不够。诚实的写法是&quot;本结果仅作初步提示，样本量小，不足以推广&quot;。</p>
+</section>
+<p>还有两种&quot;看起来像结论&quot;的写法也要避免：把&quot;没测出差异&quot;说成&quot;证明没有效果&quot;（样本小的时候没测出来很正常），把&quot;符合假设&quot;说成&quot;验证了理论&quot;（一次小实验最多支持一条具体假设）。</p>
+<h2 id="sec-11">练习</h2>
+
+<section class="callout exercise"><h3 class="callout-title">练习 1：改假设</h3><p>把下面三条改成可检验、有方向的假设。</p>
+<ol>
+<li>喝奶茶会让人心情变好。</li>
+<li>早睡对学习有帮助。</li>
+<li>小组讨论比一个人学效果好。</li>
+</ol>
+
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>参考（表述不必一样，但要含&quot;比较谁和谁 + 测什么 + 方向&quot;）：</p>
+<ol>
+<li>喝完一杯含糖奶茶后 30 分钟，自评心情分（0–10）高于喝等量白开水的人。</li>
+<li>前一晚睡 ≥ 7 小时者，第二天同一份 20 词记忆测验的正确数高于睡 &lt; 6 小时者。</li>
+<li>同样 20 分钟学习同一份材料，小组讨论组在随后测验中的正确数高于独自学习组。</li>
+</ol>
+<p>注意第 2 条如果按自然睡眠分组，就是准实验；要变成真实验，得随机安排睡眠时长——那通常不伦理，所以老实写成准实验。</p>
+</div></details></section>
+
+<section class="callout exercise"><h3 class="callout-title">练习 2：找设计漏洞</h3><p>某人设计：让同班 10 个同学都做一遍「边听歌边背单词」，再让另外 10 个同学做「安静背单词」。听歌组是他自己在课间找的志愿者，安静组是老师安排的。词表不同：听歌组用第 1 单元，安静组用第 5 单元（第 5 单元更难）。测试时间：听歌组在午休后，安静组在下午最后一节。</p>
+<p>请指出至少三处问题，并各给一个修法。</p>
+
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><ol>
+<li><strong>没有随机分配</strong>（志愿者 vs 老师安排）→ 改为编号抽签分组。</li>
+<li><strong>材料不同</strong>（第 1 单元 vs 第 5 单元，难度不同）→ 两组用同一份词表，或至少用等难度词表。</li>
+<li><strong>测试时间不同</strong>（午休后 vs 下午最后一节）→ 统一时段，或两组各自对半分时段。</li>
+<li><strong>主试不一致</strong>（自己找的志愿者 vs 老师安排）→ 同一人用同一段指导语；另外同班同学会互相通气，第二组可能已经知道词表，要提醒不要交流。</li>
+</ol>
+<p>改完后仍要承认：每组 10 人、单一场景，结论只能说到这次实验。</p>
+</div></details></section>
+
+<section class="callout exercise"><h3 class="callout-title">练习 3：写&quot;结果&quot;和&quot;局限&quot;</h3><p>某项目数据：安静组 3 人正确数 13、15、17；音乐组 3 人 9、11、13。</p>
+<ol>
+<li>算两组均值与标准差（<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">n-1</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6667em;vertical-align:-0.0833em;"></span><span class="mord mathnormal">n</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">1</span></span></span></span>）。</li>
+<li>写两句&quot;结果&quot;（只陈述，不解释）。</li>
+<li>写一句&quot;局限&quot;，并说明为什么必须写。</li>
+</ol>
+
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><ol>
+<li>安静组：均值 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mn>13</mn><mo>+</mo><mn>15</mn><mo>+</mo><mn>17</mn><mo stretchy="false">)</mo><mi mathvariant="normal">/</mi><mn>3</mn><mo>=</mo><mn>45</mn><mi mathvariant="normal">/</mi><mn>3</mn><mo>=</mo><mn>15</mn></mrow><annotation encoding="application/x-tex">(13+15+17)/3=45/3=15</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">(</span><span class="mord">13</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">15</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">17</span><span class="mclose">)</span><span class="mord">/3</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">45/3</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">15</span></span></span></span>；离均差 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>2</mn><mo separator="true">,</mo><mn>0</mn><mo separator="true">,</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">-2,0,2</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8389em;vertical-align:-0.1944em;"></span><span class="mord">−</span><span class="mord">2</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">0</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">2</span></span></span></span>；平方和 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>=</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">=8</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">8</span></span></span></span>；<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>s</mi><mn>2</mn></msup><mo>=</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">s^2=4</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8141em;"></span><span class="mord"><span class="mord mathnormal">s</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8141em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">4</span></span></span></span>；<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">s=2</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal">s</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">2</span></span></span></span>。
+音乐组：均值 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mn>9</mn><mo>+</mo><mn>11</mn><mo>+</mo><mn>13</mn><mo stretchy="false">)</mo><mi mathvariant="normal">/</mi><mn>3</mn><mo>=</mo><mn>33</mn><mi mathvariant="normal">/</mi><mn>3</mn><mo>=</mo><mn>11</mn></mrow><annotation encoding="application/x-tex">(9+11+13)/3=33/3=11</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">(</span><span class="mord">9</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">11</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">13</span><span class="mclose">)</span><span class="mord">/3</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">33/3</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">11</span></span></span></span>；离均差 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>2</mn><mo separator="true">,</mo><mn>0</mn><mo separator="true">,</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">-2,0,2</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8389em;vertical-align:-0.1944em;"></span><span class="mord">−</span><span class="mord">2</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">0</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">2</span></span></span></span>；平方和 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>=</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">=8</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">8</span></span></span></span>；<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>s</mi><mn>2</mn></msup><mo>=</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">s^2=4</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8141em;"></span><span class="mord"><span class="mord mathnormal">s</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8141em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">4</span></span></span></span>；<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">s=2</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal">s</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">2</span></span></span></span>。</li>
+<li>「安静组 20 词默写正确数的均值为 15（标准差 2），音乐组为 11（标准差 2）。」「两组均值相差 4 个词，方向与假设一致。」</li>
+<li>局限示例：「每组仅 3 人，且为方便样本，结果可能由随机波动造成，不能推广到其他人群。」</li>
+</ol>
+<p>必须写的原因：任何小样本结果都存在&quot;换一批人就变&quot;的风险；把边界写出来，读者才知道该怎么用这个结论，这也是研究者的基本诚实。</p>
+</div></details></section>
+
+<section class="callout selfcheck"><h3 class="callout-title">自检</h3><ul>
+<li><input disabled="" type="checkbox"> 我能写出一条含&quot;比较谁、测什么、方向&quot;的假设，并说出什么结果会推翻它</li>
+<li><input disabled="" type="checkbox"> 我能为自变量和因变量各写出一个别人能照着重复的操作化定义</li>
+<li><input disabled="" type="checkbox"> 我能解释为什么必须随机分组，以及练习效应怎么控制</li>
+<li><input disabled="" type="checkbox"> 我能用记录表收数据，算出两组均值与标准差，并画出带误差线的对比图</li>
+<li><input disabled="" type="checkbox"> 我能写出两页报告的四段结构，并主动写清局限与伦理处理</li>
+</ul>
+</section>
+
+  
+<nav class="pager">
+  <a class="prev" href="07-correlation-causation.html">← 相关与因果</a>
+  <span></span>
+</nav>
+</article>
+</main>
+<footer class="footer">
+  <span>只读静态版 · 进度与笔记请用本地阅读端</span>
+  <a href="https://github.com/Kong134/StudyMate-Trae-CN" target="_blank" rel="noopener">GitHub 仓库</a>
+</footer>
+</body>
+</html>

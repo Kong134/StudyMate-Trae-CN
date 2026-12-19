@@ -95,7 +95,7 @@ STM32 出厂时 Flash 里是空的，芯片本身不认识"下载"这件事。�
 
 - 芯片要更新自己，就必须运行一段"负责写 Flash"的程序。
 - 但这段程序本身也在 Flash 里，写 Flash 时不能同时读它——就像机器人不能一边拆自己的电池一边工作。
-- 所以 ST 在 Flash **末尾的隐藏区域**（系统存储器 `0x1FFF_F000`）放了一个独立的"小机器人"，它就是 **Bootloader**，永远不被擦除。
+- 所以 ST 把那个"小机器人"放进了一块**独立于用户 Flash 的只读区域**——系统存储区，地址 `0x1FFF_F000`，和你自己的 Flash（`0x0800_0000~0x0800_FFFF`）完全分开。它就是出厂固化的 **Bootloader**，永远不被擦除。
 - 你要串口下载时，把 **BOOT0 接 1、BOOT1 接 0**，再**按复位**，芯片就从那里启动，跑那个小机器人。小机器人通过 USART1 收数据，写进 `0x0800_0000`。
 - 下载完把 BOOT0 跳回 0，再按复位，才回到你自己的程序。
 
@@ -276,7 +276,7 @@ int main(void)
   /* USER CODE BEGIN 1 */
   /* USER CODE END 1 */
 
-  HAL_Init();            /* ① 配 Flash 等待周期、NVIC 优先级分组、启动 1ms SysTick */
+  HAL_Init();            /* ① 开 Flash 预取、NVIC 优先级分组、启动 1ms SysTick */
 
   SystemClock_Config();  /* ② HSI 8MHz → HSE 8MHz → PLL ×9 → 72MHz */
 
@@ -418,7 +418,7 @@ ST-Link 和芯片之间只有两根信号线，走的是 ARM 定义的 **SWD（S
 
 做三件事，顺序很关键：
 
-1. **配置 Flash 预取和等待周期**。72MHz 下 Flash 读不过来，必须开预取缓冲（prefetch），否则代码执行会莫名变慢。
+1. **打开 Flash 预取缓冲**。Flash 读不过来时必须开预取（prefetch），否则代码执行会莫名变慢。等待周期不在这里设，它由 `SystemClock_Config()` 的 `FLASH_LATENCY_2` 写。
 2. **设置中断优先级分组为 `NVIC_PRIORITYGROUP_4`**。意思是 4 位全部用于"抢占优先级"，没有"子优先级"。这个选择决定了后面所有中断怎么排队——s7 会专门讲。
 3. **把 SysTick 配成 1ms 中断**，并启动。这是 `HAL_Delay()` 能工作的基础（见下面的深挖）。
 
@@ -595,7 +595,7 @@ int main(void)
   /* USER CODE BEGIN 1 */
   /* USER CODE END 1 */
 
-  HAL_Init();            /* ① Flash 等待周期 + NVIC 分组 + 1ms SysTick */
+  HAL_Init();            /* ① Flash 预取 + NVIC 分组 + 1ms SysTick */
 
   SystemClock_Config();  /* ② HSI 8MHz → HSE 8MHz → PLL ×9 → 72MHz */
 

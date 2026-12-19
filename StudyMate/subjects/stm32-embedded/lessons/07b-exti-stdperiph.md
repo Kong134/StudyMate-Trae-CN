@@ -20,7 +20,7 @@ duration: 90
 - 按了完全没反应——EXTI 配了但没开 AFIO 时钟，线选错了。
 - 按一次灯跳好几次——按键抖动，每次抖动都触发一次中断。
 - 按下后程序像卡住——在中断里做了 `Delay_ms` 或打印。
-- 能进中断一次，之后再也不进——忘了清 `PR` 挂起位。
+- 中断反复重进、主循环像卡死——忘了清 `PR` 挂起位。
 
 ---
 
@@ -171,7 +171,7 @@ EXTI1_IRQHandler  [WEAK]        ; 弱定义：没人实现就指向 Default_Hand
 
 `s_key_pressed` 必须加 `volatile`：它在中断里被改、在主循环里被轮询。不加的话，编译器可以把 `if (s_key_pressed == 0)` 读一次就缓存进寄存器，主循环永远看不到变化。
 
-还有一个细节：**清标志放在处理之后**。放在前面的话，20ms 抖动窗口里新来的边沿会再置一次 1，回到主循环又处理一次——按一下翻两次，肉眼看就是"没反应"。
+还有一个细节：**`s_key_pressed` 要放在处理之后清**。放在前面的话，20ms 抖动窗口里新来的边沿会再置一次 1，回到主循环又处理一次——按一下翻两次，肉眼看就是"没反应"。
 
 ### 2.6 逐行讲 EXTI_Key_Init 与中断服务函数
 
@@ -567,7 +567,7 @@ int main(void)
 | `LED_Toggle()` | 翻转 PB0 | 读 `GPIOB->ODR`，写 `GPIOB->BSRR` | 灯不翻 |
 | `Key_OnExti()` | 中断里置标志 | 只读写 RAM，**不碰寄存器** | 主循环收不到事件 |
 | `Key_App_Task()` | 消抖 + 确认 + 翻转 | 经 `KEY_Read()` 读 `GPIOB->IDR` | 按一下翻多次 |
-| `EXTI1_IRQHandler()` | 清挂起位、调 `Key_OnExti` | `EXTI->PR` bit1（读 `IMR&PR`） | 进一次后再也不进 |
+| `EXTI1_IRQHandler()` | 清挂起位、调 `Key_OnExti` | `EXTI->PR` bit1（读 `IMR&PR`） | 反复重进中断，主循环卡住 |
 
 ### `EXTI_Key_Init()`
 
@@ -630,7 +630,7 @@ GPIO_WriteBit(GPIOB, GPIO_Pin_0, (BitAction)(1 - level));    /* 写 BSRR 或 BRR
 | 按了完全没反应 | 没开 AFIO 时钟；线号与引脚不符 | 在 `EXTI1_IRQHandler` 打断点 |
 | 按一次跳好几次 | 没消抖，或用 `EXTI_Trigger_Both` | 改 `Falling` + 20ms 消抖 |
 | 一上电就进一次 | 上电瞬间电平变化被当成边沿 | 初始化后 `EXTI_ClearITPendingBit` 一次 |
-| 进一次后再也不进 | 忘了清挂起位 | 检查 `ClearITPendingBit` 是否被调用 |
+| 中断反复重进、主循环几乎不跑 | 忘了清挂起位 | 检查 `ClearITPendingBit` 是否被调用 |
 | 程序像卡死 | 中断函数名拼错，跳到默认死循环 | 核对 `EXTI1_IRQHandler` 拼写 |
 | 编译报 `EXTI_Init` 未定义 | 工程没加 `stm32f10x_exti.c` | 确认 Library 组里有该文件 |
 | 换到 PA1 后失效 | PA1 与 PB1 共用 EXTI1，只能选一个 | 换线号或换引脚 |
@@ -673,5 +673,5 @@ GPIO_WriteBit(GPIOB, GPIO_Pin_0, (BitAction)(1 - level));    /* 写 BSRR 或 BRR
 - [ ] 我知道同号引脚共用一根 EXTI 线
 - [ ] 我知道中断里不能做毫秒级延时
 - [ ] 我知道 `volatile` 在中断与主循环共享变量时为什么必须加
-- [ ] 看到"进一次不再进"，我知道先查清挂起位
+- [ ] 看到"中断反复重进"，我知道先查挂起位有没有清
 :::

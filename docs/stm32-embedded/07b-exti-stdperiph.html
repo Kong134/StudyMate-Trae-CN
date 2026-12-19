@@ -36,7 +36,7 @@
 <li>按了完全没反应——EXTI 配了但没开 AFIO 时钟，线选错了。</li>
 <li>按一次灯跳好几次——按键抖动，每次抖动都触发一次中断。</li>
 <li>按下后程序像卡住——在中断里做了 <code>Delay_ms</code> 或打印。</li>
-<li>能进中断一次，之后再也不进——忘了清 <code>PR</code> 挂起位。</li>
+<li>中断反复重进、主循环像卡死——忘了清 <code>PR</code> 挂起位。</li>
 </ul>
 <hr>
 <h2 id="sec-1">1. 为什么不用轮询</h2>
@@ -303,7 +303,7 @@ EXTI1_IRQHandler  [WEAK]        ; 弱定义：没人实现就指向 Default_Hand
 主循环（慢）：看到标志 → 等 20ms → 再读电平 → 确认后翻转 LED → 清标志
 </code></pre>
 <p><code>s_key_pressed</code> 必须加 <code>volatile</code>：它在中断里被改、在主循环里被轮询。不加的话，编译器可以把 <code>if (s_key_pressed == 0)</code> 读一次就缓存进寄存器，主循环永远看不到变化。</p>
-<p>还有一个细节：<strong>清标志放在处理之后</strong>。放在前面的话，20ms 抖动窗口里新来的边沿会再置一次 1，回到主循环又处理一次——按一下翻两次，肉眼看就是&quot;没反应&quot;。</p>
+<p>还有一个细节：<strong><code>s_key_pressed</code> 要放在处理之后清</strong>。放在前面的话，20ms 抖动窗口里新来的边沿会再置一次 1，回到主循环又处理一次——按一下翻两次，肉眼看就是&quot;没反应&quot;。</p>
 <h3>2.6 逐行讲 EXTI_Key_Init 与中断服务函数</h3>
 <pre><code class="language-c">RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOB | RCC_APB2Periph_AFIO, ENABLE);
 </code></pre>
@@ -768,7 +768,7 @@ int main(void)
 <td><code>EXTI1_IRQHandler()</code></td>
 <td>清挂起位、调 <code>Key_OnExti</code></td>
 <td><code>EXTI-&gt;PR</code> bit1（读 <code>IMR&amp;PR</code>）</td>
-<td>进一次后再也不进</td>
+<td>反复重进中断，主循环卡住</td>
 </tr>
 </tbody></table>
 <h3><code>EXTI_Key_Init()</code></h3>
@@ -930,7 +930,7 @@ GPIO_WriteBit(GPIOB, GPIO_Pin_0, (BitAction)(1 - level));    /* 写 BSRR 或 BRR
 <td>初始化后 <code>EXTI_ClearITPendingBit</code> 一次</td>
 </tr>
 <tr>
-<td>进一次后再也不进</td>
+<td>中断反复重进、主循环几乎不跑</td>
 <td>忘了清挂起位</td>
 <td>检查 <code>ClearITPendingBit</code> 是否被调用</td>
 </tr>
@@ -982,7 +982,7 @@ GPIO_WriteBit(GPIOB, GPIO_Pin_0, (BitAction)(1 - level));    /* 写 BSRR 或 BRR
 <li><input disabled="" type="checkbox"> 我知道同号引脚共用一根 EXTI 线</li>
 <li><input disabled="" type="checkbox"> 我知道中断里不能做毫秒级延时</li>
 <li><input disabled="" type="checkbox"> 我知道 <code>volatile</code> 在中断与主循环共享变量时为什么必须加</li>
-<li><input disabled="" type="checkbox"> 看到&quot;进一次不再进&quot;，我知道先查清挂起位</li>
+<li><input disabled="" type="checkbox"> 看到&quot;中断反复重进&quot;，我知道先查挂起位有没有清</li>
 </ul>
 </section>
 

@@ -884,7 +884,7 @@ $$60 \times 45.3ms = 2.72s$$
 
 合计约 **4~4.7 秒**。
 
-**结论**：串口传输不是瓶颈，**Flash 擦除才是**。所以升级时上位机要等 Bootloader 回 ACK 再发下一包，不能"发完就算"。
+**结论**：串口传输（2.7s）和 Flash 擦写（1.4~2.0s）在同一量级，都算瓶颈；而擦除那 20~40ms 会把 Bootloader 整段卡住。所以升级时上位机要等 Bootloader 回 ACK 再发下一包，不能"发完就算"。
 :::
 :::
 
@@ -930,7 +930,7 @@ USB-TTL 选 3.3V 电平；BOOT0 拉高后复位进入 Boot ROM，下载完把 BO
 
 **第一步：拆成两个工程**
 
-1. `IAP_Bootloader`：起始 0x08000000，限制 12KB（链接脚本 `LENGTH = 12K`）。
+1. `IAP_Bootloader`：起始 0x08000000，限制 12KB（可把链接脚本 `LENGTH` 改成 `12K` 让越界直接报错，也可以保持默认 64K、靠 Build Analyzer 确认不超 12KB）。
 2. `IAP_App`：起始 0x08003000，链接长度 50KB，`VECT_TAB_OFFSET = 0x3000` 或 `main()` 里设 VTOR。
 
 **第二步：Bootloader 逻辑**
@@ -1927,7 +1927,7 @@ if (crc != expected_crc) { return 0; }
 
 - 做什么：长度、向量表、整区 CRC 三重校验，全过才写状态页。
 - 寄存器：不碰外设，读的是 Flash 地址（`0x08003000` 起）。
-- 为什么栈顶用 `0x2FFE0000` 掩码：它检查"高 15 位是不是 `0x20000`"，等价于"落在 `0x2000_0000~0x2001_FFFF`"，容得下 20KB SRAM 的顶。
+- 为什么栈顶用 `0x2FFE0000` 掩码：它只看 `bit[29:17]`（0x20000000 那几位），等价于"落在 `0x2000_0000~0x2001_FFFF`"，容得下 20KB SRAM 的顶。
 - 写错会怎样：只检查前 8 字节不查 CRC → 写了一半的 App 向量表往往正好完整，跳过去执行 `0xFFFFFFFF` 直接 HardFault，而且每次上电都砖。
 
 ### 第 7 句：`BSP_ParamSave()` / `BSP_ReqClear()`
@@ -2002,7 +2002,7 @@ if (HAL_UART_Receive(&huart1, &c, 1U, 10U) != HAL_OK) { return; }
 
 - 做什么：每圈最多花 10ms 看有没有一个字节，没有就返回，不阻塞业务。
 - 寄存器：`USART1->SR` 的 `RXNE`、`USART1->DR`。
-- 为什么 App 用轮询、Bootloader 用阻塞：App 还要跑采集/显示，不能开花 10ms 以上；Bootloader 在升级模式下只干这一件事。
+- 为什么 App 用轮询、Bootloader 用阻塞：App 还要跑采集/显示，不能老花 10ms 以上；Bootloader 在升级模式下只干这一件事。
 - 写错会怎样：App 里也开了 `RXNEIE` → 中断和轮询抢同一个 `DR`，字节随机丢，现象是"命令时灵时不灵"。
 
 ---

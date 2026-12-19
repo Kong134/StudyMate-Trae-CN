@@ -214,7 +214,7 @@ PC13 属于备份域，官方限制**最大 3mA、速度 2MHz**，驱动能力�
 
 #include "stm32f10x.h"
 
-/* 换引脚只改这三行：板载 LED 用 GPIOC / Pin_13（低电平点亮） */
+/* 换引脚只改这三行；板载 LED 用 GPIOC / Pin_13，低电平点亮，还要对调 On/Off（见本节末） */
 #define LED_PORT   GPIOB
 #define LED_PIN    GPIO_Pin_0
 #define LED_RCC    RCC_APB2Periph_GPIOB

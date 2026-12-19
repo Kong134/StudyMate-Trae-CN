@@ -23,7 +23,7 @@ C 语言特别适合学这件事，因为它不替你隐藏任何东西：没有
     <rect class="box acc" x="288" y="36" width="64" height="42" rx="6"/><text class="label" x="320" y="62" text-anchor="middle">a[4]</text>
     <text class="sub" x="8" y="98" font-size="11">0x1000</text>
     <text class="sub" x="288" y="98" font-size="11" text-anchor="end">a[4] 在 0x1010，数组止于 0x1014</text>
-    <text class="label" x="8" y="138">链表：5 个节点，地址互不相邻，靠 next 串起来</text>
+    <text class="label" x="8" y="138">链表：4 个节点，地址互不相邻，靠 next 串起来</text>
     <rect class="box" x="8" y="150" width="88" height="46" rx="6"/><text class="label" x="52" y="172" text-anchor="middle">data</text><text class="sub" x="52" y="188" text-anchor="middle" font-size="10">next →</text>
     <rect class="box" x="176" y="150" width="88" height="46" rx="6"/><text class="label" x="220" y="172" text-anchor="middle">data</text><text class="sub" x="220" y="188" text-anchor="middle" font-size="10">next →</text>
     <rect class="box" x="344" y="150" width="88" height="46" rx="6"/><text class="label" x="388" y="172" text-anchor="middle">data</text><text class="sub" x="388" y="188" text-anchor="middle" font-size="10">next →</text>

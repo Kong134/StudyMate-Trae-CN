@@ -112,7 +112,7 @@ duration: 80
   <text class="sub" x="30" y="256" font-size="10.5">一切寄存器原样</text>
 
   <rect class="box" x="14" y="310" width="852" height="76" rx="10"/>
-  <text class="label" x="32" y="334" font-size="11.5">整个过程耗时：约 12 个时钟周期（入栈 + 出栈各 12 个）</text>
+  <text class="label" x="32" y="334" font-size="11.5">整个过程耗时：入栈、出栈各约 12 个时钟周期（合计约 24 个）</text>
   <text class="sub" x="32" y="356" font-size="10.5">72MHz 下约 0.17μs。这就是"中断延迟"的下限——硬件压栈本身很快，慢的是你的 ISR。</text>
   <text class="sub" x="32" y="374" font-size="10.5">注意：压栈用的是当前栈（主程序用 MSP，中断里也用 MSP），所以栈必须留够空间。</text>
 </svg>
@@ -122,7 +122,7 @@ duration: 80
 - **压栈 8 个字 = 32 字节**。其中 `PC` 存的是"被打断那条指令的下一条"，所以返回后能接着跑。
 - **入栈出栈由硬件完成**，不需要你写代码。这就是为什么 ISR 可以写成普通 C 函数，不必手写汇编。
 - **`LR` 被赋了一个特殊值** `0xFFFFFFF9`。ISR 结束时执行 `BX LR`，硬件看到这个魔数就知道"要做中断返回"，于是自动出栈。
-- **整个过程约 12 个周期**，72MHz 下约 0.17μs。这就是为什么中断能做到"微秒级响应"，而轮询做不到。
+- **压栈这一步约 12 个周期**，72MHz 下约 0.17μs。这就是为什么中断能做到"微秒级响应"，而轮询做不到。
 
 ::: note 为什么压栈是 8 个字而不是全部 16 个
 Cortex-M3 的 AAPCS（ARM 调用约定）规定：**函数调用时，R0~R3、R12、LR、PC、xPSR 由调用者保存，R4~R11 由被调用者保存**。
@@ -711,7 +711,7 @@ extern "C" {
 #define PROBE_GPIO_Port   GPIOA
 #define PROBE_Pin         GPIO_PIN_1
 
-void Latency_Init(void);           /* 使能 DWT，必须在 HAL_Init() 之后调用 */
+void Latency_Init(void);           /* 使能 DWT，必须在 SystemClock_Config() 之后调用 */
 void Latency_Trigger(void);        /* 主循环调用：软件触发一次 EXTI0 */
 void Latency_OnIsrEntry(void);     /* 在 HAL_GPIO_EXTI_Callback 里调用 */
 void Latency_Poll(void);           /* 主循环调用：有新结果时更新 LED */
@@ -803,7 +803,7 @@ int main(void)
   SystemClock_Config();
   MX_GPIO_Init();          /* PA0=EXTI0 下降沿/抢占级 2，PA1=推挽输出，PC13=LED */
 
-  Latency_Init();          /* DWT 依赖调试单元，必须放在 HAL_Init() 之后 */
+  Latency_Init();          /* DWT 按 HCLK 计数，必须放在 SystemClock_Config() 之后 */
 
   while (1)
   {
@@ -935,7 +935,7 @@ DWT->CTRL  |= DWT_CTRL_CYCCNTENA_Msk;             /* 0xE000_1000 的 bit0：开�
 
 - 做什么：启用 DWT 的 32 位周期计数器，每来一个 `HCLK` 加 1。
 - 寄存器：`CoreDebug->DEMCR`、`DWT->CYCCNT`、`DWT->CTRL`——全是内核私有寄存器，**不需要开任何 RCC 时钟**。
-- 为什么必须放在 `HAL_Init()` 之后：调试单元要先由 HAL 初始化好（时钟、调试口），更实际的原因是 `HAL_Init()` 里会重配时钟，早读的计数值没有意义。
+- 为什么必须放在 `SystemClock_Config()` 之后：`CYCCNT` 每来一个 `HCLK` 加 1，而主频是由 `SystemClock_Config()` 定的（72MHz）；先把时钟配好再读，周期数换算成时间才对得上。这事和调试单元、`HAL_Init()` 无关——SWD 的 PA13/PA14 复位后默认就是调试功能，用户不需要配置；`HAL_Init()` 只做外设复位、SysTick 时基和 NVIC 优先级分组，**不改系统主频**。
 - 写错会怎样：只写 `DWT->CTRL` 忘了 `DEMCR` → `CYCCNT` 恒为 0，算出来的延迟永远是 0，看着像"中断零延迟"。
 
 ### 第 6 句：`Latency_Trigger()`
@@ -948,7 +948,7 @@ EXTI->SWIER = EXTI_SWIER_SWIER0;             /* 软件把 EXTI0 标成挂起 */
 - 做什么：不接按键也能造一次"外部事件"，走的路和真实边沿完全一样（NVIC → 向量表 → ISR）。
 - 寄存器：读 `DWT->CYCCNT`，写 `EXTI->SWIER` 的 bit0；`EXTI->PR` 的 bit0 会由硬件跟着置 1。
 - 为什么不用直接调用 `EXTI0_IRQHandler()`：那只是函数调用，量不到压栈、查向量表这些硬件开销，测出来的数没有意义。
-- 写错会怎样：把 `SWIER` 写成 `PR` → 只是把挂起位标起来，走的是同一套路径，其实也能触发；写成 `IMR` 则关掉了这条线的中断，一次都进不来。
+- 写错会怎样：把 `SWIER` 写成 `PR` → `PR` 是"写 1 清挂起位"，这一句不产生任何中断；写成 `IMR` 则只是把这条线打开（或保持打开），这一次"软件触发"永远等不到。
 
 ### 第 7 句：`Latency_OnIsrEntry()`
 

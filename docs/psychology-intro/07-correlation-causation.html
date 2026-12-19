@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>相关与因果 · 心理学导论</title>
+<link rel="stylesheet" href="../assets/katex/katex.min.css" />
+<link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="../index.html">学习搭档</a>
+    <nav class="crumbs"><a href="../index.html">全部科目</a><span>/</span><a href="index.html">心理学导论</a></nav>
+  </div>
+</header>
+<main class="page">
+
+<article class="lesson">
+  <div class="lesson-meta">
+    <span class="badge">concept</span>
+    <span class="badge lib">HAL</span>
+    <span class="badge ghost">40 分钟</span>
+    
+  </div>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">先看一条新闻</a></li><li><a href="#sec-1">相关系数：把&amp;quot;一起变&amp;quot;写成一个数</a></li><li><a href="#sec-2">为什么一张散点图胜过十个 rrr</a></li><li><a href="#sec-3">四种让&amp;quot;相关&amp;quot;看起来像&amp;quot;因果&amp;quot;的陷阱</a></li><li><a href="#sec-4">判断一条新闻结论的四问</a></li><li><a href="#sec-5">练习</a></li></ol></nav>
+  <h2 id="sec-0">先看一条新闻</h2>
+<p>「研究发现：常喝咖啡的人，心血管疾病风险更低。」</p>
+<p>这条消息里有一个数字（风险更低）、一个比较（喝咖啡 vs 不喝）、一个样本（某群人）。它看起来已经很像科学了。但从&quot;两件事一起出现&quot;到&quot;其中一件造成了另一件&quot;，中间隔着好几道坎，每一道都可能让结论整个翻掉。这一课解决一个问题：<strong>看到一个相关系数，或者一条&quot;研究显示&quot;的新闻，怎么判断它能不能信？</strong></p>
+
+<section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完你能做到三件事：</p>
+<ol>
+<li>读出相关系数的方向与强度，并说出它不告诉你什么；</li>
+<li>认出第三变量、反向因果、选择性偏差、回归均值这四种常见陷阱；</li>
+<li>用&quot;四问&quot;快速评估一条新闻里的因果结论。</li>
+</ol>
+</section>
+<h2 id="sec-1">相关系数：把&quot;一起变&quot;写成一个数</h2>
+<p>心理学最常报的相关系数是 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi></mrow><annotation encoding="application/x-tex">r</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span></span></span></span>（皮尔逊相关系数）。它只有两个信息：</p>
+
+<section class="callout key"><h3 class="callout-title">$r$ 的两个维度</h3><ul>
+<li><strong>方向看符号</strong>：正号 = 两个变量同向变化（一个高另一个也高）；负号 = 反向变化（一个高另一个反而低）。</li>
+<li><strong>强度看绝对值</strong>：$|r|$ 越接近 1，关系越接近一条直线；越接近 0，越看不出线性关系。</li>
+</ul>
+<p>取值范围永远是 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">−</span><span class="mord">1</span></span></span></span> 到 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn></mrow><annotation encoding="application/x-tex">1</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">1</span></span></span></span>。<strong><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>=</mo><mn>0.8</mn></mrow><annotation encoding="application/x-tex">r=0.8</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">0.8</span></span></span></span> 和 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>=</mo><mo>−</mo><mn>0.8</mn></mrow><annotation encoding="application/x-tex">r=-0.8</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">−</span><span class="mord">0.8</span></span></span></span> 一样强，只是方向相反。</strong></p>
+</section>
+<table>
+<thead>
+<tr>
+<th><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi></mrow><annotation encoding="application/x-tex">r</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span></span></span></span> 大致范围</th>
+<th>通俗读法</th>
+<th>举例（示意数值，不是真实研究结果）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0.9 以上</td>
+<td>几乎一条线</td>
+<td>同一批人两次测同一份量表</td>
+</tr>
+<tr>
+<td>0.5 左右</td>
+<td>明显的中等关系</td>
+<td>身高与体重</td>
+</tr>
+<tr>
+<td>0.2 左右</td>
+<td>很弱，单看一个人基本没用</td>
+<td>某种人格分数与考试成绩</td>
+</tr>
+<tr>
+<td>0 附近</td>
+<td>看不出线性关系</td>
+<td>鞋码与 IQ</td>
+</tr>
+<tr>
+<td>−0.5 左右</td>
+<td>中等反向关系</td>
+<td>每天睡眠时长与白天困倦程度</td>
+</tr>
+</tbody></table>
+
+<section class="callout warn"><h3 class="callout-title">误解：r = 0 就是&quot;没关系&quot;</h3><p><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi></mrow><annotation encoding="application/x-tex">r</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span></span></span></span> 只测<strong>直线关系</strong>。如果关系是一条曲线（比如&quot;唤醒水平太低没劲、太高焦虑、中间最好&quot;），<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi></mrow><annotation encoding="application/x-tex">r</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span></span></span></span> 可能接近 0，但两者其实关系很强。所以看到 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>≈</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">r\approx0</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4831em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">0</span></span></span></span>，正确说法是&quot;<strong>没看出线性关系</strong>&quot;，而不是&quot;没关系&quot;。</p>
+</section>
+<h2 id="sec-2">为什么一张散点图胜过十个 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi></mrow><annotation encoding="application/x-tex">r</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span></span></span></span></h2>
+<p>有人构造过四组数据，均值、标准差、相关系数几乎一模一样，但画成散点图后：一组是一条正常斜线，一组是一条明显的<strong>曲线</strong>，一组被<strong>一个离群点</strong>撑着，还有一组里只有一个点远离其他所有点。</p>
+<p>同一个 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi></mrow><annotation encoding="application/x-tex">r</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span></span></span></span>，四种完全不同的世界。<strong><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi></mrow><annotation encoding="application/x-tex">r</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span></span></span></span> 是把二维的点压成一个数，压缩时必定丢形状。</strong> 所以读论文时先看散点图，再看 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi></mrow><annotation encoding="application/x-tex">r</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span></span></span></span>；只看 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi></mrow><annotation encoding="application/x-tex">r</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span></span></span></span> 就像只看平均分不看考试卷。</p>
+<p>散点图还能告诉你 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi></mrow><annotation encoding="application/x-tex">r</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span></span></span></span> 不会告诉你的三件事：</p>
+<ol>
+<li>关系是不是曲线；</li>
+<li>有没有一两个点在独自决定整个结论；</li>
+<li>这群人是不是其实混着两个子群体（图上会出现两团）。</li>
+</ol>
+<h2 id="sec-3">四种让&quot;相关&quot;看起来像&quot;因果&quot;的陷阱</h2>
+<h3>陷阱一：第三变量（共同原因）</h3>
+
+<section class="callout example"><h3 class="callout-title">例子：冰淇淋与溺水</h3><p>夏天，冰淇淋销量越高，溺水人数越多，两者正相关。是不是吃冰淇淋导致溺水？显然不是。</p>
+<p>真正的推手是<strong>气温</strong>：天一热，买冰淇淋的人多，下水游泳的人也多。气温同时影响了两件事，这叫<strong>第三变量</strong>（也叫共同原因、混淆变量）。</p>
+<p>这类关系的特点是：只要把第三变量固定住（&quot;只统计同样气温的日子&quot;），相关就消失或者大大减弱。</p>
+</section>
+<h3>陷阱二：反向因果</h3>
+
+<section class="callout example"><h3 class="callout-title">例子：运动与心情</h3><p>数据显示：经常运动的人心情更好。于是有人说&quot;运动让人快乐&quot;。</p>
+<p>但反过来也成立：<strong>心情好的人更愿意出门运动</strong>。抑郁、疲惫的人本来就不太动。真实情况很可能是双向的——运动改善心情，心情也促进运动。</p>
+<p>判断诀窍：如果 A 和 B 都是&quot;人身上的状态&quot;，而不是&quot;研究者强加的条件&quot;，反向因果就永远是个候选解释。要排除它，只能靠<strong>时间顺序</strong>（先测 A，隔一段时间再测 B）或<strong>实验操纵</strong>。</p>
+</section>
+<h3>陷阱三：选择性偏差（谁进了样本）</h3>
+
+<section class="callout example"><h3 class="callout-title">例子：幸存者偏差</h3><p>二战时有人统计返航飞机上的弹孔分布，发现机翼弹孔多、发动机弹孔少，于是主张&quot;给机翼加装甲&quot;。</p>
+<p>问题在于：这些是<strong>飞回来的</strong>飞机。发动机中弹的飞机根本没回来，所以发动机上&quot;看起来弹孔少&quot;。真正该加固的恰恰是发动机。</p>
+<p>这就是幸存者偏差：<strong>样本不是从&quot;应该被研究的人群&quot;里抽的，而是从&quot;活下来/留下来/愿意参加&quot;的那部分里抽的。</strong> 生活里的版本很多：只看成功创业者的访谈、只统计还在营业的餐厅评分、只调查还留在群里的用户满不满意。</p>
+</section>
+<h3>陷阱四：回归均值</h3>
+
+<section class="callout example"><h3 class="callout-title">例子：骂人真的有用吗</h3><p>某教练发现：比赛打得特别差的队员，被他骂一顿之后，下一场往往表现变好；打得特别好的队员，夸一顿之后，下一场往往下滑。于是他得出结论：骂人有效，夸奖有害。</p>
+<p>真相是<strong>回归均值</strong>：任何一次极端表现里，都混着运气成分。这次特别差，意味着运气特别背；下一次运气回到平常水平，成绩自然回升。<strong>极端之后必然向均值靠拢</strong>，跟骂不骂没关系。</p>
+<p>判断诀窍：<strong>只要&quot;分组依据&quot;是一次极端成绩，之后的变化就必然包含回归均值。</strong> 想检验真实效果，必须设一个&quot;同样极端但没被骂&quot;的对照组。</p>
+</section>
+<table>
+<thead>
+<tr>
+<th>陷阱</th>
+<th>一句话识别</th>
+<th>怎么排除</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>第三变量</td>
+<td>有没有别的东西同时影响这两件事？</td>
+<td>控制它，或做随机分配</td>
+</tr>
+<tr>
+<td>反向因果</td>
+<td>会不会是 B 导致 A？</td>
+<td>先测 A 再测 B，或操纵 A</td>
+</tr>
+<tr>
+<td>选择性偏差</td>
+<td>样本是从哪群人里挑出来的？没来的人呢？</td>
+<td>说清抽样方式，找&quot;缺席者&quot;</td>
+</tr>
+<tr>
+<td>回归均值</td>
+<td>分组是不是按一次极端表现分的？</td>
+<td>设同样极端的对照组</td>
+</tr>
+</tbody></table>
+<h2 id="sec-4">判断一条新闻结论的四问</h2>
+<p>看到&quot;研究显示 X 导致 Y&quot;，按顺序问四句：</p>
+<ol>
+<li><strong>样本是谁？</strong> 多少人、从哪来、是不是方便样本（比如全是本校大学生）、有没有中途退出的人。一份 30 人的心理学系学生样本，推不到&quot;所有人&quot;。</li>
+<li><strong>比较组是谁？</strong> 只说&quot;喝咖啡的人风险更低&quot;，那&quot;更低&quot;是跟谁比？不喝的人？喝得少的人？有没有一组什么都没变？</li>
+<li><strong>有没有第三变量？</strong> 这些人还有没有别的系统性差别（收入、年龄、作息、是否健身）？</li>
+<li><strong>效应多大？</strong> 是&quot;风险降低一半&quot;还是&quot;从 3% 降到 2.8%&quot;？统计上&quot;显著&quot;不等于实际上&quot;重要&quot;。</li>
+</ol>
+
+<section class="callout note"><h3 class="callout-title">一个检验小技巧</h3><p>把新闻标题里的因果词换成&quot;和……有关&quot;，看这句话还成不成立。「咖啡<strong>降低</strong>风险」换成「咖啡<strong>和</strong>较低风险<strong>有关</strong>」——如果换成后者你觉得已经没什么可报道的了，那原句的因果断言就没有证据支撑。</p>
+</section>
+
+<section class="callout example"><h3 class="callout-title">例子：把四问用在咖啡新闻上</h3><ul>
+<li>样本：几十万人的长期追踪，样本很大，但志愿者通常比普通人更健康、更爱体检（选择性偏差）。</li>
+<li>比较组：通常有——不喝或很少喝的人。</li>
+<li>第三变量：喝咖啡的人可能同时收入更高、社交更多、吸烟更少。</li>
+<li>效应：换成绝对数再看，风险下降可能只有百分之几。</li>
+</ul>
+<p>追问下去，最稳的说法是：<strong>&quot;在这批被追踪的人群中，喝咖啡与较低的心血管风险相关；但这不足以证明喝咖啡能预防疾病。&quot;</strong> 这个结论没那么好卖，但它是数据真正支持的那一句。</p>
+</section>
+<h2 id="sec-5">练习</h2>
+
+<section class="callout exercise"><h3 class="callout-title">练习 1：读 $r$</h3><p>某研究报了三组结果：</p>
+<p>A. 每天屏幕使用时长与入睡所需时间：<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>=</mo><mn>0.42</mn></mrow><annotation encoding="application/x-tex">r=0.42</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">0.42</span></span></span></span>
+B. 房间温度与学习专注度自评：<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>=</mo><mo>−</mo><mn>0.35</mn></mrow><annotation encoding="application/x-tex">r=-0.35</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">−</span><span class="mord">0.35</span></span></span></span>
+C. 身高与每月感冒次数：<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>=</mo><mn>0.03</mn></mrow><annotation encoding="application/x-tex">r=0.03</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">0.03</span></span></span></span></p>
+<p>分别说明：方向和强度各是什么？最弱的是哪一个？能不能据此说&quot;屏幕导致失眠&quot;？</p>
+
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><ul>
+<li>A：<strong>正相关，中等偏弱</strong>。屏幕时间越长，入睡所需时间越长。</li>
+<li>B：<strong>负相关，偏弱</strong>。温度越高，专注度自评越低。</li>
+<li>C：<strong>几乎无线性关系</strong>，最弱。但注意只能说&quot;没看出线性关系&quot;——不排除存在曲线关系或只影响某一小段人群。</li>
+</ul>
+<p>不能。A 是相关研究：可能失眠的人更爱刷手机（反向因果），也可能焦虑同时导致两者（第三变量）。</p>
+</div></details></section>
+
+<section class="callout exercise"><h3 class="callout-title">练习 2：找陷阱</h3><p>下面每条结论最可能踩了哪个坑？</p>
+<ol>
+<li>「常去图书馆的学生成绩更好，所以多去图书馆能提分。」</li>
+<li>「我们调查了 200 位毕业 5 年的校友，80% 说专业很有用，所以这个专业值得读。」</li>
+<li>「上周批评了三个表现最差的组员，这周他们都有进步，说明批评有效。」</li>
+<li>「越常去医院的人越容易生病，所以别去医院。」</li>
+</ol>
+
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><ol>
+<li><strong>第三变量</strong>：学习动机、自律程度、家庭支持可能同时影响&quot;去图书馆&quot;和&quot;成绩&quot;。也可能是反向因果——成绩好的人更愿意去图书馆。</li>
+<li><strong>选择性偏差</strong>：只调查了校友，没毕业的、转行的、联系不上的都不在样本里；而且&quot;觉得专业有用&quot;的人更可能回问卷。</li>
+<li><strong>回归均值</strong>：这三个人是<strong>按一次最差表现</strong>挑出来的，下次回升是必然的，缺一个&quot;同样差但没被批评&quot;的对照组。</li>
+<li><strong>反向因果 / 第三变量</strong>：是生病导致去医院，不是去医院导致生病。健康差的人去医院次数本来就多。</li>
+</ol>
+</div></details></section>
+
+<section class="callout exercise"><h3 class="callout-title">练习 3：改写结论</h3><p>某公众号写：「数据显示，每天冥想的人焦虑评分更低。冥想是缓解焦虑的有效方法。」</p>
+<p>请按本课的四问，把它改成一句更稳的表述，并说明你为什么要改。</p>
+
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>参考表述：</p>
+<blockquote>
+<p>在一项观察性调查中，每天冥想的人自评焦虑低于不冥想的人；但由于没有随机分配，无法排除反向因果（焦虑低的人更容易坚持冥想）与第三变量（作息规律、收入、社会支持等），因此只能说明两者相关。</p>
+</blockquote>
+<p>必须改的理由：原句把&quot;相关&quot;直接说成了&quot;有效方法&quot;，跳过了样本、比较组、第三变量、效应大小四道检验，也没有说明&quot;焦虑评分&quot;这一自评指标的具体含义。</p>
+</div></details></section>
+
+<section class="callout project"><h3 class="callout-title">小任务（10 分钟）</h3><p>从今天的信息流里挑一条带数字的健康/教育类新闻，按四问逐条写下来：样本、比较组、第三变量、效应大小。最后用一句话写出你能接受的结论版本，存进笔记。</p>
+</section>
+
+<section class="callout selfcheck"><h3 class="callout-title">自检</h3><ul>
+<li><input disabled="" type="checkbox"> 我能解释 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi></mrow><annotation encoding="application/x-tex">r</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span></span></span></span> 的符号和绝对值分别在说什么</li>
+<li><input disabled="" type="checkbox"> 我知道 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">r=0</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.02778em;">r</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">0</span></span></span></span> 只能说明&quot;没看出线性关系&quot;</li>
+<li><input disabled="" type="checkbox"> 我能各举一例说明第三变量、反向因果、选择性偏差、回归均值</li>
+<li><input disabled="" type="checkbox"> 我能用四问评估一条&quot;研究显示&quot;式新闻</li>
+<li><input disabled="" type="checkbox"> 我能把一个因果断言改写成它真正支持的&quot;相关&quot;表述</li>
+</ul>
+</section>
+
+  
+<nav class="pager">
+  <a class="prev" href="06-descriptive-statistics.html">← 描述统计：把一群人变成几个数</a>
+  <a class="next" href="08-mini-experiment.html">项目：做一个迷你实验 →</a>
+</nav>
+</article>
+</main>
+<footer class="footer">
+  <span>只读静态版 · 进度与笔记请用本地阅读端</span>
+  <a href="https://github.com/Kong134/StudyMate-Trae-CN" target="_blank" rel="noopener">GitHub 仓库</a>
+</footer>
+</body>
+</html>

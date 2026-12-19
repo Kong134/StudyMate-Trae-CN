@@ -228,7 +228,7 @@ EnvStation/
 
 | 引脚 | 功能 | 写的寄存器（位段） | 4 位值 | 含义 |
 | --- | --- | --- | --- | --- |
-| PA0 | ADC1_IN0 | `GPIOA->CRL` bit3:0 | `0b1000` | `CNF=10` 模拟输入，`MODE=00` |
+| PA0 | ADC1_IN0 | `GPIOA->CRL` bit3:0 | `0b0000` | `CNF=00` 模拟输入，`MODE=00` |
 | PA9 | USART1_TX | `GPIOA->CRH` bit7:4 | `0b1011` | `CNF=10` 复用推挽 + 50MHz |
 | PA10 | USART1_RX | `GPIOA->CRH` bit11:8 | `0b1000` | 输入模式（上拉由 `ODR` bit10=1 决定） |
 | PB6 | I2C1_SCL | `GPIOB->CRL` bit27:24 | `0b1111` | `CNF=11` 复用开漏 + 50MHz |

@@ -109,7 +109,7 @@
 <li><strong><code>CC1S</code> 不是&quot;选通道号&quot;</strong>：通道 1 就是通道 1，<code>CC1S</code> 决定它<strong>从哪个输入脚取信号</strong>（TI1 还是 TI2）。写成 <code>00</code> 时 CH1 变成输出比较，捕获功能整个消失。</li>
 <li><strong><code>IC1PSC</code> 是&quot;每几个边沿捕获一次&quot;</strong>，不是时钟分频。设成 <code>DIV2</code> 就变成每两个上升沿才记一次数，测出来的周期是真实的 2 倍，频率显示成一半——这就是&quot;频率差一倍&quot;的典型原因。</li>
 </ul>
-<p>滤波 <code>0x0F</code> 的代价要知道：8 个采样点、每点 32 个 fDTS 周期，在 72MHz 下约 <strong>3.6µs</strong>。所以它只滤掉几十纳秒级的毛刺；要测 100kHz 以上的信号，得把 <code>IC1F</code> 调小。</p>
+<p>滤波 <code>0x0F</code> 的代价要知道：8 个采样点、每点 32 个 fDTS 周期，在 72MHz 下约 <strong>3.6µs</strong>。所以它挡得住几微秒以内（&lt;约 3µs）的毛刺，更宽的干扰会被当成真边沿；要测 100kHz 以上的信号，得把 <code>IC1F</code> 调小。</p>
 <h3>1.2 CCER：使能捕获通道 + 选边沿</h3>
 <table>
 <thead>

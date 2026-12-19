@@ -45,7 +45,7 @@ duration: 55
     <rect class="box" x="504" y="180" width="56" height="42" rx="5"/><text class="sub" x="532" y="206" font-size="10" text-anchor="middle">空</text>
     <rect class="box" x="564" y="180" width="56" height="42" rx="5"/><text class="sub" x="592" y="206" font-size="10" text-anchor="middle">空</text>
     <rect class="box" x="624" y="180" width="56" height="42" rx="5"/><text class="sub" x="652" y="206" font-size="10" text-anchor="middle">空</text>
-    <text class="sub" x="8" y="248" font-size="11.5">搬 3 个旧元素是 O(n)；但每翻倍一次才搬一次，均摊每次 push 仍是 O(1)</text>
+    <text class="sub" x="8" y="248" font-size="11.5">搬 4 个旧元素是 O(n)；但每翻倍一次才搬一次，均摊每次 push 仍是 O(1)</text>
   </g>
 </svg>
 
@@ -63,7 +63,7 @@ int main(void) {
     int n = 0;
     if (scanf("%d", &n) != 1 || n <= 0) return 1;
 
-    int *a = malloc((size_t)n * sizeof *a);   /* sizeof *a 比 sizeof(int) 更难写错 */
+    int *a = malloc((size_t)n * sizeof *a);   /* 铁律二：算对字节数；sizeof *a 比 sizeof(int) 更难写错 */
     if (a == NULL) {                          /* 铁律一：检查返回值 */
         fprintf(stderr, "malloc failed\n");
         return 1;

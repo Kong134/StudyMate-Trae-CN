@@ -268,7 +268,7 @@ NVIC-&gt;ISER[0] = (1 &lt;&lt; 29);     /* 使能 TIM3 中断（ISER[0] 管 IRQ 
 ② DIER.UIE == 1 吗            →  是：定时器把请求送到 NVIC 的 TIM3 通道（IRQ 29）
 ③ NVIC_ISER 的 bit29 == 1 吗  →  是：该中断被标记为挂起
 ④ 当前优先级允许吗            →  是：抢占 CPU
-⑤ CPU 查中断向量表            →  0x08000000 + 29×4 = 0x08000074
+⑤ CPU 查中断向量表            →  0x08000000 + (16 + 29)×4 = 0x080000B4
                                 这个地址里存的，就是 TIM3_IRQHandler 的入口地址
 ⑥ 压栈 R0~R3/R12/LR/PC/xPSR，跳到该地址
 ⑦ 你的函数里：判断标志 → 清标志 → 干活
@@ -277,7 +277,7 @@ NVIC-&gt;ISER[0] = (1 &lt;&lt; 29);     /* 使能 TIM3 中断（ISER[0] 管 IRQ 
 <p>第 ⑤ 步是很多人想不通的地方，展开说：</p>
 <ul>
 <li>中断向量表就是<strong>一张函数地址表</strong>，放在 Flash 最开头 <code>0x0800_0000</code>（启动时 <code>SCB-&gt;VTOR</code> 指向它）。</li>
-<li>表里第 n 项对应 IRQ 编号 n，每项 4 字节，所以 <code>TIM3_IRQn = 29</code> 落在 <code>0x0800_0000 + 29×4 = 0x0800_0074</code>。</li>
+<li>表的前 16 项是内核异常（栈顶、Reset、NMI…SysTick），外设中断从第 16 项开始排，每项 4 字节，所以 <code>TIM3_IRQn = 29</code> 落在 <code>0x0800_0000 + (16 + 29)×4 = 0x0800_00B4</code>。</li>
 <li>这张表是谁填的？<strong>启动文件 <code>startup_stm32f10x_md.s</code></strong>。里面有一行 <code>DCD TIM3_IRQHandler</code>，把符号名写死在表里。</li>
 <li>启动文件还给 <code>TIM3_IRQHandler</code> 提供了一个<strong>弱定义（<code>[WEAK]</code>）</strong>，内容是一个&quot;原地跳转&quot;的死循环。你不写，链接器就用它；你写了同名函数，你的版本<strong>覆盖</strong>它。</li>
 <li>所以：<ul>
@@ -724,7 +724,7 @@ NVIC-&gt;ISER[0] = (1 &lt;&lt; 29);     /* Cmd = ENABLE 时才写；DISABLE 时�
 <tbody><tr>
 <td>函数名 <code>TIM3_IRQHandler</code></td>
 <td>让链接器把向量表第 29 项指向你</td>
-<td>无（向量表在 Flash <code>0x0800_0074</code>）</td>
+<td>无（向量表第 45 项在 Flash <code>0x0800_00B4</code>）</td>
 <td>拼错一个字母 → 用启动文件的死循环 → 不进中断、像卡死</td>
 </tr>
 <tr>

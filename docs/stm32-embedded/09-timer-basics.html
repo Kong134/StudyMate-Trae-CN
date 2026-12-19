@@ -60,7 +60,7 @@
 <p>于是有了分频和重装：</p>
 <ul>
 <li><strong>PSC（预分频器）</strong>：把 72MHz 先降下来，比如降到 10kHz。</li>
-<li><strong>ARR（自动重装寄存器）</strong>：计数器数到这个值就清零重来，比如 10000。</li>
+<li><strong>ARR（自动重装寄存器）</strong>：计数器数到这个值就清零重来，比如 9999。</li>
 <li>结果：10kHz 数 10000 次 = 1 秒。</li>
 </ul>
 <p>两个 16 位数一乘，能表示的范围就大了 65536 倍。</p>
@@ -329,9 +329,9 @@ TIM3-&gt;CR1  |= TIM_CR1_CEN;        /* bit0：开始计数 */
 <td>❌ 不合法</td>
 </tr>
 <tr>
-<td>6553</td>
-<td>10986</td>
-<td>≈ 10.99 kHz</td>
+<td>4607</td>
+<td>15624</td>
+<td>15.625 kHz</td>
 <td>合法，但数字不整</td>
 </tr>
 <tr>
@@ -780,7 +780,7 @@ volatile uint32_t g_cnt4 = 0;
 
 void Blink_Init(void)
 {
-  /* PC13、PB0、PB1 低电平点亮（蓝板 LED 接 3.3V），先全部熄灭 */
+  /* PC13（板载 LED）与 PB0/PB1（外接 LED）都是低电平点亮，先全部熄灭 */
   HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
   HAL_GPIO_WritePin(GPIOB, GPIO_PIN_0,  GPIO_PIN_SET);
   HAL_GPIO_WritePin(GPIOB, GPIO_PIN_1,  GPIO_PIN_SET);
@@ -987,7 +987,7 @@ HAL_NVIC_EnableIRQ(TIM3_IRQn);                     /* NVIC-&gt;ISER[0] bit29 */
 __HAL_TIM_ENABLE(&amp;htim3);                      /* TIM3-&gt;CR1  |= (1 &lt;&lt; 0)：CEN */
 </code></pre>
 <ul>
-<li>做什么：开更新中断 + 启动计数，两句，顺序不能反。</li>
+<li>做什么：开更新中断 + 启动计数，两句。</li>
 <li>寄存器：<code>DIER</code> 的 bit0、<code>CR1</code> 的 bit0。</li>
 <li>为什么必须带 <code>_IT</code>：不带 <code>_IT</code> 的 <code>HAL_TIM_Base_Start()</code> 只置 <code>CEN</code>，<code>UIF</code> 会一直涨但没人理——现象是&quot;CNT 在跑、灯不闪&quot;，非常好认。</li>
 <li>写错会怎样：先置 <code>CEN</code> 再置 <code>UIE</code> 也没问题，但如果两句都不写，前面的配置再完美也只是&quot;配好了一台不启动的马达&quot;。</li>

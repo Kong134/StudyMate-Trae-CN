@@ -101,7 +101,7 @@
 <ul>
 <li><strong>完全没上拉</strong>：SDA/SCL 永远是低或浮空，主机发不出起始信号。现象是 <code>HAL_I2C_Master_Transmit</code> 一直返回 <code>HAL_ERROR</code> 或 <code>HAL_TIMEOUT</code>，逻辑分析仪上看不到任何波形跳变。</li>
 <li><strong>上拉太大（100kΩ）</strong>：上升沿变缓，100kHz 下勉强能通，400kHz 下直接失败。示波器上看上升沿是个&quot;斜坡&quot;而不是&quot;台阶&quot;。</li>
-<li><strong>上拉太小（1kΩ）</strong>：电流大、低电平抬不起来（低于 0.4V 的 Vil 要求），也通不了。</li>
+<li><strong>上拉太小（1kΩ）</strong>：灌电流 3.3mA 超过 IO 的 <code>IOL</code> 能力，低电平被抬到 0.4V 的 Vil 以上，也通不了。</li>
 </ul>
 <p><strong>标准值：100kHz 用 4.7kΩ（Standard-mode，标准模式），400kHz 用 2.2kΩ（Fast-mode，快速模式）；短线可以用 10kΩ。</strong></p>
 <blockquote>
@@ -788,7 +788,7 @@ uint8_t I2C_Probe(uint8_t addr7);               /* 扫描用：0 表示有应答
 #define SDA_L()    HAL_GPIO_WritePin(I2C_SDA_PORT, I2C_SDA_PIN, GPIO_PIN_RESET)
 #define SDA_READ() HAL_GPIO_ReadPin(I2C_SDA_PORT, I2C_SDA_PIN)   /* 开漏下读 IDR 即线上电平 */
 
-/* 粗延时：72MHz 下内层循环约 3~4 个周期，18 次约 5μs，够 100kHz 用 */
+/* 粗延时：72MHz 下内层循环约 3~4 个周期，18 次约 1μs，够 100kHz 用 */
 static void delay_us(uint32_t us)
 {
     while (us--) { for (volatile uint32_t i = 0; i &lt; 18; i++) { } }
@@ -876,9 +876,9 @@ uint8_t I2C_Probe(uint8_t addr7)
 <section class="callout note"><h3 class="callout-title">哪些代码&quot;故意没写&quot;</h3><p>没有 GPIO 初始化：PB6/PB7 的时钟、模式、速度都在 <code>MX_GPIO_Init()</code> 里由 CubeMX 生成，手写容易把开漏写成推挽。<code>I2C_WriteBytes</code> 只做&quot;写一段&quot;，没有做&quot;读寄存器&quot;（先写寄存器地址 → 重复起始 → 读），因为那需要多一层寄存器地址概念；本课把起始/停止/应答/收发字节这一层给全，其余照同样的节奏拼即可。</p>
 </section>
 
-<section class="callout warn"><h3 class="callout-title">软件 I2C 的引脚方向问题</h3><p>SDA 是双向的：发数据时是输出，收 ACK 时必须切成<strong>输入</strong>去读。</p>
+<section class="callout warn"><h3 class="callout-title">软件 I2C 的引脚方向问题</h3><p>SDA 是双向的：发数据时由本机驱动，收 ACK 时必须先&quot;放手&quot;，把线交给从机。</p>
 <p>新手最常见的 bug：读 ACK 前忘了 <code>SDA_H()</code> 把线放开，引脚还拉着低，<code>SDA_READ()</code> 读到的永远是自己送出去的 0，于是&quot;ACK 永远成功&quot;——程序看着能跑，其实从机根本没应答。</p>
-<p>正确做法：发完 8 位后，把 SDA 设为输入（或输出高电平&quot;放手&quot;），读第 9 个时钟的电平，读完再切回输出。</p>
+<p>正确做法：发完 8 位后先写 <code>SDA_H()</code>（开漏下就是&quot;放手&quot;，不用来回切方向），读第 9 个时钟的电平，读完再拉低继续。</p>
 </section>
 <hr>
 <h2 id="sec-7">7. 算一算</h2>
@@ -1421,7 +1421,7 @@ void Error_Handler(void)
 <tr>
 <td><code>OLED_Init</code></td>
 <td>逐条发初始化命令</td>
-<td>同上，30 字节命令</td>
+<td>同上，26 字节命令</td>
 <td>漏 <code>0x8D 0x14</code> → 通信正常但全黑</td>
 </tr>
 <tr>

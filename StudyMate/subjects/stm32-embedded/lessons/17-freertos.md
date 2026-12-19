@@ -86,8 +86,8 @@ int main(void)
   {
     BSP_KeyScan();                     /* 约 10ms */
     BSP_OledRefresh();                 /* 约 30ms，I2C 刷整屏 */
-    (void)BSP_AdcReadMv();             /* 约 5ms */
-    BSP_UartPrintf("mv=%u\r\n", BSP_AdcReadMv());   /* 约 200ms：阻塞等最后一个字节发完 */
+    (void)BSP_AdcReadMv();             /* 约 20µs：8 次采样，单次转换约 2µs */
+    BSP_UartPrintf("mv=%u\r\n", BSP_AdcReadMv());   /* 约 0.7ms（8 字节 @115200）：阻塞等最后一个字节发完 */
     HAL_Delay(10);
   }
 }
@@ -127,7 +127,7 @@ void Error_Handler(void)
 
 问题立刻出现：
 
-- 执行到串口打印时，**200ms 内按键完全没反应**，屏幕也不刷新。
+- 执行到串口打印时，**一整圈要 50ms 上下**（刷屏 30ms、串口 0.7ms、`HAL_Delay(10)` 串在一条流上），按键这期间完全没反应，屏幕也不刷新。
 - 如果传感器换成"等 I2C 应答最多 100ms"，情况更糟。
 - 你想给按键加个"长按 500ms"的判断，结果因为循环周期不稳定，时长时短。
 
@@ -136,7 +136,7 @@ void Error_Handler(void)
 ::: note RTOS 解决的不是"跑得更快"，是"响应更及时"
 FreeRTOS 不会让你的代码变快——调度本身还有开销。它解决的是**响应时间**：
 
-- 裸机：按键响应时间 = 最坏情况下一圈的耗时（200ms+）。
+- 裸机：按键响应时间 = 最坏情况下一圈的耗时（50ms 上下）。
 - RTOS：按键任务优先级高，按键一按下，**下一个 tick（1ms）内就能响应**。
 
 代价是：每个任务要有独立栈（吃 RAM）、调度要时间、共享数据要加保护（否则出诡异的 bug）。

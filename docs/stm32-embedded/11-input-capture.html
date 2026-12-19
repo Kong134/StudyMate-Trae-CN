@@ -83,7 +83,7 @@
 <td><code>TIM2-&gt;CCMR1</code> 的 <code>IC1PSC[1:0]</code></td>
 <td>捕获预分频：几个边沿才捕一次</td>
 <td><code>00</code> = 每个边沿都捕</td>
-<td>改成 <code>01</code> = 两个边沿只算一个，周期算成一半</td>
+<td>改成 <code>01</code> = 两个边沿只捕一个，相邻两次捕获跨了 2 个周期，算出的周期变成实际值的两倍</td>
 </tr>
 <tr>
 <td><code>TIM2-&gt;CCMR1</code> 的 <code>IC1F[3:0]</code></td>
@@ -125,7 +125,7 @@
 <td><code>TIM2-&gt;PSC</code> / <code>ARR</code></td>
 <td>计数节奏 / 量程</td>
 <td>71 / 65535</td>
-<td>PSC 写 0 → 一格 13.9ns，16 位几毫秒就溢出</td>
+<td>PSC 写 0 → 一格 13.9ns，16 位不到 1ms 就溢出</td>
 </tr>
 </tbody></table>
 <p>还有一条容易忽略的规则：<strong><code>CC1S</code> 只能在 <code>CC1E = 0</code> 时改</strong>。所以 <code>HAL_TIM_IC_ConfigChannel()</code> 内部是&quot;先关 CC1E → 改 CCMR1 → 再开 CC1E&quot;。自己按寄存器配时顺序反了，通道方向根本改不动，现象是&quot;配了输入捕获，CCR1 一直是 0&quot;。</p>
@@ -218,8 +218,8 @@
 <p>本课的输入捕获天然是<strong>测周法</strong>（量两个边沿之间的时间），所以最适合测按键、红外、低频传感器这类慢信号。要测 MHz 级的信号，才切回测频法。</p>
 </section>
 
-<section class="callout warn"><h3 class="callout-title">测周法有个必须解决的坑：溢出</h3><p>CNT 是 16 位（TIM2~TIM5 是 16 位，TIM1 也是 16 位），最大 65535。PSC = 71 时一个格子 1μs，那么最多只能量 <strong>65.5ms</strong> 的周期——也就是最低约 15Hz。</p>
-<p>低于 15Hz 的信号，CNT 会在两次捕获之间绕回来一圈，你读到的差值就错了。</p>
+<section class="callout warn"><h3 class="callout-title">测周法有个必须解决的坑：溢出</h3><p>CNT 是 16 位（F103C8T6 上 TIM1~TIM4 都是 16 位），最大 65535。PSC = 71 时一个格子 1μs，那么最多只能量 <strong>65.5ms</strong> 的周期——也就是最低约 15Hz。</p>
+<p>低于 15Hz 的信号，CNT 会在两次捕获之间绕回不止一圈，你读到的差值就错了。</p>
 <p><strong>两种解法</strong>：</p>
 <ol>
 <li>加大 PSC（比如 720 分频，一个格子 10μs，量程到 655ms）。</li>
@@ -452,7 +452,7 @@ void Error_Handler(void)
 <li><code>#include &quot;tim.h&quot;</code>：<code>htim2</code> 定义在 <code>tim.c</code>、声明在 <code>tim.h</code>。自己在 main.c 再写一遍 <code>TIM_HandleTypeDef htim2;</code> 是<strong>重复定义</strong>，链接直接报错。</li>
 <li>用 <code>Start_IT</code> 而不是 <code>Start</code>：<code>HAL_TIM_IC_Start</code> 只开捕获不开中断，CCR1 里的数一直在更新却没人去抄，现象是<strong>串口一个字都不打印</strong>。</li>
 <li><code>volatile</code>：<code>g_capture_period</code>/<code>s_ready</code> 在中断里写、主循环里读，不加这个关键字，编译器可能把 <code>if (s_ready)</code> 优化成永远读寄存器里的旧值，现象是<strong>中断进了、串口没输出</strong>。</li>
-<li><code>per != 0</code>：第一次中断时 <code>s_last</code> 还是 0，会算出离谱的大数；另外 C 里除以 0 是未定义行为。Cortex-M3 没有硬件除法指令，实际会调用库函数，通常返回 0，不会进 HardFault；但结果不可依赖，所以必须先判 0。</li>
+<li><code>per != 0</code>：第一次中断时 <code>s_last</code> 还是 0，会算出离谱的大数；另外 C 里除以 0 是未定义行为（Cortex-M3 虽然有 <code>SDIV</code>，但除数为 0 的结果是未定义的），所以必须先判 0。</li>
 <li><code>printf</code> 在 CubeIDE 里不会自己出门，要靠 s12 的 <code>_write</code> 重定向；没有重定向时不是&quot;没捕获到&quot;，而是&quot;打印被丢进了黑洞&quot;。</li>
 </ul>
 </section>
@@ -570,7 +570,7 @@ s_ready = 0;              /* 先清标志，再取数据 */
 </code></pre>
 <ul>
 <li><code>printf</code> 最终走 <code>_write</code> → <code>HAL_UART_Transmit</code>：HAL 先等 <code>USART1-&gt;SR</code> 的 <code>TXE</code>，再往 <code>DR</code> 写一个字节，一个字节一个字节地推。</li>
-<li><strong>为什么 <code>per != 0</code> 必须先判</strong>：C 里除 0 是未定义行为；Cortex-M3 没有硬件除法指令，会调用库函数，结果不可依赖。</li>
+<li><strong>为什么 <code>per != 0</code> 必须先判</strong>：C 里除 0 是未定义行为（Cortex-M3 的 <code>SDIV</code> 对除数为 0 的结果也未定义），结果不可依赖。</li>
 <li><strong>为什么会&quot;打印越多、捕获越少&quot;</strong>：打印在主循环里阻塞，主循环慢了不影响中断捕获本身，但 <code>s_ready</code> 只保留最新一次结果，中间那些周期就被覆盖了。要统计全部周期，得在回调里做计数或加重环形缓冲。</li>
 </ul>
 <h3><code>Encoder_Start()</code> / <code>Encoder_ReadDelta()</code>：编码器模式的寄存器动作</h3>
@@ -610,7 +610,7 @@ __HAL_TIM_SET_COUNTER(&amp;htim3, 0);
 <ul>
 <li>实际写的是 <code>TIM2-&gt;CCR1</code>。CubeMX 里勾了 <strong>OC Preload = Enable</strong>（<code>CCMR1.OC1PE = 1</code>），所以这个值先进&quot;预装载寄存器&quot;，等到下一次更新事件（计数器溢出）才真正生效。</li>
 <li><strong>为什么要预装载</strong>：不预装载时，如果恰好在计数到一半时改写 <code>CCR1</code>，这一周期会输出一个奇怪的占空比——示波器上看到<strong>偶发的窄脉冲</strong>。</li>
-<li>ARR = 999 → 一周期 1000 个计数，所以 <code>duty * 10</code>；把 ARR 改成 9999 而这里忘了乘 100，现象是&quot;占空比永远只有 1%&quot;。</li>
+<li>ARR = 999 → 一周期 1000 个计数，所以 <code>duty * 10</code>；把 ARR 改成 9999 而这里忘了乘 100，现象是&quot;占空比最大只有 10%&quot;。</li>
 </ul>
 <h3><code>Encoder_ButtonLongPressed()</code>：读的是 IDR</h3>
 <pre><code class="language-c">HAL_GPIO_ReadPin(ENC_SW_GPIO_Port, ENC_SW_Pin) == GPIO_PIN_RESET

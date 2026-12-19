@@ -886,7 +886,7 @@ int main(void)
 <td>ADC 时钟 /6</td>
 <td><code>RCC-&gt;CFGR</code> 的 <code>ADCPRE</code></td>
 <td>72/6 = 12MHz ≤ 14MHz 上限</td>
-<td>不分频：24MHz 超限，转换结果不可信</td>
+<td>用复位值 <code>/2</code>（36MHz，超 14MHz 上限）：转换结果不可信</td>
 </tr>
 <tr>
 <td>PA0 模拟输入</td>

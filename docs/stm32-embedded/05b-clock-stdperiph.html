@@ -35,7 +35,7 @@
 <ul>
 <li>延时、闪烁、串口波特率全部慢约 9 倍——芯片实际跑在 <strong>HSI 8MHz</strong>，不是 72MHz。</li>
 <li>串口全是乱码，但接线和波特率都对——主频和代码里假设的不一致。</li>
-<li>定时器周期总是差 8 倍——APB1 定时器有 ×2 倍频，忘了算。</li>
+<li>定时器周期总是差一倍——APB1 定时器有 ×2 倍频，忘了算。</li>
 <li>程序卡在 <code>while (RCC_GetFlagStatus(RCC_FLAG_PLLRDY) == RESET)</code>——PLL 没锁存，通常是 HSE 没起振。</li>
 </ul>
 <hr>
@@ -112,7 +112,7 @@
 <td>APB1</td>
 <td><strong>36MHz</strong></td>
 <td>/2 = 36MHz</td>
-<td>超过 36MHz 直接锁死</td>
+<td>超过 36MHz 行为不可靠，可能死机或外设异常</td>
 </tr>
 </tbody></table>
 

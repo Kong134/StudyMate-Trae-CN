@@ -83,7 +83,7 @@
 <p>注意分母是 <strong>ARR+1</strong>，因为一个周期包含 0~ARR 共 ARR+1 个计数值。</p>
 <ul>
 <li>CCR = 0 → 占空比 0%（一直无效电平）</li>
-<li>CCR = ARR+1 → 超过 100%，实际输出恒为有效电平</li>
+<li>CCR ≥ ARR+1 → 输出恒为有效电平（就是 100%）：因为 CNT 最大只到 ARR，永远追不上 CCR</li>
 <li>CCR = (ARR+1)/2 → 50%</li>
 </ul>
 </section>
@@ -207,7 +207,7 @@
 <td>无效电平</td>
 </tr>
 </tbody></table>
-<p>（其余取值：<code>000</code> 冻结、<code>001</code> 匹配时置有效、<code>010</code> 匹配时置无效、<code>011</code> 翻转、<code>100</code> 强制无效、<code>101</code> 强制有效——这些是&quot;输出比较&quot;的其它玩法，s11 之外用不到。）</p>
+<p>（其余取值：<code>000</code> 冻结、<code>001</code> 匹配时置有效、<code>010</code> 匹配时置无效、<code>011</code> 翻转、<code>100</code> 强制无效、<code>101</code> 强制有效——这些是&quot;输出比较&quot;的其它玩法，本课用不到。）</p>
 <p><strong>波形是&quot;比&quot;出来的，不是&quot;数&quot;出来的</strong>：<code>CNT</code> 从 0 数到 <code>ARR</code> 的每个计数周期里，硬件都在做一次比较：</p>
 <pre><code class="language-text">CNT :  0   1   2  ... 499 | 500 ... 999 | 0   1  ...
 CCR1:        500          |
@@ -1130,7 +1130,7 @@ TIM2-&gt;CR1  |= TIM_CR1_CEN;      /* bit0 = 1：计数器开始跑 */
 <li>做什么：打开通道输出、启动计数。两句，就这么多。</li>
 <li>寄存器：<code>CCER</code> 的 bit0、<code>CR1</code> 的 bit0。</li>
 <li>为什么不用 <code>_IT</code> 版本：PWM 是纯硬件波形，一次都不需要 CPU 参与，开中断纯属浪费（每秒 1000 次中断换不来任何东西）。</li>
-<li>写错会怎样：只写了 <code>MX_TIM2_Init()</code> 忘了 <code>Start</code> → 寄存器都配好了，但 <code>CEN=0</code>、<code>CC1E=0</code>，PA0 是低电平，灯不亮；用了 <code>HAL_TIM_PWM_Start_IT()</code> → 功能一样，只是白白每秒进 1000 次中断。</li>
+<li>写错会怎样：只写了 <code>MX_TIM2_Init()</code> 忘了 <code>Start</code> → 寄存器都配好了，但 <code>CEN=0</code>、<code>CC1E=0</code>，PA0 一直是低电平，共阳极 LED 反而<strong>常亮</strong>（低电平点亮）；用了 <code>HAL_TIM_PWM_Start_IT()</code> → 功能一样，只是白白每秒进 1000 次中断。</li>
 </ul>
 <h3>第 6 句：<code>__HAL_TIM_SET_COMPARE(&amp;htim2, TIM_CHANNEL_1, duty)</code></h3>
 <pre><code class="language-c">TIM2-&gt;CCR1 = duty;     /* 一句赋值，没有别的动作 */
@@ -1174,7 +1174,7 @@ __HAL_TIM_SET_COMPARE(&amp;htim2, TIM_CHANNEL_1, (uint16_t)s_duty);
 <li>做什么：一次写好固定的 50% 占空比，同时把状态切成&quot;常亮&quot;。</li>
 <li>寄存器：<code>CCR1</code>。</li>
 <li>为什么切回呼吸时不重置 <code>s_duty</code> 为 0：从当前亮度继续往上走，视觉上不会&quot;突然跳一下&quot;。</li>
-<li>写错会怎样：常亮写 <code>CCR = 1000</code> → 变成 100% 全亮（<code>CCR ≥ ARR+1</code> 时恒为有效电平），万用表量 PA0 是 0V（极性低），看起来像&quot;灯不亮&quot;。</li>
+<li>写错会怎样：常亮写 <code>CCR = 1000</code> → 变成 100% 全亮（<code>CCR ≥ ARR+1</code> 时恒为有效电平），万用表量 PA0 恒为 0V（极性低 = 有效电平是低，低电平点亮），灯其实<strong>一直是全亮</strong>，不是想要的 50%。</li>
 </ul>
 <hr>
 

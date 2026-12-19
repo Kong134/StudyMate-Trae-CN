@@ -94,8 +94,8 @@ int main(void)
   {
     BSP_KeyScan();                     /* 约 10ms */
     BSP_OledRefresh();                 /* 约 30ms，I2C 刷整屏 */
-    (void)BSP_AdcReadMv();             /* 约 5ms */
-    BSP_UartPrintf(&quot;mv=%u\r\n&quot;, BSP_AdcReadMv());   /* 约 200ms：阻塞等最后一个字节发完 */
+    (void)BSP_AdcReadMv();             /* 约 20µs：8 次采样，单次转换约 2µs */
+    BSP_UartPrintf(&quot;mv=%u\r\n&quot;, BSP_AdcReadMv());   /* 约 0.7ms（8 字节 @115200）：阻塞等最后一个字节发完 */
     HAL_Delay(10);
   }
 }
@@ -133,7 +133,7 @@ void Error_Handler(void)
 <p>函数体都放在 <code>Hardware/</code> 里（本课项目会逐个给出完整实现），<code>main.c</code> 只负责排队。<strong>为什么只能这么写</strong>：裸机只有一个执行流，函数不返回，后面的代码就永远轮不到；想让串口不挡路，只能把 <code>BSP_UartPrintf()</code> 改写成状态机或 DMA + 标志位，功能一多代码就失控——这正是第 1 节 note 里 RTOS 要解决的问题。<strong>哪些没写</strong>：这些 <code>BSP_xxx()</code> 的实现在各 <code>bsp_*.c</code> 里，<code>HAL_Delay</code> 靠 SysTick 中断累加，初值由 <code>HAL_Init()</code> 设好——都不是这段代码的一部分。</p>
 <p>问题立刻出现：</p>
 <ul>
-<li>执行到串口打印时，<strong>200ms 内按键完全没反应</strong>，屏幕也不刷新。</li>
+<li>执行到串口打印时，<strong>一整圈要 50ms 上下</strong>（刷屏 30ms、串口 0.7ms、<code>HAL_Delay(10)</code> 串在一条流上），按键这期间完全没反应，屏幕也不刷新。</li>
 <li>如果传感器换成&quot;等 I2C 应答最多 100ms&quot;，情况更糟。</li>
 <li>你想给按键加个&quot;长按 500ms&quot;的判断，结果因为循环周期不稳定，时长时短。</li>
 </ul>
@@ -141,7 +141,7 @@ void Error_Handler(void)
 
 <section class="callout note"><h3 class="callout-title">RTOS 解决的不是&quot;跑得更快&quot;，是&quot;响应更及时&quot;</h3><p>FreeRTOS 不会让你的代码变快——调度本身还有开销。它解决的是<strong>响应时间</strong>：</p>
 <ul>
-<li>裸机：按键响应时间 = 最坏情况下一圈的耗时（200ms+）。</li>
+<li>裸机：按键响应时间 = 最坏情况下一圈的耗时（50ms 上下）。</li>
 <li>RTOS：按键任务优先级高，按键一按下，<strong>下一个 tick（1ms）内就能响应</strong>。</li>
 </ul>
 <p>代价是：每个任务要有独立栈（吃 RAM）、调度要时间、共享数据要加保护（否则出诡异的 bug）。</p>

@@ -51,7 +51,7 @@ duration: 80
 于是有了分频和重装：
 
 - **PSC（预分频器）**：把 72MHz 先降下来，比如降到 10kHz。
-- **ARR（自动重装寄存器）**：计数器数到这个值就清零重来，比如 10000。
+- **ARR（自动重装寄存器）**：计数器数到这个值就清零重来，比如 9999。
 - 结果：10kHz 数 10000 次 = 1 秒。
 
 两个 16 位数一乘，能表示的范围就大了 65536 倍。
@@ -249,7 +249,7 @@ $$72\,000\,000 = 7200 \times 10000$$
 | 7199 | 9999 | 10 kHz | 常用，计数频率适中 |
 | 719 | 99999 | — | ❌ ARR 超 65535，不合法 |
 | 71 | 999999 | — | ❌ 不合法 |
-| 6553 | 10986 | ≈ 10.99 kHz | 合法，但数字不整 |
+| 4607 | 15624 | 15.625 kHz | 合法，但数字不整 |
 | 9999 | 7199 | 7.2 kHz | 合法，反过来也行 |
 
 **选哪个看需求**：
@@ -629,7 +629,7 @@ volatile uint32_t g_cnt4 = 0;
 
 void Blink_Init(void)
 {
-  /* PC13、PB0、PB1 低电平点亮（蓝板 LED 接 3.3V），先全部熄灭 */
+  /* PC13（板载 LED）与 PB0/PB1（外接 LED）都是低电平点亮，先全部熄灭 */
   HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
   HAL_GPIO_WritePin(GPIOB, GPIO_PIN_0,  GPIO_PIN_SET);
   HAL_GPIO_WritePin(GPIOB, GPIO_PIN_1,  GPIO_PIN_SET);
@@ -805,7 +805,7 @@ __HAL_TIM_ENABLE_IT(&htim3, TIM_IT_UPDATE);    /* TIM3->DIER |= (1 << 0)：UIE *
 __HAL_TIM_ENABLE(&htim3);                      /* TIM3->CR1  |= (1 << 0)：CEN */
 ```
 
-- 做什么：开更新中断 + 启动计数，两句，顺序不能反。
+- 做什么：开更新中断 + 启动计数，两句。
 - 寄存器：`DIER` 的 bit0、`CR1` 的 bit0。
 - 为什么必须带 `_IT`：不带 `_IT` 的 `HAL_TIM_Base_Start()` 只置 `CEN`，`UIF` 会一直涨但没人理——现象是"CNT 在跑、灯不闪"，非常好认。
 - 写错会怎样：先置 `CEN` 再置 `UIE` 也没问题，但如果两句都不写，前面的配置再完美也只是"配好了一台不启动的马达"。

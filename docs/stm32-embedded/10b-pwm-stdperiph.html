@@ -744,7 +744,7 @@ TIM2-&gt;CCR1   = 0;                                        /* TIM_Pulse */
 </code></pre>
 <ul>
 <li>前面所有配置都只是&quot;摆姿势&quot;，<code>CEN = 1</code> 之后 <code>CNT</code> 才开始跑，引脚才开始有波形。</li>
-<li>漏了它：<code>CCR</code> 改了没反应、引脚一直是低电平——和&quot;忘了配复用&quot;很像，但 <code>CC1E</code> 是开着的，用示波器看是<strong>一条直线而不是浮空</strong>。</li>
+<li>漏了它：<code>CNT</code> 永远停在 0，<code>CCR</code> 改成什么都只有同一个电平（<code>CCR = 0</code> 为低，<code>CCR &gt; 0</code> 为高）——和&quot;忘了配复用&quot;很像，但 <code>CC1E</code> 是开着的，用示波器看是<strong>一条直线而不是浮空</strong>。</li>
 </ul>
 <h3>第 10 句：<code>PWM_SetDuty()</code> 为什么先限幅</h3>
 <pre><code class="language-c">if (duty &gt; 100) duty = 100;      /* duty 是 uint8_t，最大 255 */

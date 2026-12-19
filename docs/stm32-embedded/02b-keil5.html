@@ -346,7 +346,7 @@ Heap_Size   EQU  0x00000200    ; 512B 堆
 <li>OK。</li>
 </ul>
 
-<section class="callout warn"><h3 class="callout-title">为什么只加 3 个而不是&quot;6 个全加&quot;</h3><p><code>Start\</code> 里除上面 3 个源文件外，其余是 <code>.h</code>（<code>stm32f10x.h</code>、<code>core_cm3.h</code> 等）。<strong><code>.h</code> 不需要、也不应该挂进组</strong>，挂进去反而可能因为主函数重复而报错。同理 <code>Library\</code> 只加本次用到的 <code>.c</code>。</p>
+<section class="callout warn"><h3 class="callout-title">为什么只加 3 个而不是&quot;6 个全加&quot;</h3><p><code>Start\</code> 里除上面 3 个源文件外，其余是 <code>.h</code>（<code>stm32f10x.h</code>、<code>core_cm3.h</code> 等）。<strong><code>.h</code> 不需要、也不应该挂进组</strong>，挂进去会被当成源文件一起编译，反而可能报重复定义。同理 <code>Library\</code> 只加本次用到的 <code>.c</code>。</p>
 </section>
 
 <section class="callout note"><h3 class="callout-title">也可以在组上右键 Add Existing Files</h3><p>效果一样。区别是 <code>Manage Project Items</code> 能一次性改分组结构，适合建工程时用；单个补文件时右键更快。</p>
@@ -509,13 +509,13 @@ int main(void)
 <p><strong><code>while (ms--)</code></strong></p>
 <p>先判断 <code>ms</code> 是否为 0，再减 1。传 500 时循环 500 次；传 0 时直接不进循环。写成 <code>while (--ms)</code> 就会少延时 1ms，传 0 还会变成死循环（0 减 1 变成 4294967295）。</p>
 <p><strong><code>for (i = 0; i &lt; 7200; i++)</code></strong></p>
-<p>7200 是<strong>标定值</strong>，不是算出来的：72MHz 下一条 <code>__NOP</code> 加循环开销大约几十个时钟，实测凑到 1ms 左右。换主频、换优化等级，这个数都要重测。<code>Delay_us</code> 里用 7 次，是因为 7200 / 7 ≈ 1028，反过来 7 次约等于 1µs。</p>
+<p>7200 是<strong>标定值</strong>，不是算出来的：72MHz 下一条 <code>__NOP</code> 加循环开销大约十来个时钟，实测凑到 1ms 左右。换主频、换优化等级，这个数都要重测。<code>Delay_us</code> 里用 7 次，是因为 7200 / 7 ≈ 1028，反过来 7 次约等于 1µs。</p>
 <p><strong><code>__NOP()</code></strong></p>
 <p>一条空指令。作用只有一个：让循环体&quot;有副作用&quot;，编译器不敢把它优化掉。如果写成 <code>for(i=0;i&lt;7200;i++){}</code>，开了优化后整个循环会被删掉，延时变成 0。</p>
 <p><strong><code>int main(void)</code></strong></p>
 <p>C 标准要求返回 <code>int</code>。嵌入式里 <code>main</code> 永不返回（下面 <code>while(1)</code>），所以不写 <code>return 0</code>，编译器也不报警。</p>
 <p><strong><code>LED_Init();</code></strong></p>
-<p>一句调用背后是三件事：开 GPIOB 时钟、配 PB0 为推挽输出、设初始电平。顺序不能反——时钟没开，配引脚无效。</p>
+<p>一句调用背后是三件事：开 GPIOC 时钟、配 PC13 为推挽输出、设初始电平。顺序不能反——时钟没开，配引脚无效。</p>
 <p><strong><code>while (1)</code></strong></p>
 <p>主循环。<code>main</code> 返回会怎样？启动代码里 <code>main</code> 之后是死循环，实际表现为程序跑飞。所以嵌入式 <code>main</code> 永远以 <code>while(1)</code> 结尾。</p>
 <p><strong><code>LED_On(); Delay_ms(500); LED_Off(); Delay_ms(500);</code></strong></p>

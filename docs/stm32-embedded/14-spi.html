@@ -1188,7 +1188,7 @@ void Error_Handler(void)
 <tbody><tr>
 <td><code>CS_LOW()</code> / <code>CS_HIGH()</code></td>
 <td>拉低/拉高 PA4 片选</td>
-<td><code>GPIOA-&gt;BSRR</code> 低 16 位（拉低）或高 16 位（拉高）</td>
+<td><code>GPIOA-&gt;BSRR</code> 低 16 位（置 1 = 拉高）或高 16 位（清 0 = 拉低）</td>
 <td>用硬件 NSS → 每次函数调用结束自动放片选，长事务被拆断</td>
 </tr>
 <tr>

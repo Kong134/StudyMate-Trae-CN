@@ -74,7 +74,7 @@
 <li><strong>停止位是高电平</strong>，至少 1 位，给接收方一点喘息时间。</li>
 </ol>
 
-<section class="callout note"><h3 class="callout-title">为什么串口能容忍&quot;时钟不准&quot;</h3><p>接收方并不是在每一位中间采样一次，而是在<strong>每一位的中点</strong>采样（16 倍过采样时取第 8、9、10 个时钟投票）。</p>
+<section class="callout note"><h3 class="callout-title">为什么串口能容忍&quot;时钟不准&quot;</h3><p>接收方在<strong>每一位的中点</strong>采样（16 倍过采样时取第 8、9、10 个时钟投票）。</p>
 <p>一帧 10 位，只要双方累计误差在停止位之前不超过<strong>半个位宽</strong>，采样点就还在正确的位上。算下来，波特率误差容忍大约 <strong>±2%~3%</strong>（10 位帧、无校验时约 ±5%）。</p>
 <p>这就是为什么&quot;波特率差一点点也能通，差多了全是乱码&quot;——不是玄学，是误差累积到半个位宽了。</p>
 </section>
@@ -109,7 +109,7 @@
 </thead>
 <tbody><tr>
 <td>全是乱码/方块，但偶尔能认出几个字符</td>
-<td>波特率差 2%~10%（比如配了 115200，实际跑 9600 的 8 倍偏差）</td>
+<td>波特率差 2%~10%（比如配了 115200，对方实际按 9600 跑，差 12 倍）</td>
 </tr>
 <tr>
 <td>一个字符都收不到</td>
@@ -1050,7 +1050,7 @@ void USART1_IRQHandler(void)
 <td><code>App_PwmSet</code></td>
 <td>改占空比</td>
 <td><code>TIM2-&gt;CCR1</code></td>
-<td>乘错倍数（<code>duty*10</code>）→ 占空比差 100 倍</td>
+<td>乘错倍数（<code>duty*10</code>）→ 占空比差 10 倍</td>
 </tr>
 <tr>
 <td><code>HAL_TIM_PWM_Start</code></td>
@@ -1127,7 +1127,7 @@ if (strcmp(line, &quot;led on&quot;) == 0) { ... }
 <li>一帧 = 起始位(0) + 8 位数据（<strong>低位在前</strong>）+ 可选校验 + 停止位(1)；空闲为高。</li>
 <li><code>USARTDIV = fPCLK / (16 × baud)</code>；USART1 是 72MHz，USART2/3 是 36MHz，<strong>别搞混</strong>。</li>
 <li>BRR = 整数部分 &lt;&lt; 4 | 小数×16；反算误差要 <strong>&lt; 2%</strong>。</li>
-<li>115200 时一位 8.68μs，一帧 86.8μs，约 11.5KB/s。</li>
+<li>115200 时一位 8.68μs，一帧 86.8μs，约 11.25KB/s。</li>
 <li>收数据<strong>不能用轮询</strong>；<code>HAL_UART_Receive_IT</code> 是<strong>定长</strong>的，不定长要用 <strong>IDLE + DMA</strong>。</li>
 <li>中断里只搬字节进<strong>环形缓冲区</strong>，解析放主循环；指针要 <code>volatile</code>。</li>
 <li><code>printf</code> 重定向：GCC 实现 <code>_write</code>，Keil 实现 <code>fputc</code>；换行用 <code>\r\n</code>。</li>

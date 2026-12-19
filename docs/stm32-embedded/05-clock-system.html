@@ -805,7 +805,7 @@ void Error_Handler(void)
 <li>TIM2（APB1 上）：APB1 分频 ≠ 1，所以 24 × 2 = <strong>48 MHz</strong></li>
 <li>TIM1（APB2 上）：APB2 分频 = 1，所以 = <strong>48 MHz</strong></li>
 </ul>
-<p>结论：<strong>只要 APB1 分频不为 1，所有定时器时钟都等于 SYSCLK</strong>。这条规律比背表好用。</p>
+<p>结论：<strong>只要 AHB 不分频、且 APB1 分频不为 1，所有定时器时钟都等于 SYSCLK</strong>。这条规律比背表好用。</p>
 </div></details></section>
 
 <section class="callout exercise"><h3 class="callout-title">练习 2：为什么不能 ×16</h3><p>有人想把 HSE 8MHz 用 PLL ×16 超频到 128MHz，会怎样？</p>

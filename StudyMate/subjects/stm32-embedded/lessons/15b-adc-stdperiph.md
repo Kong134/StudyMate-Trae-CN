@@ -67,8 +67,8 @@ ADC1 挂在 **APB2** 上，但它的时钟**不是**直接拿 APB2 的 72MHz，�
 
 | 寄存器 | 管什么 | 本课用到的位 |
 | --- | --- | --- |
-| `ADC1->CR1` | 开关 + 扫描 + 中断 | `ADON`(bit0) 给模拟电路上电、`SCAN`(bit8) 多通道扫描、`EOCIE`(bit5) 转换完成中断 |
-| `ADC1->CR2` | 怎么开始、转几次、怎么对齐 | `CONT`(bit1) 连续转换、`CAL`(bit2)、`RSTCAL`(bit3)、`ALIGN`(bit11) 左右对齐、`EXTSEL[2:0]`(bit19:17) 触发源、`EXTTRIG`(bit20)、`SWSTART`(bit22) 软件启动 |
+| `ADC1->CR1` | 扫描 + 中断 + 双 ADC | `SCAN`(bit8) 多通道扫描、`EOCIE`(bit5) 转换完成中断、`DUALMOD[3:0]`(bit19:16) 双 ADC 模式 |
+| `ADC1->CR2` | 开关 + 怎么开始、转几次、怎么对齐 | `ADON`(bit0) 给模拟电路上电、`CONT`(bit1) 连续转换、`CAL`(bit2)、`RSTCAL`(bit3)、`ALIGN`(bit11) 左右对齐、`EXTSEL[2:0]`(bit19:17) 触发源、`EXTTRIG`(bit20)、`SWSTART`(bit22) 软件启动 |
 | `ADC1->SMPR2` | 通道 0~9 的采样时间 | 每个通道 3 位，**通道 0 在 bit2:0** |
 | `ADC1->SQR1`/`SQR2`/`SQR3` | 规则组的转换序列：第 1~16 个转换各用哪个通道 | `SQR3` 的 bit4:0 是**序列第 1 个**；`SQR1` 的 bit23:20 是**序列长度 − 1** |
 | `ADC1->DR` | 转换结果 | 右对齐时 bit11:0 就是 0~4095 |
@@ -183,7 +183,7 @@ ADC 的输入不是一个理想电压表，内部等效于**一只采样开关 +
 
 | 配置项 | 本课的值 | 为什么 | 配错的现象 |
 | --- | --- | --- | --- |
-| PA0 模式 | `GPIO_Mode_AIN` | 模拟输入，断开数字电路 | 配 `IPU`：读数偏高、转动不线性 |
+| PA0 模式 | `GPIO_Mode_AIN` | 模拟输入，断开数字电路 | 配 `IPU`：上拉会分走采样电流，读数被带偏、转动不线性 |
 | `RCC_ADCCLKConfig` | `Div6`（12MHz） | ADC 时钟上限 14MHz | `Div2`=36MHz：读数不准、跳 |
 | `ADC_Mode` | `Independent` | 单 ADC 独立工作 | 多 ADC 模式：杂乱无章 |
 | `ADC_ScanConvMode` | `DISABLE` | 只采一个通道 | 使能：轮到别的通道，读数不对应 PA0 |

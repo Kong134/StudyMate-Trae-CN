@@ -108,7 +108,7 @@
 </svg>
 
 <section class="callout warn"><h3 class="callout-title">最重要的限制</h3><p><strong>PA0、PB0、PC0 不能同时用作外部中断</strong>，因为它们共享 EXTI0。你只能选其中一个。</p>
-<p>这不是软件限制，是芯片内部的物理连线——EXTI0 只有一根输入线，前面有个 3 选 1 的开关（由 <code>AFIO-&gt;EXTICR[0]</code> 控制）。</p>
+<p>这不是软件限制，是芯片内部的物理连线——EXTI0 只有一根输入线，前面有个选择开关（由 <code>AFIO-&gt;EXTICR[0]</code> 控制）。<code>EXTICR</code> 每 4 位可以选 PA/PB/PC/PD 之一；F103C8T6 实际只引出 A/B/C 三个端口，所以本板上是 3 选 1。</p>
 <p><strong>选错的现象</strong>：明明配了 PB0，结果 PA0 一动就触发中断。因为 EXTICR 里最后写入的那个端口生效。</p>
 </section>
 <p>为什么这么设计？因为 EXTI 是给&quot;少数几个关键信号&quot;用的，不是让你把 37 个脚都做成中断。引脚号相同的脚共享一条线，可以省芯片面积。</p>

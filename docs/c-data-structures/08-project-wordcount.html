@@ -167,7 +167,7 @@ int print_top(const HashTable *ht, size_t topn) {
 <section class="callout exercise"><h3 class="callout-title">里程碑 4：Top N 排序输出</h3><p><code>test4.txt</code> 让 <code>b</code> 和 <code>a</code> 都出现 2 次，<code>c</code> 出现 1 次。验收点：输出顺序为 <code>a 2</code>、<code>b 2</code>、<code>c 1</code>（并列按字典序）；<code>print_top(&amp;ht, 2)</code> 只输出前两条且不越界；空文件不崩。</p>
 
 <details class="answer"><summary>参考答案</summary><div class="answer-body"><p>频次降序、并列字典序：<code>a 2</code>、<code>b 2</code>、<code>c 1</code>。<code>topn</code> 大于实际词数时要把它压到 <code>k</code>，否则数组越界；<code>ht-&gt;size == 0</code> 时直接返回，避免 <code>malloc(0)</code> 的返回值不确定。</p>
-<p>判断标准：排序稳定符合两条规则、Top N 截断正确、空输入有保护。</p>
+<p>判断标准：排序结果符合两条规则、Top N 截断正确、空输入有保护。</p>
 </div></details></section>
 <h2 id="sec-6">交付清单与常见坑</h2>
 <p>提交前对着清单自查：</p>
