@@ -109,7 +109,14 @@
 <li><strong><code>CC1S</code> 不是&quot;选通道号&quot;</strong>：通道 1 就是通道 1，<code>CC1S</code> 决定它<strong>从哪个输入脚取信号</strong>（TI1 还是 TI2）。写成 <code>00</code> 时 CH1 变成输出比较，捕获功能整个消失。</li>
 <li><strong><code>IC1PSC</code> 是&quot;每几个边沿捕获一次&quot;</strong>，不是时钟分频。设成 <code>DIV2</code> 就变成每两个上升沿才记一次数，测出来的周期是真实的 2 倍，频率显示成一半——这就是&quot;频率差一倍&quot;的典型原因。</li>
 </ul>
-<p>滤波 <code>0x0F</code> 的代价要知道：8 个采样点、每点 32 个 fDTS 周期，在 72MHz 下约 <strong>3.6µs</strong>。所以它挡得住几微秒以内（&lt;约 3µs）的毛刺，更宽的干扰会被当成真边沿；要测 100kHz 以上的信号，得把 <code>IC1F</code> 调小。</p>
+<p>滤波 <code>0x0F</code> 的代价要知道：<code>1111</code> = 用 fDTS/32 采样、连续 <strong>8 个点</strong>一致才认这个边沿。fDTS 默认等于 72MHz（<code>CR1</code> 的 <code>CKD[1:0]=00</code>），一个采样点 32/72MHz ≈ 0.44µs，8 个点合计约 <strong>3.5µs</strong>。所以：</p>
+<ul>
+<li>宽度小于 3.5µs 的毛刺会被整段忽略，不会被当成边沿；</li>
+<li>反过来，<strong>要找的信号高电平也必须撑过 3.5µs</strong>，否则整个脉冲被滤掉。50% 占空比下，周期短到 7µs 左右（约 140kHz）就到极限了，再快必须把 <code>IC1F</code> 调小。</li>
+</ul>
+
+<section class="callout note"><h3 class="callout-title">干净的方波为什么也开 0x0F</h3><p>滤波给上升沿和下降沿带来的是<strong>同样的 3.5µs 延迟</strong>，测周期（两次上升沿相减）时两边抵消，读数不受影响；它挡掉的是导线上的窄毛刺和接触抖动。只有两种情况要调小：一是被测信号频率接近 140kHz 上限，二是要测很窄的单个脉冲（延迟会占掉脉冲本身）。</p>
+</section>
 <h3>1.2 CCER：使能捕获通道 + 选边沿</h3>
 <table>
 <thead>
@@ -810,7 +817,7 @@ int main(void)
 <tr>
 <td>数字滤波</td>
 <td><code>CCMR1.IC1F = 1111</code></td>
-<td>滤掉几十纳秒的毛刺</td>
+<td>滤掉 3.5µs 以内的毛刺</td>
 <td>写 0：毛刺也算边沿，读数乱跳</td>
 </tr>
 <tr>

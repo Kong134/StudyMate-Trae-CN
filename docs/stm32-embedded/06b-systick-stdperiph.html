@@ -821,7 +821,7 @@ void Tick_OnSysTick(void) { s_tick_ms++; }
 <li><strong>为什么传指针</strong>：函数要顺手更新&quot;上次时间&quot;。如果传值，调用方得自己写 <code>t_last = Tick_Get()</code>，一旦忘了写，条件就永远成立，动作会被连续触发（灯&quot;闪成一片&quot;）。</li>
 <li><strong>为什么用 <code>&gt;=</code> 而不是 <code>==</code></strong>：主循环可能因为别的事情晚了几毫秒才来检查，<code>== ms</code> 会<strong>错过</strong>那一次，于是等下一个周期，表现为&quot;偶尔跳一下&quot;。用 <code>&gt;=</code> 只会迟到，不会漏掉。</li>
 <li><strong>为什么差值要强转 <code>uint32_t</code></strong>：两个 <code>uint32_t</code> 相减本来就是无符号运算，强转只是把意图写明，防止以后有人把变量改成 <code>int</code> 时悄悄变味。</li>
-<li>写错会怎样：把 <code>&gt;=</code> 写成 <code>&gt;</code> 时，差值正好落在 <code>ms−1</code> 的那一毫秒会被漏掉，动作晚 1ms 执行——影响很小，但含义已经变了；真正致命的是把 <code>(now - last)</code> 换成 <code>now &gt; last</code>（见 4.2，跑两天后灯永久停）。</li>
+<li>写错会怎样：把 <code>&gt;=</code> 写成 <code>&gt;</code>，判断就从&quot;够 ms 就动&quot;变成&quot;超过 ms 才动&quot;——差值正好等于 <code>ms</code> 的那一毫秒被判为不满足，要等到 <code>ms+1</code> 才执行，动作整体晚 1ms（循环本身跑得慢的话还不止）；真正致命的是把 <code>(now - last)</code> 换成 <code>now &gt; last</code>（见 4.2，跑两天后灯永久停）。</li>
 </ul>
 <h3>第 7 句：<code>Delay_ms</code> 为什么不会卡死</h3>
 <pre><code class="language-c">void Delay_ms(uint32_t ms)

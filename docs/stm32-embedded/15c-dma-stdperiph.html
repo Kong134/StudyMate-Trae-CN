@@ -946,7 +946,7 @@ return (uint16_t)(raw * 3300 / 4096);   /* 12 位满量程 = 4096 */
 <li><strong>做什么</strong>：纯软件运算，一个寄存器都不碰。</li>
 <li><strong>为什么 <code>sum</code> 用 <code>uint32_t</code></strong>：100 个最大 4095 累加是 409500，超过 <code>uint16_t</code> 的 65535，用 16 位会溢出。</li>
 <li><strong>为什么除 4096 而不是 4095</strong>：参考电压对应的码值范围是 0~4095 共 4096 档，按 4096 除才让 4095 对应接近 3300mV。</li>
-<li><strong>写错会怎样</strong>：<code>sum</code> 用 <code>uint16_t</code> → 平均值乱跳；除法写成 <code>raw * 3300 / 4096</code> 但 <code>raw</code> 是 <code>uint16_t</code> 且编译器按 16 位算 → 溢出成负数（这里 <code>uint32_t raw</code> 已经规避了）。</li>
+<li><strong>写错会怎样</strong>：<code>sum</code> 用 <code>uint16_t</code> → 累加超过 65535 后按模 65536 回绕，平均值乱跳。至于 <code>raw * 3300</code> 这一步：<code>uint16_t</code> 会先整型提升成 <code>int</code>（32 位），4095 × 3300 只到 1351 万，其实不会溢出、也不会变成负数——这里把 <code>raw</code> 声明成 <code>uint32_t</code> 是为了让中间结果明确是 32 位，不依赖隐含的提升规则。</li>
 </ul>
 <h3><code>USART1_Init()</code> / <code>Delay_ms()</code></h3>
 <ul>

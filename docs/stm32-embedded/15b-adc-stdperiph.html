@@ -878,7 +878,7 @@ return (uint16_t)(raw * 3300 / 4096);    /* 4096 是格数 */
 <ul>
 <li><strong>为什么先乘 3300 再除 4096，而不是先除</strong>：整数除法会截断。先除的话 <code>2048/4096 = 0</code>，再乘 3300 还是 0。先乘后除只引入一次截断误差（≤1mV），可接受。</li>
 <li><strong>为什么用 3300 而不是 3.3</strong>：全程整数运算，避免浮点（Cortex-M3 没有 FPU，浮点要调库，慢且占空间）。</li>
-<li><strong>乘法会不会溢出</strong>：<code>raw</code> 最大 4095，4095 × 3300 = 13,513,500，<code>uint32_t</code> 上限 42 亿，安全。如果写成 <code>uint16_t</code> 就会溢出——所以 <code>raw</code> 声明成 <code>uint32_t</code> 不是随手写的。</li>
+<li><strong>乘法会不会溢出</strong>：<code>raw</code> 最大 4095，4095 × 3300 = 13,513,500。C 里 <code>uint16_t</code> 参与运算前会先<strong>整型提升</strong>成 <code>int</code>（32 位，上限约 21 亿），所以即使 <code>raw</code> 写成 <code>uint16_t</code> 这一步也不会溢出。本课仍声明成 <code>uint32_t</code>，是为了让&quot;先乘后除&quot;的中间值明确落在 32 位上——读代码的人一眼看到 32 位容器，不必再去回忆提升规则。</li>
 <li>换算精度说明：<code>3300/4096 = 0.8057mV</code>，与 1.1 节一致。想更省事也可以 <code>raw * 806 / 1000</code>，但可读性差，本课不用。</li>
 </ul>
 <hr>
