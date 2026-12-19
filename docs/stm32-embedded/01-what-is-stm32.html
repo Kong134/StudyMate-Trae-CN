@@ -634,7 +634,7 @@
 <li><strong>做什么</strong>：PA0 占 <code>CRL</code> 的 bit 0~3（一个脚 4 位）；<code>0x3</code> = <code>0b0011</code> = CNF <code>00</code>（推挽）+ MODE <code>11</code>（50MHz）。</li>
 <li><strong>对应寄存器</strong>：<code>GPIOA-&gt;CRL</code>（<code>0x4001_0800</code>）。脚号 0<del>7 在 CRL，8</del>15 在 CRH。</li>
 <li><strong>为什么这么写</strong>：先清零那 4 位再写，不能直接 <code>=</code>，因为 CRL 里还装着 PA1~PA7 的配置。</li>
-<li><strong>写错会怎样</strong>：把 <code>0x3</code> 写成 <code>0x8</code>（上拉输入），引脚变成输入，之后再怎么写 <code>ODR</code> 都不会改变引脚电压。</li>
+<li><strong>写错会怎样</strong>：把 <code>0x3</code> 写成 <code>0x8</code>（上拉输入），引脚就不再是输出——之后写 <code>BSRR</code>/<code>BRR</code> 都推不动它，只会把内部上拉切成下拉（输入模式下 <code>ODR</code> 那一位是上/下拉选择开关），现象是灯完全不亮。</li>
 </ul>
 <h3>第 3、4 句：BSRR 与 BRR</h3>
 <pre><code class="language-c">GPIOA-&gt;BSRR = (1U &lt;&lt; 0);        /* 置高：低 16 位写 1 */

@@ -873,7 +873,7 @@ int main(void)
   /* USER CODE BEGIN 1 */
   /* USER CODE END 1 */
 
-  HAL_Init();            /* Flash 等待周期 + 1ms SysTick */
+  HAL_Init();            /* Flash 预取 + NVIC 分组 + 1ms SysTick（等待周期在下一句改） */
   SystemClock_Config();  /* 72MHz */
   MX_GPIO_Init();        /* PA0~PA7 按 4.2 表配好，初始高电平 */
 

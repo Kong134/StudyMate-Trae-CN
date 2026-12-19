@@ -533,7 +533,7 @@ void TIM3_IRQHandler(void)
 
 | 行 | 干了什么 | 对应寄存器 | 写错会怎样 |
 | --- | --- | --- | --- |
-| 函数名 `TIM3_IRQHandler` | 让链接器把向量表第 29 项指向你 | 无（向量表第 45 项在 Flash `0x0800_00B4`） | 拼错一个字母 → 用启动文件的死循环 → 不进中断、像卡死 |
+| 函数名 `TIM3_IRQHandler` | 让链接器把向量表里 TIM3 那一条指向你（`TIM3_IRQn = 29`，排在第 16 + 29 = 45 项） | 无（该项在 Flash `0x0800_00B4`） | 拼错一个字母 → 用启动文件的死循环 → 不进中断、像卡死 |
 | `TIM_GetITStatus(...) == SET` | 读 `SR.UIF`，并确认 `DIER.UIE` 是开着的 | `TIM3->SR`、`TIM3->DIER` | 不判断直接干活：将来这个中断号有多个事件源时会误处理 |
 | `TIM_ClearITPendingBit(...)` | 给 `SR.UIF` 写 0，把旗子降下来 | `TIM3->SR` | **不写 → 出了中断马上又进，主程序完全卡死** |
 | `Timer3_1s_Task()` | 真正的业务：翻灯 | 间接改 `GPIOB->BSRR/BRR` | 在这里写 `Delay_ms()` → 主程序每秒被冻结那么久 |

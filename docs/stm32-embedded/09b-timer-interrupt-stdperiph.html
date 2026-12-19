@@ -723,8 +723,8 @@ NVIC-&gt;ISER[0] = (1 &lt;&lt; 29);     /* Cmd = ENABLE 时才写；DISABLE 时�
 </thead>
 <tbody><tr>
 <td>函数名 <code>TIM3_IRQHandler</code></td>
-<td>让链接器把向量表第 29 项指向你</td>
-<td>无（向量表第 45 项在 Flash <code>0x0800_00B4</code>）</td>
+<td>让链接器把向量表里 TIM3 那一条指向你（<code>TIM3_IRQn = 29</code>，排在第 16 + 29 = 45 项）</td>
+<td>无（该项在 Flash <code>0x0800_00B4</code>）</td>
 <td>拼错一个字母 → 用启动文件的死循环 → 不进中断、像卡死</td>
 </tr>
 <tr>
