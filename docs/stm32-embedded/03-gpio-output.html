@@ -332,7 +332,7 @@ GPIOA-&gt;BRR   =  (1U &lt;&lt; 0);    /* 拉低：一次写 */
 <ul>
 <li>两只管的栅极由 ODR 那一位（经反相器）驱动，<strong>永远不会同时导通</strong>——同时导通就是 3.3V 直接短到 GND。</li>
 <li>输出的&quot;力气&quot;来自 MOS 管的导通电阻（几十 Ω），所以单脚电流上限 25mA（见第 2 节）。</li>
-<li><code>MODE</code> 那两位选的是<strong>输出级翻转的斜率</strong>，不是&quot;电流大小&quot;，也不是&quot;信号频率上限&quot;。</li>
+<li><code>MODE</code> 那两位选的是<strong>输出级的最大翻转速度</strong>（手册标称 2/10/50MHz，对应边沿斜率/驱动档位），不是&quot;电流大小&quot;；它确实限制引脚能可靠输出的最高频率。</li>
 </ul>
 
 <section class="callout warn"><h3 class="callout-title">一处常被说错的结论：开漏不是&quot;点不亮灯&quot;</h3><p>开漏只缺&quot;主动输出高&quot;的能力，<strong>并不缺&quot;拉低&quot;的能力</strong>。所以：</p>
@@ -687,7 +687,7 @@ while (1)
 <section class="callout warn"><h3 class="callout-title">接错会看到什么</h3><ul>
 <li>LED 反接：不亮。</li>
 <li>5V 负极没接 STM32 的 GND：LED 不亮或乱闪，因为两边没有共同的 0V。</li>
-<li>PA0 配成推挽：写 1 时 PA0 会把下端顶到 3.3V，LED 可能微亮或不灭，5V 还可能倒灌。</li>
+<li>PA0 配成推挽：写 1 时 PA0 输出 3.3V，LED 两端只有 5−3.3=1.7V，低于导通压降，灯不亮（也不会倒灌）；但换成 5V 上拉的控制脚，推挽写 1 会经上管向 VDD 倒灌。</li>
 </ul>
 </section>
 <p>PA0 仍然配成开漏输出。</p>
@@ -1608,7 +1608,7 @@ void Error_Handler(void)
 <p><strong>为什么抽一个 <code>Led_Show()</code></strong>：正向和反向都要&quot;点亮—延时—熄灭&quot;这三句，抽成函数只写一次；这也是以后加拖尾效果的唯一改动点。</p>
 <p><strong>为什么不用 <code>for (i = 7; i &gt;= 0; i--)</code></strong>：<code>i</code> 是 <code>uint8_t</code>，减到 0 后再减 1 会回绕成 255，条件 <code>i &gt;= 0</code> 永远成立——死循环。这是 C 里最经典的坑之一，所以反向循环用 <code>i &gt; 0</code> 且从 <code>LED_NUM - 2</code> 起。</p>
 <p><strong>哪些没写</strong>：8 个脚的初始化由 CubeMX 生成（<code>gpio.c</code>），<code>main.c</code> 里没有一行点灯代码；这些都换到 <code>App/</code> 和 <code>Core/</code> 各自的文件里，重新生成代码也不会丢。</p>
-<p><strong>验收对照</strong>：调试器里把 <code>GPIOA-&gt;ODR</code> 加进 Live Expressions，暂停时低 8 位应只有一个 0（其余为 1），例如 <code>0xFF7F</code> 表示 PA7 正亮着。</p>
+<p><strong>验收对照</strong>：调试器里把 <code>GPIOA-&gt;ODR</code> 加进 Live Expressions，暂停时低 8 位应只有一个 0（其余为 1），例如 <code>0x007F</code> 表示 PA7 正亮着（PA8~PA15 未配置，ODR 高 8 位为 0）。</p>
 </section>
 
 <section class="callout exercise"><h3 class="callout-title">练习 3：算电阻和电流</h3><p>用 3.3V 供电、蓝色 LED（小电流下 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mi>F</mi></msub></mrow><annotation encoding="application/x-tex">V_F</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.22222em;">V</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.2222em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.13889em;">F</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> 约 2.7–2.8V，批次有差异）、串 220Ω 电阻，电流大约是多少？这个电流对 GPIO 安全吗？如果换成 100Ω 呢？</p>

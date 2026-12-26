@@ -160,7 +160,7 @@ CPU 被中断时，怎么知道该跳到哪个函数？
 ::: warn 第 0 项不是函数，是栈顶地址
 `0x0800_0000` 存的是**初始栈指针**（指向 SRAM 末尾 `0x2000_5000`），不是函数指针。
 
-芯片复位时，硬件先从这里加载 SP，再从 `0x0804` 加载 PC 跳到 `Reset_Handler`。所以**向量表必须放在 Flash 最开头**——这是第 1 课说的"为什么向量表必须在最前面"的原因。
+芯片复位时，硬件先从这里加载 SP，再从 `0x0800_0004` 加载 PC 跳到 `Reset_Handler`。所以**向量表必须放在 Flash 最开头**——这是第 1 课说的"为什么向量表必须在最前面"的原因。
 :::
 
 ### 3.1 为什么叫 `xxx_Handler`
@@ -671,7 +671,7 @@ s8 会完整讲这个问题。
 
 **验收标准**：
 1. 能说出实测出的延迟是多少个时钟周期。
-2. 能在 ISR 里加一段 1ms 忙等，观察到延迟变成几万个周期（证明阻塞的代价）。
+2. 能在 ISR 里加一段 1ms 忙等，观察到 ISR 总耗时 `g_isr_time_us` 变成约 1000μs（几万个周期），而入口延迟 `g_latency_us` 不变（证明阻塞的代价在"占用时间"，不在"响应速度"）。
 3. 能画出中断的入栈/出栈过程并解释每一步。
 
 **没有示波器怎么办**：用 `DWT->CYCCNT`。DWT 是 Cortex-M3 内核自带的周期计数器，不属于任何外设，使能后每来一个 72MHz 时钟加 1。
@@ -716,7 +716,8 @@ void Latency_Trigger(void);        /* 主循环调用：软件触发一次 EXTI0
 void Latency_OnIsrEntry(void);     /* 在 HAL_GPIO_EXTI_Callback 里调用 */
 void Latency_Poll(void);           /* 主循环调用：有新结果时更新 LED */
 
-extern volatile uint32_t g_latency_us;   /* 最近一次测得的延迟（μs） */
+extern volatile uint32_t g_latency_us;   /* 最近一次测得的入口延迟（μs）：触发 → ISR 第一行 */
+extern volatile uint32_t g_isr_time_us;  /* 最近一次 ISR 总耗时（μs）：触发 → ISR 末尾 */
 extern volatile uint32_t g_isr_count;    /* 已进入 ISR 的次数 */
 
 #ifdef __cplusplus
@@ -730,8 +731,9 @@ extern volatile uint32_t g_isr_count;    /* 已进入 ISR 的次数 */
 ```c
 #include "latency.h"
 
-volatile uint32_t g_latency_us = 0;
-volatile uint32_t g_isr_count  = 0;
+volatile uint32_t g_latency_us  = 0;
+volatile uint32_t g_isr_time_us = 0;
+volatile uint32_t g_isr_count   = 0;
 
 static volatile uint32_t s_trigger_cycles = 0;   /* 触发时刻的周期数 */
 
@@ -764,6 +766,7 @@ void Latency_OnIsrEntry(void)
   for (volatile uint32_t i = 0; i < LATENCY_BLOCK_US * 12U; i++) { }
 #endif
 
+  g_isr_time_us = (DWT->CYCCNT - s_trigger_cycles) / CYCLES_PER_US;  /* 从触发到 ISR 末尾的总耗时 */
   HAL_GPIO_WritePin(PROBE_GPIO_Port, PROBE_Pin, GPIO_PIN_RESET);
   g_isr_count++;
 }
@@ -783,9 +786,9 @@ void Latency_Poll(void)
   if (g_isr_count == last_count) return;            /* 没有新样本 */
   last_count = g_isr_count;
 
-  /* 超过 5μs 点亮板载 LED（PC13 低电平点亮），不接示波器也能看出阻塞的代价 */
+  /* ISR 总耗时超过 5μs 点亮板载 LED（PC13 低电平点亮），不接示波器也能看出阻塞的代价 */
   HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13,
-                    (g_latency_us > 5U) ? GPIO_PIN_RESET : GPIO_PIN_SET);
+                    (g_isr_time_us > 5U) ? GPIO_PIN_RESET : GPIO_PIN_SET);
 }
 ```
 
@@ -843,7 +846,7 @@ void Error_Handler(void)
 }
 ```
 
-**实测参考**：关掉忙等（`LATENCY_BLOCK_US` 改 0）时，从软件置位到回调第一行的 `g_latency_us` 通常是 **1~3μs（约 72~200 个周期）**，其中大部分花在 HAL 的分发函数上；把忙等打开后，`g_latency_us` 会跳到 **1000μs 上下（约 7 万个周期）**——这就是"ISR 里阻塞 1ms"的真实代价。
+**实测参考**：关掉忙等（`LATENCY_BLOCK_US` 改 0）时，从软件置位到回调第一行的 `g_latency_us` 通常是 **1~3μs（约 72~200 个周期）**，其中大部分花在 HAL 的分发函数上；ISR 总耗时 `g_isr_time_us` 也在这个量级。把忙等打开后，`g_isr_time_us` 会跳到 **1000μs 上下（约 7 万个周期）**，`g_latency_us` 仍是 1~3μs——这就是"ISR 里阻塞 1ms"的真实代价：入口延迟没变，变的是 ISR 占着 CPU 的时间（示波器上 PA1 的高电平宽度从几微秒变成 1ms）。
 
 **为什么把测量逻辑放 `App/` 而不是 `main.c`**：`main.c` 只该有"初始化 + 主循环"；DWT 使能、触发、换算都是可复用的测量功能，将来别的实验也要用，放 `App/Src/latency.c` 才能不改 `main.c` 就复用。
 
@@ -955,10 +958,13 @@ EXTI->SWIER = EXTI_SWIER_SWIER0;             /* 软件把 EXTI0 标成挂起 */
 ```c
 uint32_t now = DWT->CYCCNT;                                        /* 你代码能执行的第一刻 */
 HAL_GPIO_WritePin(PROBE_GPIO_Port, PROBE_Pin, GPIO_PIN_SET);       /* GPIOA->BSRR = 1<<1 */
-g_latency_us = (now - s_trigger_cycles) / CYCLES_PER_US;           /* 周期数 → 微秒 */
+g_latency_us = (now - s_trigger_cycles) / CYCLES_PER_US;           /* 入口延迟：周期数 → 微秒 */
+/* ……忙等（若有）…… */
+g_isr_time_us = (DWT->CYCCNT - s_trigger_cycles) / CYCLES_PER_US;  /* ISR 总耗时：触发 → 这里 */
+HAL_GPIO_WritePin(PROBE_GPIO_Port, PROBE_Pin, GPIO_PIN_RESET);     /* GPIOA->BRR = 1<<1 */
 ```
 
-- 做什么：读一次计数器算差值，同时拉高探针脚给示波器看。
+- 做什么：读一次计数器算入口延迟，拉高探针脚；忙等结束后再算一次总耗时，拉低探针脚。
 - 寄存器：`DWT->CYCCNT`（读）、`GPIOA->BSRR`（写）。
 - 为什么用 `DWT` 而不是 SysTick：SysTick 一格就是 1ms，量不了微秒级；DWT 一格是一个时钟周期（13.9ns）。
 - 写错会怎样：`CYCLES_PER_US` 按 8MHz 写成 8 → 结果放大 9 倍；忙等循环里用 `HAL_Delay` → 死锁（SysTick 优先级 15 抢不进来）。

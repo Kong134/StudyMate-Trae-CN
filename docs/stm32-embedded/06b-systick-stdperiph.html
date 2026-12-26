@@ -46,7 +46,7 @@
 <p>不准的原因有三个：</p>
 <ol>
 <li><strong>一次循环不等于一个时钟</strong>：<code>for</code> 的判断、自增、跳转加起来是好几条指令，&quot;7 次&quot;是估出来的，不是数出来的。</li>
-<li><strong>编译器会优化</strong>：开 <code>-O2</code> 后，空循环可能被直接删掉。</li>
+<li><strong>编译器会优化</strong>：开 <code>-O2</code> 后循环会被展开、指令重排，每次迭代的实际周期数变了，延时不再等于标定值（循环体若是空的 <code>for(...){}</code>，甚至会被整段删掉）。</li>
 <li><strong>中断会插队</strong>：延时期间来个中断，时间就变长了。</li>
 </ol>
 <p><strong>SysTick 是硬件计数器</strong>，数的是真实时钟，不受上面三点影响。</p>
@@ -894,7 +894,7 @@ SysTick-&gt;CTRL = 7;
 <td>6</td>
 <td><code>CTRL = 0</code> + 恢复四行</td>
 <td>把 SysTick 还原成 1ms 节拍</td>
-<td>不恢复：所有 <code>Tick_Elapsed</code>、<code>Delay_ms</code> 全部按 1µs 计，时间轴错 1000 倍</td>
+<td>不恢复：<code>CTRL=0</code> 后节拍中断停止，<code>s_tick_ms</code> 不再增长，<code>Delay_ms</code> 永久卡死、灯不闪；只漏恢复 <code>LOAD</code>（<code>CTRL=7</code>、<code>LOAD=71</code>）才会 1µs 一次中断、时间轴快 1000 倍</td>
 </tr>
 </tbody></table>
 <p>最后必须说清它的<strong>代价</strong>：<code>Delay_us(500)</code> 期间 <code>TICKINT = 0</code>，SysTick 不会产生中断，那 500µs 里本该发生的 0<del>1 次节拍就<strong>丢了</strong>，<code>s_tick_ms</code> 会少 0</del>1ms。要彻底解决，把微秒延时换到 TIM2 之类的独立定时器上，SysTick 只当节拍器。</p>

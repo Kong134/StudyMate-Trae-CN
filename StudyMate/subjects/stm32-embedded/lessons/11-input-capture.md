@@ -92,7 +92,7 @@ PA0 上的信号进芯片后，先过"输入滤波"，再进捕获通道 1，最
 
 **首次捕获必须丢弃**：上电时 `s_last = 0`，第一个边沿捕获到的 `now` 是几万的大数，`now - s_last` 根本不是周期。本课靠"结果明显离谱"人工过滤；更严谨的做法是加一个 `s_first` 标志，第一次只记 `s_last`、不计算。
 
-**16 位计数器 + 无符号减法 = 天然抗回绕**：两次捕获之间跨过回绕点时，直接相减会得到几亿的大数，按 16 位截断（`& 0xFFFF`）后才是真实差值。前提是**两次捕获之间最多绕一圈**，这就是"1MHz 一格时最低只能测 15Hz"的来源：
+**16 位计数器 + 无符号减法 = 天然抗回绕**：两次捕获之间跨过回绕点时，直接相减会得到约 42.9 亿（0xFFFFxxxx）的大数，按 16 位截断（`& 0xFFFF`）后才是真实差值。前提是**两次捕获之间最多绕一圈**，这就是"1MHz 一格时最低只能测 15Hz"的来源：
 
 $$\frac{65536\ \text{个计数}}{1\text{MHz}} = 65.536\text{ms} \;\rightarrow\; \frac{1}{65.536\text{ms}} \approx 15.3\text{Hz}$$
 
@@ -324,7 +324,7 @@ void Error_Handler(void)
 - `#include "tim.h"`：`htim2` 定义在 `tim.c`、声明在 `tim.h`。自己在 main.c 再写一遍 `TIM_HandleTypeDef htim2;` 是**重复定义**，链接直接报错。
 - 用 `Start_IT` 而不是 `Start`：`HAL_TIM_IC_Start` 只开捕获不开中断，CCR1 里的数一直在更新却没人去抄，现象是**串口一个字都不打印**。
 - `volatile`：`g_capture_period`/`s_ready` 在中断里写、主循环里读，不加这个关键字，编译器可能把 `if (s_ready)` 优化成永远读寄存器里的旧值，现象是**中断进了、串口没输出**。
-- `per != 0`：第一次中断时 `s_last` 还是 0，会算出离谱的大数；另外 C 里除以 0 是未定义行为（Cortex-M3 虽然有 `SDIV`，但除数为 0 的结果是未定义的），所以必须先判 0。
+- `per != 0`：第一次中断时 `s_last` 还是 0，会算出离谱的大数；另外 C 里除以 0 是未定义行为（Cortex-M3 的 `SDIV` 硬件上除 0 会返回 0，但 C 层面是 UB，编译器可以据此优化），所以必须先判 0。
 - `printf` 在 CubeIDE 里不会自己出门，要靠 s12 的 `_write` 重定向；没有重定向时不是"没捕获到"，而是"打印被丢进了黑洞"。
 :::
 
@@ -333,7 +333,7 @@ PSC=71 时量程只有 65.5ms（约 15Hz 以上），本课实验信号都在这
 :::
 
 ::: note 哪些代码"故意没写"
-`MX_TIM2_Init()`、`HAL_TIM_IC_MspInit()`、`SystemClock_Config()` 都是 CubeMX 生成的：前者写 PSC/ARR/CCMR，`MspInit` 负责开 TIM2 时钟、把 PA0 配成复用功能、连 NVIC，后者配 72MHz。**手写它们没有好处，最容易漏的是开时钟**——漏了的现象是 `Start_IT` 返回 `HAL_ERROR`、中断永远不进。要改的是参数（PSC/ARR/Filter），不是这些函数本身。
+`MX_TIM2_Init()`、`HAL_TIM_IC_MspInit()`、`SystemClock_Config()` 都是 CubeMX 生成的：前者写 PSC/ARR/CCMR，`MspInit` 负责开 TIM2 时钟、把 PA0 配成浮空/上拉输入（F1 的输入捕获不走 AF 输出，信号从输入通道直接进定时器）、连 NVIC，后者配 72MHz。**手写它们没有好处，最容易漏的是开时钟**——漏了的现象是 CNT 不走、CCR1 不更新、中断永远不进（函数仍返回 `HAL_OK`，不能靠返回值判断）。要改的是参数（PSC/ARR/Filter），不是这些函数本身。
 :::
 
 ::: note 为什么 `(now - s_last) & 0xFFFF` 能处理溢出
@@ -415,7 +415,7 @@ if (per != 0U) printf("period=%luus  f=%luHz\r\n", per, 1000000U / per);
 ```
 
 - `printf` 最终走 `_write` → `HAL_UART_Transmit`：HAL 先等 `USART1->SR` 的 `TXE`，再往 `DR` 写一个字节，一个字节一个字节地推。
-- **为什么 `per != 0` 必须先判**：C 里除 0 是未定义行为（Cortex-M3 的 `SDIV` 对除数为 0 的结果也未定义），结果不可依赖。
+- **为什么 `per != 0` 必须先判**：C 里除 0 是未定义行为（Cortex-M3 的 `SDIV` 硬件上除 0 会返回 0，但 C 层面是 UB，编译器可能据此优化掉判断），结果不可依赖。
 - **为什么会"打印越多、捕获越少"**：打印在主循环里阻塞，主循环慢了不影响中断捕获本身，但 `s_ready` 只保留最新一次结果，中间那些周期就被覆盖了。要统计全部周期，得在回调里做计数或加重环形缓冲。
 
 ### `Encoder_Start()` / `Encoder_ReadDelta()`：编码器模式的寄存器动作
@@ -589,7 +589,7 @@ void Encoder_Start(void)
 int16_t Encoder_ReadDelta(void)
 {
   /* CNT 是 16 位无符号的，反转时从 0 减到 65535；
-   * 先截断到 16 位再转有符号，65535 就变成 -1 */
+   * 转成 int16_t 取低 16 位，65535 就变成 -1 */
   int16_t cnt = (int16_t)__HAL_TIM_GET_COUNTER(&htim3);
   __HAL_TIM_SET_COUNTER(&htim3, 0);
   return cnt;
@@ -666,7 +666,7 @@ void Error_Handler(void)
 - `TIM_CHANNEL_ALL`：两路都要开。只传 `TIM_CHANNEL_1` 时 B 相不参与，现象是**转速只有一半、正反转也分不出来**。
 - 常数 `60000/10 = 6000`：`Encoder_DeltaToRpm(delta, 10)` 内部就是按 10ms 换算。把 `HAL_Delay(10)` 改成 20，就必须传 `20U`，否则 rpm 整体差一倍——这是最常见的"转速不准"原因。
 - `__HAL_TIM_GET_COUNTER` / `SET_COUNTER` 都是直接读写 CNT 寄存器的宏，不经过 HAL 状态机，所以慢速轮询完全安全；不用它俩、改成"记住上次值再相减"也行，只是多一个变量要维护。
-- `MX_TIM3_Init()`、`HAL_TIM_Encoder_MspInit()`（开 TIM3 时钟、把 PA6/PA7 配成复用）都由 CubeMX 生成，没写在这里；手写只会漏时钟，现象是 `HAL_TIM_Encoder_Start` 返回 `HAL_ERROR`、CNT 一动不动。
+- `MX_TIM3_Init()`、`HAL_TIM_Encoder_MspInit()`（开 TIM3 时钟、把 PA6/PA7 配成浮空/上拉输入）都由 CubeMX 生成，没写在这里；手写只会漏时钟，现象是 CNT 一动不动、中断不来（函数仍返回 `HAL_OK`）。
 :::
 
 ::: note 为什么计数要强转成 int16_t
@@ -674,7 +674,7 @@ CNT 寄存器是 16 位无符号的，反转时它会从 0 减到 65535。直接
 
 强转成 `int16_t` 后，65535 就是 -1，65530 就是 -6——正好是反转的格数。这也是"无符号看到的是环，有符号看到的是正负"的典型应用。
 
-注意 `__HAL_TIM_GET_COUNTER` 返回的是 `uint32_t`，一定要先截断到 16 位再转有符号，否则高 16 位是 0，转出来还是正数。
+注意 `__HAL_TIM_GET_COUNTER` 返回的是 `uint32_t`，必须转成 `int16_t`（取低 16 位）再当有符号用；直接当 `uint32_t`/`int32_t` 用，65535 就是 +65535 而不是 -1。
 :::
 
 ::: warn 编码器模式配错的三种现象
@@ -843,7 +843,7 @@ void Encoder_Start(void)
 
 int8_t Encoder_ReadDetents(void)
 {
-  int16_t cnt = (int16_t)__HAL_TIM_GET_COUNTER(&htim3);  /* 先截断到 16 位 */
+  int16_t cnt = (int16_t)__HAL_TIM_GET_COUNTER(&htim3);  /* 取低 16 位并转成有符号 */
   __HAL_TIM_SET_COUNTER(&htim3, 0);                      /* 读后清零，下次只算增量 */
 
   s_remain += cnt;                                   /* 累计零头 */

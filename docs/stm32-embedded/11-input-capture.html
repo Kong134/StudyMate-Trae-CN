@@ -158,7 +158,7 @@
 </tr>
 </tbody></table>
 <p><strong>首次捕获必须丢弃</strong>：上电时 <code>s_last = 0</code>，第一个边沿捕获到的 <code>now</code> 是几万的大数，<code>now - s_last</code> 根本不是周期。本课靠&quot;结果明显离谱&quot;人工过滤；更严谨的做法是加一个 <code>s_first</code> 标志，第一次只记 <code>s_last</code>、不计算。</p>
-<p><strong>16 位计数器 + 无符号减法 = 天然抗回绕</strong>：两次捕获之间跨过回绕点时，直接相减会得到几亿的大数，按 16 位截断（<code>&amp; 0xFFFF</code>）后才是真实差值。前提是<strong>两次捕获之间最多绕一圈</strong>，这就是&quot;1MHz 一格时最低只能测 15Hz&quot;的来源：</p>
+<p><strong>16 位计数器 + 无符号减法 = 天然抗回绕</strong>：两次捕获之间跨过回绕点时，直接相减会得到约 42.9 亿（0xFFFFxxxx）的大数，按 16 位截断（<code>&amp; 0xFFFF</code>）后才是真实差值。前提是<strong>两次捕获之间最多绕一圈</strong>，这就是&quot;1MHz 一格时最低只能测 15Hz&quot;的来源：</p>
 <p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mfrac><mrow><mn>65536</mn><mtext> 个计数</mtext></mrow><mrow><mn>1</mn><mtext>MHz</mtext></mrow></mfrac><mo>=</mo><mn>65.536</mn><mtext>ms</mtext><mtext>  </mtext><mo>→</mo><mtext>  </mtext><mfrac><mn>1</mn><mrow><mn>65.536</mn><mtext>ms</mtext></mrow></mfrac><mo>≈</mo><mn>15.3</mn><mtext>Hz</mtext></mrow><annotation encoding="application/x-tex">\frac{65536\ \text{个计数}}{1\text{MHz}} = 65.536\text{ms} \;\rightarrow\; \frac{1}{65.536\text{ms}} \approx 15.3\text{Hz}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:2.0463em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3603em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span><span class="mord text"><span class="mord">MHz</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">65536</span><span class="mspace"> </span><span class="mord text"><span class="mord cjk_fallback">个计数</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">65.536</span><span class="mord text"><span class="mord">ms</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">→</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.0074em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3214em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">65.536</span><span class="mord text"><span class="mord">ms</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">15.3</span><span class="mord text"><span class="mord">Hz</span></span></span></span></span></span></p>
 <p>低于 15Hz，CNT 会绕两圈以上，掩码也救不回来：要么加大 PSC（格子变粗），要么在 <code>HAL_TIM_PeriodElapsedCallback</code> 里数溢出次数。</p>
 <hr>
@@ -452,7 +452,7 @@ void Error_Handler(void)
 <li><code>#include &quot;tim.h&quot;</code>：<code>htim2</code> 定义在 <code>tim.c</code>、声明在 <code>tim.h</code>。自己在 main.c 再写一遍 <code>TIM_HandleTypeDef htim2;</code> 是<strong>重复定义</strong>，链接直接报错。</li>
 <li>用 <code>Start_IT</code> 而不是 <code>Start</code>：<code>HAL_TIM_IC_Start</code> 只开捕获不开中断，CCR1 里的数一直在更新却没人去抄，现象是<strong>串口一个字都不打印</strong>。</li>
 <li><code>volatile</code>：<code>g_capture_period</code>/<code>s_ready</code> 在中断里写、主循环里读，不加这个关键字，编译器可能把 <code>if (s_ready)</code> 优化成永远读寄存器里的旧值，现象是<strong>中断进了、串口没输出</strong>。</li>
-<li><code>per != 0</code>：第一次中断时 <code>s_last</code> 还是 0，会算出离谱的大数；另外 C 里除以 0 是未定义行为（Cortex-M3 虽然有 <code>SDIV</code>，但除数为 0 的结果是未定义的），所以必须先判 0。</li>
+<li><code>per != 0</code>：第一次中断时 <code>s_last</code> 还是 0，会算出离谱的大数；另外 C 里除以 0 是未定义行为（Cortex-M3 的 <code>SDIV</code> 硬件上除 0 会返回 0，但 C 层面是 UB，编译器可以据此优化），所以必须先判 0。</li>
 <li><code>printf</code> 在 CubeIDE 里不会自己出门，要靠 s12 的 <code>_write</code> 重定向；没有重定向时不是&quot;没捕获到&quot;，而是&quot;打印被丢进了黑洞&quot;。</li>
 </ul>
 </section>
@@ -460,7 +460,7 @@ void Error_Handler(void)
 <section class="callout note"><h3 class="callout-title">为什么没用&quot;数溢出&quot;的写法</h3><p>PSC=71 时量程只有 65.5ms（约 15Hz 以上），本课实验信号都在这个范围之上，所以最省事的写法就是<strong>不数溢出</strong>。真要测 5Hz，按练习 2 把 PSC 改成 287（一格 4μs）就够；非要保留 1μs 分辨率，才需要在 <code>HAL_TIM_PeriodElapsedCallback</code> 里加 <code>ovf++</code>，代价是多开一个中断、多维护一个变量。</p>
 </section>
 
-<section class="callout note"><h3 class="callout-title">哪些代码&quot;故意没写&quot;</h3><p><code>MX_TIM2_Init()</code>、<code>HAL_TIM_IC_MspInit()</code>、<code>SystemClock_Config()</code> 都是 CubeMX 生成的：前者写 PSC/ARR/CCMR，<code>MspInit</code> 负责开 TIM2 时钟、把 PA0 配成复用功能、连 NVIC，后者配 72MHz。<strong>手写它们没有好处，最容易漏的是开时钟</strong>——漏了的现象是 <code>Start_IT</code> 返回 <code>HAL_ERROR</code>、中断永远不进。要改的是参数（PSC/ARR/Filter），不是这些函数本身。</p>
+<section class="callout note"><h3 class="callout-title">哪些代码&quot;故意没写&quot;</h3><p><code>MX_TIM2_Init()</code>、<code>HAL_TIM_IC_MspInit()</code>、<code>SystemClock_Config()</code> 都是 CubeMX 生成的：前者写 PSC/ARR/CCMR，<code>MspInit</code> 负责开 TIM2 时钟、把 PA0 配成浮空/上拉输入（F1 的输入捕获不走 AF 输出，信号从输入通道直接进定时器）、连 NVIC，后者配 72MHz。<strong>手写它们没有好处，最容易漏的是开时钟</strong>——漏了的现象是 CNT 不走、CCR1 不更新、中断永远不进（函数仍返回 <code>HAL_OK</code>，不能靠返回值判断）。要改的是参数（PSC/ARR/Filter），不是这些函数本身。</p>
 </section>
 
 <section class="callout note"><h3 class="callout-title">为什么 `(now - s_last) &amp; 0xFFFF` 能处理溢出</h3><p>CNT/CCR 只有 16 位，但 <code>HAL_TIM_ReadCapturedValue()</code> 返回的是 <code>uint32_t</code>。假设 <code>s_last = 65500</code>，<code>now</code> 绕回后是 <code>300</code>：</p>
@@ -570,7 +570,7 @@ s_ready = 0;              /* 先清标志，再取数据 */
 </code></pre>
 <ul>
 <li><code>printf</code> 最终走 <code>_write</code> → <code>HAL_UART_Transmit</code>：HAL 先等 <code>USART1-&gt;SR</code> 的 <code>TXE</code>，再往 <code>DR</code> 写一个字节，一个字节一个字节地推。</li>
-<li><strong>为什么 <code>per != 0</code> 必须先判</strong>：C 里除 0 是未定义行为（Cortex-M3 的 <code>SDIV</code> 对除数为 0 的结果也未定义），结果不可依赖。</li>
+<li><strong>为什么 <code>per != 0</code> 必须先判</strong>：C 里除 0 是未定义行为（Cortex-M3 的 <code>SDIV</code> 硬件上除 0 会返回 0，但 C 层面是 UB，编译器可能据此优化掉判断），结果不可依赖。</li>
 <li><strong>为什么会&quot;打印越多、捕获越少&quot;</strong>：打印在主循环里阻塞，主循环慢了不影响中断捕获本身，但 <code>s_ready</code> 只保留最新一次结果，中间那些周期就被覆盖了。要统计全部周期，得在回调里做计数或加重环形缓冲。</li>
 </ul>
 <h3><code>Encoder_Start()</code> / <code>Encoder_ReadDelta()</code>：编码器模式的寄存器动作</h3>
@@ -784,7 +784,7 @@ void Encoder_Start(void)
 int16_t Encoder_ReadDelta(void)
 {
   /* CNT 是 16 位无符号的，反转时从 0 减到 65535；
-   * 先截断到 16 位再转有符号，65535 就变成 -1 */
+   * 转成 int16_t 取低 16 位，65535 就变成 -1 */
   int16_t cnt = (int16_t)__HAL_TIM_GET_COUNTER(&amp;htim3);
   __HAL_TIM_SET_COUNTER(&amp;htim3, 0);
   return cnt;
@@ -859,13 +859,13 @@ void Error_Handler(void)
 <li><code>TIM_CHANNEL_ALL</code>：两路都要开。只传 <code>TIM_CHANNEL_1</code> 时 B 相不参与，现象是<strong>转速只有一半、正反转也分不出来</strong>。</li>
 <li>常数 <code>60000/10 = 6000</code>：<code>Encoder_DeltaToRpm(delta, 10)</code> 内部就是按 10ms 换算。把 <code>HAL_Delay(10)</code> 改成 20，就必须传 <code>20U</code>，否则 rpm 整体差一倍——这是最常见的&quot;转速不准&quot;原因。</li>
 <li><code>__HAL_TIM_GET_COUNTER</code> / <code>SET_COUNTER</code> 都是直接读写 CNT 寄存器的宏，不经过 HAL 状态机，所以慢速轮询完全安全；不用它俩、改成&quot;记住上次值再相减&quot;也行，只是多一个变量要维护。</li>
-<li><code>MX_TIM3_Init()</code>、<code>HAL_TIM_Encoder_MspInit()</code>（开 TIM3 时钟、把 PA6/PA7 配成复用）都由 CubeMX 生成，没写在这里；手写只会漏时钟，现象是 <code>HAL_TIM_Encoder_Start</code> 返回 <code>HAL_ERROR</code>、CNT 一动不动。</li>
+<li><code>MX_TIM3_Init()</code>、<code>HAL_TIM_Encoder_MspInit()</code>（开 TIM3 时钟、把 PA6/PA7 配成浮空/上拉输入）都由 CubeMX 生成，没写在这里；手写只会漏时钟，现象是 CNT 一动不动、中断不来（函数仍返回 <code>HAL_OK</code>）。</li>
 </ul>
 </section>
 
 <section class="callout note"><h3 class="callout-title">为什么计数要强转成 int16_t</h3><p>CNT 寄存器是 16 位无符号的，反转时它会从 0 减到 65535。直接当 uint16_t 读，反转就成了&quot;正向 65535 格&quot;。</p>
 <p>强转成 <code>int16_t</code> 后，65535 就是 -1，65530 就是 -6——正好是反转的格数。这也是&quot;无符号看到的是环，有符号看到的是正负&quot;的典型应用。</p>
-<p>注意 <code>__HAL_TIM_GET_COUNTER</code> 返回的是 <code>uint32_t</code>，一定要先截断到 16 位再转有符号，否则高 16 位是 0，转出来还是正数。</p>
+<p>注意 <code>__HAL_TIM_GET_COUNTER</code> 返回的是 <code>uint32_t</code>，必须转成 <code>int16_t</code>（取低 16 位）再当有符号用；直接当 <code>uint32_t</code>/<code>int32_t</code> 用，65535 就是 +65535 而不是 -1。</p>
 </section>
 
 <section class="callout warn"><h3 class="callout-title">编码器模式配错的三种现象</h3><ol>
@@ -1063,7 +1063,7 @@ void Encoder_Start(void)
 
 int8_t Encoder_ReadDetents(void)
 {
-  int16_t cnt = (int16_t)__HAL_TIM_GET_COUNTER(&amp;htim3);  /* 先截断到 16 位 */
+  int16_t cnt = (int16_t)__HAL_TIM_GET_COUNTER(&amp;htim3);  /* 取低 16 位并转成有符号 */
   __HAL_TIM_SET_COUNTER(&amp;htim3, 0);                      /* 读后清零，下次只算增量 */
 
   s_remain += cnt;                                   /* 累计零头 */

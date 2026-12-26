@@ -214,7 +214,7 @@ TIM3-&gt;CR1  |= TIM_CR1_CEN;        /* bit0：开始计数 */
 <p><strong><code>SR</code> 的 <code>UIF</code> 是&quot;写 0 清&quot;</strong>，和 EXTI 的 <code>PR</code>（写 1 清）正好相反。这是新手最容易记混的一对：<code>EXTI-&gt;PR = mask;</code> 清标志，<code>TIMx-&gt;SR = ~mask;</code> 清标志。HAL 的 <code>__HAL_TIM_CLEAR_IT(htim, TIM_IT_UPDATE)</code> 展开就是后者。忘了清 → 返回后 <code>UIF</code> 还是 1，立刻又进一次，<strong>中断风暴</strong>，和 EXTI 不清 <code>PR</code> 一个后果。</p>
 <p><strong>72MHz 是怎么来的：APB1 上的定时器时钟 ×2</strong>。<code>RCC-&gt;CFGR</code> 的 <code>PPRE1</code>（bit10:8）决定 APB1 的分频。本工程 <code>APB1CLKDivider = RCC_HCLK_DIV2</code>，所以 <code>PCLK1 = 36MHz</code>；而<strong>只要 APB1 的分频不是 1，挂在 APB1 上的定时器时钟就自动 ×2</strong>：</p>
 <p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>f</mi><mrow><mi>T</mi><mi>I</mi><mi>M</mi><mn>2</mn><mi mathvariant="normal">/</mi><mn>3</mn><mi mathvariant="normal">/</mi><mn>4</mn></mrow></msub><mo>=</mo><mrow><mo fence="true">{</mo><mtable rowspacing="0.36em" columnalign="left left" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mi>P</mi><mi>C</mi><mi>L</mi><mi>K</mi><mn>1</mn><mo separator="true">,</mo></mrow></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mi>P</mi><mi>P</mi><mi>R</mi><mi>E</mi><mn>1</mn><mo>=</mo><mn>1</mn></mrow></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mn>2</mn><mo>×</mo><mi>P</mi><mi>C</mi><mi>L</mi><mi>K</mi><mn>1</mn><mo separator="true">,</mo></mrow></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mi>P</mi><mi>P</mi><mi>R</mi><mi>E</mi><mn>1</mn><mo mathvariant="normal">≠</mo><mn>1</mn></mrow></mstyle></mtd></mtr></mtable></mrow><mo>=</mo><mn>2</mn><mo>×</mo><mn>36</mn><mtext> </mtext><mtext>MHz</mtext><mo>=</mo><mn>72</mn><mtext> </mtext><mtext>MHz</mtext></mrow><annotation encoding="application/x-tex">f_{TIM2/3/4} = \begin{cases} PCLK1, &amp; PPRE1 = 1 \\ 2 \times PCLK1, &amp; PPRE1 \ne 1 \end{cases} = 2 \times 36\,\text{MHz} = 72\,\text{MHz}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1.0496em;vertical-align:-0.3552em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.10764em;">f</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3448em;"><span style="top:-2.5198em;margin-left:-0.1076em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.13889em;">T</span><span class="mord mathnormal mtight" style="margin-right:0.07847em;">I</span><span class="mord mathnormal mtight" style="margin-right:0.10903em;">M</span><span class="mord mtight">2/3/4</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.3552em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:3em;vertical-align:-1.25em;"></span><span class="minner"><span class="mopen delimcenter" style="top:0em;"><span class="delimsizing size4">{</span></span><span class="mord"><span class="mtable"><span class="col-align-l"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.69em;"><span style="top:-3.69em;"><span class="pstrut" style="height:3.008em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.07153em;">PC</span><span class="mord mathnormal">L</span><span class="mord mathnormal" style="margin-right:0.07153em;">K</span><span class="mord">1</span><span class="mpunct">,</span></span></span><span style="top:-2.25em;"><span class="pstrut" style="height:3.008em;"></span><span class="mord"><span class="mord">2</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord mathnormal" style="margin-right:0.07153em;">PC</span><span class="mord mathnormal">L</span><span class="mord mathnormal" style="margin-right:0.07153em;">K</span><span class="mord">1</span><span class="mpunct">,</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.19em;"><span></span></span></span></span></span><span class="arraycolsep" style="width:1em;"></span><span class="col-align-l"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.69em;"><span style="top:-3.69em;"><span class="pstrut" style="height:3.008em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.05764em;">PPRE</span><span class="mord">1</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord">1</span></span></span><span style="top:-2.25em;"><span class="pstrut" style="height:3.008em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.05764em;">PPRE</span><span class="mord">1</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel"><span class="mrel"><span class="mord vbox"><span class="thinbox"><span class="rlap"><span class="strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="inner"><span class="mord"><span class="mrel"></span></span></span><span class="fix"></span></span></span></span></span><span class="mrel">=</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.19em;"><span></span></span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">2</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">36</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord text"><span class="mord">MHz</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">72</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord text"><span class="mord">MHz</span></span></span></span></span></span></p>
-<p>TIM1 挂在 APB2 上，<code>PPRE2</code> 不分频，<code>PCLK2 = 72MHz</code>，同样是 72MHz。所以&quot;所有定时器都是 72MHz&quot;是<strong>两条不同路径碰巧同值</strong>，不是笔误：APB1 靠 ×2 补回来，APB2 本来就没分频。哪天你把 <code>APB1CLKDivider</code> 改成 <code>DIV1</code>，TIM2/3/4 的时钟会立刻变成 36MHz，PSC/ARR 全都要重算（定时时间凭空变长一倍）。</p>
+<p>TIM1 挂在 APB2 上，<code>PPRE2</code> 不分频，<code>PCLK2 = 72MHz</code>，同样是 72MHz。所以&quot;所有定时器都是 72MHz&quot;是<strong>两条不同路径碰巧同值</strong>，不是笔误：APB1 靠 ×2 补回来，APB2 本来就没分频。哪天你把 <code>APB1CLKDivider</code> 改成 <code>DIV1</code>，PCLK1 会从 36MHz 变成 72MHz，但因为不再 ×2，定时器时钟仍是 <strong>72MHz</strong>，定时时间不变（只是 PCLK1 超了 36MHz 上限）。只有改变 HCLK（比如 AHB 二分频成 36MHz），定时器时钟才会变。</p>
 <p><strong><code>HAL_TIM_Base_Init()</code> 到底改了哪几位</strong>：</p>
 <table>
 <thead>
@@ -355,7 +355,7 @@ TIM3-&gt;CR1  |= TIM_CR1_CEN;        /* bit0：开始计数 */
 <p><strong>要更长的定时怎么办？</strong> 三个办法：</p>
 <ol>
 <li><strong>软件计数</strong>：定时器 1 秒中断一次，中断里 <code>cnt++</code>，数到 60 就是 1 分钟。最简单，最常用。</li>
-<li><strong>定时器级联</strong>：TIM3 的更新事件输出到 TIM2 的时钟输入，两个 16 位串成 32 位，理论能到 8000 多年。</li>
+<li><strong>定时器级联</strong>：TIM3 的更新事件输出到 TIM2 的时钟输入，两个 16 位串成 32 位，最长约 65536³/72MHz ≈ 3.9×10⁶ 秒，约 <strong>45 天</strong>。</li>
 <li><strong>用 RTC</strong>：RTC 有独立的 32.768kHz 晶振和预分频，天生适合做长时间计时。</li>
 </ol>
 
@@ -429,7 +429,7 @@ TIM3-&gt;CR1  |= TIM_CR1_CEN;        /* bit0：开始计数 */
 }
 </code></pre>
 <p>改成 <code>TIM_AUTORELOAD_PRELOAD_DISABLE</code>，改 <code>Period</code> 就立刻生效，会踩 §5 说的坑。</p>
-<p>为什么是 7199 和 9999：两个寄存器都是&quot;写 N 表示 N+1&quot;，写 7200 就变成 7201 分频，1 秒会慢 0.014%。这种误差示波器都未必看得出来，但做秒表一天就差几分钟。</p>
+<p>为什么是 7199 和 9999：两个寄存器都是&quot;写 N 表示 N+1&quot;，写 7200 就变成 7201 分频，1 秒会慢 0.014%。这种误差示波器都未必看得出来，但做秒表一天就差约 12 秒。</p>
 <p><code>AutoReloadPreload</code> 填 <code>ENABLE</code> 只影响&quot;运行中改 ARR&quot;的行为：关掉后，CNT 已经超过新 ARR 时会绕一整圈才更新，现象是一次超长周期（呼吸灯突然闪一下）。</p>
 
 <section class="callout key"><h3 class="callout-title">影子寄存器的意义：**同步**</h3><p>它让&quot;参数修改&quot;和&quot;周期边界&quot;对齐，避免在周期中间改参数造成畸形的波形。</p>
@@ -1032,7 +1032,7 @@ void HAL_TIM_IRQHandler(TIM_HandleTypeDef *htim)
 <li>做什么：上电先把 LED 置成&quot;灭&quot;，让初始状态由代码定死。</li>
 <li>寄存器：<code>GPIOC-&gt;BSRR</code>。</li>
 <li>为什么单独一个函数：<code>MX_GPIO_Init()</code> 里虽然也写了一次，但那属于 CubeMX 生成的内容，重新生成可能变；放在 App 层是&quot;业务要求的初始状态&quot;。</li>
-<li>写错会怎样：不写 → PC13 复位后输出低（低电平点亮），上电先亮一下再进入 1 秒闪的节奏，容易误判成&quot;程序跑飞了&quot;。</li>
+<li>写错会怎样：不写 → <code>MX_GPIO_Init()</code> 把 PC13 配成推挽后 ODR=0，输出低（低电平点亮），上电先亮一下再进入 1 秒闪的节奏，容易误判成&quot;程序跑飞了&quot;。</li>
 </ul>
 <hr>
 
@@ -1052,9 +1052,9 @@ void HAL_TIM_IRQHandler(TIM_HandleTypeDef *htim)
 <p>理论是准的。实测 1.0014kHz 说明<strong>实际时钟不是精确 72MHz</strong>。</p>
 <p>可能原因：</p>
 <ol>
-<li><strong>HSE 晶振精度</strong>：+-20ppm 的话，72MHz 会有 ±1440Hz 偏差，换算到 1kHz 就是 ±0.02Hz，不足以解释 1.4Hz 的偏差。</li>
+<li><strong>HSE 晶振精度</strong>：±20ppm 的话，72MHz 会有 ±1440Hz 偏差，换算到 1kHz 就是 ±0.02Hz，不足以解释 1.4Hz（1400ppm）的偏差。</li>
 <li><strong>测量误差</strong>：用示波器测周期，或者用另一块板测，误差可能比这个大。</li>
-<li><strong>晶振实际频率略偏</strong>：廉价晶振可能偏差几十 ppm。</li>
+<li><strong>实际跑的是 HSI（内部 RC）</strong>：HSI 精度 ±1%，0.14% 在它的范围内——比如 HSE 没起振、或时钟源被配成了 HSI×9。廉价晶振几十 ppm 的偏差不可能造成 1400ppm。</li>
 </ol>
 <p><strong>做秒表的影响</strong>：</p>
 <ul>
@@ -1067,7 +1067,7 @@ void HAL_TIM_IRQHandler(TIM_HandleTypeDef *htim)
 <li>做校准：记录实际运行时间和理论时间的比值，在软件里补偿。</li>
 <li>用外部高精度时钟源（GPS 秒脉冲）。</li>
 </ol>
-<p><strong>这个练习的意义</strong>：定时器&quot;定时准&quot;是相对的。做时钟产品必须考虑晶振精度和温度漂移，这是硬件问题，软件补不了。</p>
+<p><strong>这个练习的意义</strong>：定时器&quot;定时准&quot;是相对的。做时钟产品必须考虑晶振精度和温度漂移——根源在硬件，软件只能靠校准补偿（无法消除温漂）。</p>
 </div></details></section>
 <hr>
 <h2 id="sec-10">附：PPT 原图对照</h2>

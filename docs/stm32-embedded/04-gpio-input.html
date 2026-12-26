@@ -72,7 +72,7 @@
 <h3>底层原理：IDR、四种输入编码、上拉下拉由 ODR 决定</h3>
 <p><strong>① 一个电平要走完的四级电路</strong></p>
 <p>引脚 → <strong>ESD 保护二极管</strong>（钳住超范围电压）→ <strong>上下拉电阻</strong>（可选接通）→ <strong>施密特触发器</strong>（整形）→ 锁进 <code>IDR</code>。</p>
-<p>施密特触发器是输入部分最关键的器件：它有两个阈值（上升要超过约 0.7×VDD 才认 1，下降要低于约 0.3×VDD 才认 0），中间的差值叫<strong>迟滞</strong>。有了迟滞，缓慢爬升或带小毛刺的波形在输出端也只会变成干净的 0/1 跳变——不会在阈值附近来回抖出一串脉冲。</p>
+<p>施密特触发器是输入部分最关键的器件：它有两个阈值。F103 的普通 IO 是 TTL 电平，3.3V 供电时高于约 <strong>1.8V</strong> 保证认 1、低于约 <strong>0.8V</strong> 保证认 0（FT 脚约 1.83V/1.16V），中间是不确定区，两个阈值之间的差值叫<strong>迟滞</strong>。有了迟滞，缓慢爬升或带小毛刺的波形在输出端也只会变成干净的 0/1 跳变——不会在阈值附近来回抖出一串脉冲。</p>
 <p><strong>② 输入模式的 4 位编码</strong></p>
 <p>输入模式下，<code>MODE</code> 两位必须是 <code>00</code>，具体种类由 <code>CNF</code> 决定：</p>
 <table>
@@ -319,8 +319,8 @@
 </section>
 <p>为什么接法 A 更常见？三个理由：</p>
 <ol>
-<li><strong>抗干扰</strong>：干扰大多通过分布电容耦合，更容易把高电平&quot;拉下来&quot;，而不容易把低电平&quot;抬上去&quot;。所以低电平有效的信号更稳。</li>
-<li><strong>历史原因</strong>：TTL 时代的输入默认就是低阻抗接地，这个习惯延续下来。</li>
+<li><strong>失效安全</strong>：低有效信号平时被上拉电阻拉高，按键松脱、导线断开时读到高电平，被当成&quot;没按&quot;（无效状态），不会误触发。</li>
+<li><strong>驱动能力</strong>：很多芯片的输出是开漏（只能灌电流拉低），天然适合&quot;拉低=有效&quot;，这个习惯从 OC 门/TTL 时代延续下来（注意：TTL 输入悬空时其实等效为高电平，不是低电平）。</li>
 <li><strong>和芯片复位脚一致</strong>：NRST 就是低电平复位，全行业都是&quot;低有效&quot;。</li>
 </ol>
 
@@ -434,7 +434,7 @@ extern &quot;C&quot; {
 
 #include &quot;main.h&quot;                /* KEY_Pin、KEY_GPIO_Port 来自 main.h */
 
-#define KEY_SCAN_MS      10U     /* 采样周期 10ms；连续 2 次 = 20ms 确认 */
+#define KEY_SCAN_MS      10U     /* 采样周期 10ms；连续 2 次不同（相隔 10ms）才确认 */
 #define KEY_CONFIRM_CNT  2U      /* 连续读到几次&quot;不同&quot;才认可 */
 
 typedef enum
@@ -474,7 +474,7 @@ KeyEvent Key_Scan(void)
 
   if (raw != key_state)
   {
-    if (++stable_cnt &gt;= KEY_CONFIRM_CNT)   /* 连续两次（20ms）都不同，才认 */
+    if (++stable_cnt &gt;= KEY_CONFIRM_CNT)   /* 连续两次（相隔 10ms）都不同，才认 */
     {
       key_state = raw;
       stable_cnt = 0;
@@ -569,9 +569,9 @@ void Error_Handler(void)
 <p>逐行说关键处：</p>
 <ul>
 <li><code>HAL_GetTick() - last_scan &gt;= KEY_SCAN_MS</code>：<strong>不要写成 <code>HAL_GetTick() &gt; last_scan + 10</code></strong>。前者是无符号减法，溢出（约 49 天）时结果依然正确；后者在溢出那一刻会突然失效，现象是&quot;板子连跑 49 天后按键失灵&quot;。这是嵌入式里必知的写法。</li>
-<li><code>KEY_CONFIRM_CNT</code>（=2）配合 <code>KEY_SCAN_MS</code>（=10ms）= <strong>20ms 确认</strong>，正好覆盖最长抖动时间。</li>
+<li><code>KEY_CONFIRM_CNT</code>（=2）配合 <code>KEY_SCAN_MS</code>（=10ms）= <strong>相隔 10ms 的两次采样一致才确认</strong>，从边沿到确认的延迟是 10~20ms；要盖住持续 20ms 的抖动，需要连续 3 次或加大采样周期。</li>
 <li>只有 <code>key_state</code> 从 1 变 0 才算一次&quot;按下事件&quot;。如果按键一直按着，<code>raw</code> 一直是 0，<code>raw != key_state</code> 不成立，就不会重复触发。这就是&quot;按住不连发&quot;。</li>
-<li><code>KEY_SCAN_MS 10</code> 里的 10 不是随便取的：抖动最长约 20ms，采两次刚好盖住；采样太快（1ms）会把抖动也当成真实变化，太慢（100ms）快速点按可能一次都采不到。</li>
+<li><code>KEY_SCAN_MS 10</code> 里的 10 不是随便取的：典型抖动约 10~20ms，采两次（稳定 10ms）能滤掉大多数短抖动；若抖动持续 20ms，需要连续 3 次或加大采样周期。采样太快（1ms）容易把抖动当真实变化，太慢（100ms）快速点按可能一次都采不到。</li>
 <li><code>key_state</code> 用 <code>uint8_t</code> 而不是 <code>bool</code>：F1 的 HAL 不依赖 <code>stdbool.h</code>，省得为一个变量多引头文件；值只有 0/1，语义一样。</li>
 <li>三个 <code>static</code> 变量放在 <code>key.c</code> 里、函数外：它们是按键的私有状态，跨调用要保留值，又不能让别的文件改。放 <code>main.c</code> 里也能跑，但那样&quot;按键&quot;这个模块就没封装起来。</li>
 </ul>
@@ -860,7 +860,8 @@ last_scan = HAL_GetTick();
 <li><strong>写错会怎样</strong>：<code>last_scan</code> 忘了更新，<code>Key_Scan()</code> 每次进来都判定&quot;到点了&quot;，10ms 周期消失，等于退化成主循环速度采样，抖动照样能进来。</li>
 </ul>
 <h3>第 6、7 句：<code>HAL_GPIO_TogglePin()</code> 与 <code>HAL_GPIO_WritePin()</code></h3>
-<pre><code class="language-c">GPIOx-&gt;BSRR = ((GPIOx-&gt;ODR &amp; GPIO_Pin) &lt;&lt; 16U) | (~GPIOx-&gt;ODR &amp; GPIO_Pin);  /* Toggle 的核心 */
+<pre><code class="language-c">uint32_t odr = GPIOx-&gt;ODR;                                                   /* 只读一次，避免中途被中断改掉 */
+GPIOx-&gt;BSRR = ((odr &amp; GPIO_Pin) &lt;&lt; 16U) | (~odr &amp; GPIO_Pin);                /* Toggle 的核心 */
 </code></pre>
 <ul>
 <li><strong>做什么</strong>：读一次 ODR，把&quot;当前为 1 的位&quot;搬到 BSRR 高半区（复位）、&quot;当前为 0 的位&quot;留在低半区（置位），一次写完成翻转。</li>
@@ -1269,10 +1270,10 @@ void Error_Handler(void)
 
 <section class="callout exercise"><h3 class="callout-title">练习 2：抖动到底多久</h3><p>某按键数据手册写&quot;bounce time ≤ 5ms&quot;。如果用 10ms 采样、连续 2 次确认（20ms）消抖，最小能可靠识别多长的按键？如果人快速点按，最短间隔 50ms 会不会漏掉？</p>
 
-<details class="answer"><summary>参考答案</summary><div class="answer-body"><p><strong>能识别的最短按下时间</strong>：需要至少 2 次采样都读到低。第一次可能在按下后 0<del>10ms 内采到，第二次在 10</del>20ms 后。所以按下时间必须<strong>大于 20ms</strong> 才能被确认。</p>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p><strong>能识别的最短按下时间</strong>：需要相隔 10ms 的 2 次采样都读到低。第一次采样可能在按下后 0<del>10ms 内，第二次在 10ms 后，所以按下持续约 <strong>10ms</strong> 就能被确认（从按下到确认的延迟是 10</del>20ms）。要保证盖住 20ms 的抖动，需要连续 3 次（稳定 20ms）或加大采样周期。</p>
 <p><strong>50ms 快速点按</strong>：50ms 内会有 5 次采样，足够凑满 2 次连续低电平，<strong>不会漏</strong>。</p>
-<p>但注意松开也要 20ms 确认。如果两次按下的间隔只有 30ms，可能出现&quot;按下已确认、松开还没确认就又被按下&quot;的情况，逻辑上会当成<strong>一直按着</strong>，漏掉第二次按下。</p>
-<p>极端快速连点（间隔 &lt; 40ms）本来也不是人手的正常操作，工程上可以不管。要更灵敏就把采样周期降到 5ms。</p>
+<p>但注意松开也要 2 次采样确认（10~20ms）。如果松开后不到约 20ms 就又按下，可能出现&quot;松开还没确认就又被按下&quot;，逻辑上会当成<strong>一直按着</strong>，漏掉第二次按下；松开间隔 30ms 以上一般没问题。</p>
+<p>极端快速连点（松开间隔 &lt; 20ms）本来也不是人手的正常操作，工程上可以不管。要更灵敏就把采样周期降到 5ms。</p>
 </div></details></section>
 <hr>
 <h2 id="sec-8">附：PPT 原图对照</h2>

@@ -524,13 +524,13 @@ void Error_Handler(void)
 <p><strong>为什么这样拆</strong>：<code>HAL_GPIO_EXTI_Callback</code> 必须全工程唯一，所以只能有一个文件定义它；把它和 <code>s_last</code>、<code>s_event</code> 放进 <code>key.c</code>，<code>main.c</code> 就只剩&quot;取事件&quot;这一行，以后换 LED 或加打印都不用碰驱动。</p>
 <p><strong>哪些没写</strong>：<code>EXTI0_IRQHandler</code>（<code>stm32f1xx_it.c</code> 生成）、<code>MX_GPIO_Init()</code> 与 <code>HAL_GPIO_EXTI_MspInit()</code>（引脚、EXTI、NVIC）、<code>main.h</code> 里的 <code>KEY_Pin</code> 宏，全部由 CubeMX 生成。你只负责回调和主循环——这也是为什么改了引脚要在 CubeMX 里改，而不是在代码里找。</p>
 
-<section class="callout warn"><h3 class="callout-title">为什么&quot;20ms 窗口&quot;不是完美消抖</h3><p>如果用户按住 1 秒再松开，松开的抖动发生在按下后 1 秒，<strong>超过 20ms 窗口</strong>，会被当成一次新的按键事件。</p>
-<p>对&quot;按下触发&quot;的场景没问题（松开不该触发）。但如果你需要&quot;松开也响应&quot;，这个方案会误判。</p>
+<section class="callout warn"><h3 class="callout-title">为什么&quot;20ms 窗口&quot;不是完美消抖</h3><p>如果用户按住 1 秒再松开，松开的抖动发生在按下后 1 秒，<strong>超过 20ms 窗口</strong>，会被当成一次新的按键事件——因为只配了下降沿，松手弹跳时&quot;重新闭合&quot;也会产生下降沿。一次&quot;按下-松开&quot;可能翻转两次灯，这正是&quot;按下触发&quot;场景的误触发。</p>
 <p>更严谨的做法是：</p>
 <ul>
 <li>下降沿中断里<strong>关闭 EXTI</strong>，启动一个 20ms 定时器；</li>
 <li>定时器到期后再读一次引脚电平，确认为低才认；</li>
-<li>最后重新打开 EXTI。</li>
+<li>最后重新打开 EXTI。
+（或者改双边沿触发，在回调里读 <code>IDR</code> 区分按下/松开。）</li>
 </ul>
 <p>这需要配合定时器，s9 学完定时器后可以回来实现。</p>
 </section>

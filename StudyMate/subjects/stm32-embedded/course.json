@@ -77,7 +77,7 @@
       "title": "GPIO 输出（标准库版）：从板载 LED 到外接 LED",
       "type": "practice",
       "layer": 1,
-      "status": "todo",
+      "status": "in_progress",
       "estimated": 120,
       "summary": "不依赖视频的完整版：GPIO 端口地址与 CRL/CRH/ODR/BSRR 寄存器、为什么要先开时钟、推挽与开漏的电路原理、限流电阻计算、Keil 文件分层与完整代码逐行讲解，外加配错现象排查",
       "prereq": [

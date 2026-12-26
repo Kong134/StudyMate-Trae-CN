@@ -653,7 +653,7 @@ IWDG->KR  = 0xCCCC;        /* 启动：LSI 被强制打开，此后只有复位�
 
 | HAL 调用 | 实际展开成 |
 | --- | --- |
-| `HAL_IWDG_Init(&hiwdg)` | `KR=0x5555` → 写 `PR` → 写 `RLR` → 等 `SR` → `KR=0xAAAA` → `KR=0xCCCC` |
+| `HAL_IWDG_Init(&hiwdg)` | `KR=0xCCCC`（先启动）→ `KR=0x5555`（解锁）→ 写 `PR` → 写 `RLR` → 等 `SR` → `KR=0xAAAA`（重装） |
 | `HAL_IWDG_Refresh(&hiwdg)` | 只写一句 `IWDG->KR = 0xAAAA` |
 | `__HAL_DBGMCU_FREEZE_IWDG()` | `DBGMCU->CR \|= (1 << 8)`（`DBG_IWDG_STOP`） |
 
@@ -1483,7 +1483,7 @@ void Error_Handler(void)
 
 **哪些没写、默认值是多少**：`gpio.c`/`adc.c`/`usart.c` 全是 CubeMX 生成——KEY1 配成 `GPIO_MODE_IT_FALLING`、上拉，NVIC 优先级默认 4；ADC1_IN0 独立模式、12 位、采样时间 55.5 周期；USART1 115200-8-N-1、开启 RXNE 中断。这些默认值直接影响行为：EXTI 忘了配就无法从 Stop 唤醒；USART1 没开中断就收不到命令。启动文件、链接脚本、`Drivers/` 也不用手写。
 
-**做验收 4/5 之前**：IWDG 在 Stop 里仍在计数，2 秒内不按键就会被复位。要么把唤醒周期压到 1 秒以内、醒来立刻喂狗；要么把 IWDG 预分频改成 128、重装值改成 2500（约 8 秒）留出按键时间。F103 没有 `IWDG_STOP` 选项字节，Stop 模式下不能靠它冻结看门狗。
+**做验收 4/5 之前**：IWDG 在 Stop 里仍在计数，2 秒内不按键就会被复位。要么改用 RTC 周期唤醒（<1s 醒一次喂狗再睡），要么把 IWDG 预分频改成 128、重装值改成 2500（约 8 秒）给按键留时间。F103 没有 `IWDG_STOP` 选项字节，Stop 模式下不能靠它冻结看门狗。
 :::
 
 ---
@@ -1495,7 +1495,7 @@ void Error_Handler(void)
 | 调用 | 实际动作 | 碰的寄存器 |
 | --- | --- | --- |
 | `HAL_Init()` | 设 NVIC 分组、`SysTick` 1ms 时基、`HAL_InitTick` | `SCB->AIRCR`、`SysTick->LOAD/CTRL` |
-| `MX_IWDG_Init()` → `HAL_IWDG_Init()` | `KR=0x5555` → `PR` → `RLR` → 等 `SR` → `KR=0xAAAA` → `KR=0xCCCC` | `IWDG->KR/PR/RLR/SR` |
+| `MX_IWDG_Init()` → `HAL_IWDG_Init()` | `KR=0xCCCC` → `KR=0x5555` → `PR` → `RLR` → 等 `SR` → `KR=0xAAAA` | `IWDG->KR/PR/RLR/SR` |
 | `__HAL_DBGMCU_FREEZE_IWDG()` | `DBGMCU->CR` bit8 置 1 | `DBGMCU->CR` |
 | `HAL_IWDG_Refresh(&hiwdg)` | 写键寄存器 `0xAAAA` | `IWDG->KR` |
 | `BSP_IwdgMarkDone()` / `BSP_IwdgPoll()` | 纯 RAM 位运算，凑齐 0b111 才喂狗 | 无（只碰 `s_done_mask`） |
@@ -1513,12 +1513,12 @@ void Error_Handler(void)
 ### 第 1 句：`HAL_Init()` 里的 SysTick
 
 ```c
-HAL_InitTick(TICK_INT_PRIORITY);   /* 内部：SysTick->LOAD = 72000-1; CTRL = 0x7 */
+HAL_InitTick(TICK_INT_PRIORITY);   /* HAL_Init 里按 8MHz 配 LOAD=7999；SystemClock_Config 末尾再调一次按 72MHz 配 LOAD=71999 */
 ```
 
 - 做什么：把 SysTick 配成 1ms 一次，`HAL_Delay`/`HAL_GetTick` 全靠它。
-- 寄存器：`SysTick->LOAD`（72MHz/1000 - 1 = 71999）、`SysTick->VAL`、`SysTick->CTRL`（`CLKSOURCE=1`、`TICKINT=1`、`ENABLE=1`）。
-- 写错会怎样：`SystemCoreClock` 不是 72000 时，`HAL_Delay(1000)` 就不是 1 秒——本课 `HAL_Delay(10)` 的一圈节奏会整体偏移。
+- 寄存器：`SysTick->LOAD`（72MHz/1000 - 1 = 71999；`HAL_Init()` 时还是 8MHz，先配成 7999）、`SysTick->VAL`、`SysTick->CTRL`（`CLKSOURCE=1`、`TICKINT=1`、`ENABLE=1`）。
+- 写错会怎样：`SystemCoreClock` 不是 72000000 时，`HAL_Delay(1000)` 就不是 1 秒——本课 `HAL_Delay(10)` 的一圈节奏会整体偏移。
 
 ### 第 2 句：`MX_IWDG_Init()` 的两个参数
 

@@ -35,7 +35,7 @@
 <ul>
 <li>串口助手一片空白，什么都收不到——TX/RX 没交叉，或者没共地。</li>
 <li>收到一堆乱码 <code>�</code> ——两边波特率不一致。</li>
-<li>只收到第一个字符，后面没了——发送没等 <code>TXE</code>，字符被覆盖。</li>
+<li>丢字符、只收到头尾个别字符——发送没等 <code>TXE</code>，新字符把 <code>DR</code> 里的旧值覆盖了。</li>
 <li>能发不能收——接收中断没开，或者 NVIC 没配。</li>
 </ul>
 <hr>
@@ -358,6 +358,9 @@
 </tr>
 </tbody></table>
 
+<section class="callout warn"><h3 class="callout-title">本课新用到的库文件：`stm32f10x_usart.c`</h3><p>本课的 <code>USART_Init</code>、<code>USART_Cmd</code>、<code>USART_SendData</code>、<code>USART_ITConfig</code> 都在 <code>stm32f10x_usart.c</code> 里。右键 <code>Library</code> 组 → <code>Add Existing Files</code> 把它挂进去（05b/11b 已挂过的不用重复加），否则编译能过、链接报 <code>Undefined symbol USART_Init</code>。</p>
+</section>
+
 <section class="callout warn"><h3 class="callout-title">`printf` 需要勾选 MicroLIB</h3><p>魔术棒 → <code>Target</code> → 勾 <strong>Use MicroLIB</strong>。不勾，程序可能卡在 <code>printf</code> 里（半主机模式等待调试器），现象是&quot;发不出、也不跑&quot;。</p>
 </section>
 <h3>5.1 <code>printf</code> 是怎么走到串口上的（fputc 与 MicroLIB）</h3>
@@ -399,7 +402,7 @@ uart_app 层：UART_RxCallback(ch) 把字节攒进 line[]
 <p>四个必须记住的点：</p>
 <ol>
 <li><strong>读 <code>DR</code> 会自动清 <code>RXNE</code></strong>。<code>RXNE</code> 的含义就是&quot;<code>DR</code> 里有新数据&quot;，数据被读走，标志自然消失。手动 <code>USART_ClearFlag</code> 反而是错的——标志清了但数据还在 <code>DR</code> 里，反而容易绕进死循环。</li>
-<li><strong>必须在下一个字节到来前把 <code>DR</code> 读走</strong>。115200 下你只有 <strong>87µs</strong>。超时未读，新字节会覆盖 <code>DR</code> 并置位 <code>ORE</code>（溢出），这个字节就丢了——这是&quot;能收几个字，然后开始乱/丢了&quot;的典型原因。</li>
+<li><strong>必须在下一个字节到来前把 <code>DR</code> 读走</strong>。115200 下你只有 <strong>87µs</strong>。超时未读，新来的字节进不了 <code>DR</code>（<code>DR</code> 保留旧值），硬件置位 <code>ORE</code>（溢出），新字节丢失——这是&quot;能收几个字，然后开始乱/丢了&quot;的典型原因。清 <code>ORE</code> 的办法是读 <code>SR</code> 再读 <code>DR</code>。</li>
 <li><strong><code>USART_GetITStatus</code> 和 <code>USART_GetFlagStatus</code> 不是一回事</strong>。前者判断&quot;该中断源<strong>使能了</strong> 且 标志置位&quot;，同时读 <code>CR1</code> 的 <code>RXNEIE</code> 和 <code>SR</code> 的 <code>RXNE</code>，是中断里该用的；后者只读 <code>SR</code>，不管使能位。</li>
 <li><strong><code>USART_ITConfig</code> 和 <code>NVIC_Init</code> 两级都要开</strong>。外设级（<code>CR1.RXNEIE</code>）决定&quot;外设要不要举手&quot;，内核级（NVIC）决定&quot;CPU 认不认这只手&quot;。只开一级，中断永远进不来。</li>
 </ol>
@@ -721,7 +724,7 @@ NVIC-&gt;IP[37]  = ...;       /* 抢占 1、子优先级 2 编码进高 4 位 */
 <h3>第 6 步：<code>USART_Cmd(USART1, ENABLE)</code></h3>
 <pre><code class="language-c">USART1-&gt;CR1 |= (1 &lt;&lt; 13);   /* UE = 1 */
 </code></pre>
-<p><code>UE = 0</code> 时外设内部时钟被切断，<code>BRR</code>/<code>CR1</code> 里很多位写不进去、<code>SR</code> 也不动。<strong>参数配完再开 UE</strong>，顺序反了会出现&quot;配了但没生效&quot;。</p>
+<p><code>UE = 0</code> 时收发状态机停着，<code>SR</code> 不更新；<code>BRR</code>/<code>CR1</code>/<code>CR2</code> 仍然可以写。<strong>标准做法就是先在 <code>UE = 0</code> 时把参数配好，最后再置 <code>UE</code></strong>——<code>USART_Init()</code> 正是这么干的；<code>UE = 1</code> 之后再改波特率等参数可能产生毛刺或短暂错误帧。</p>
 <h3>发送函数：<code>USART1_SendByte</code></h3>
 <pre><code class="language-c">USART_SendData(USART1, byte);                                  /* USART1-&gt;DR = byte */
 while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET)   /* 读 SR 的 bit7 */
@@ -770,8 +773,8 @@ while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET)   /* 读 SR 的 bit
 <td>两边都设 115200 8N1，接上 GND</td>
 </tr>
 <tr>
-<td>只收到第一个字符</td>
-<td>发送时没等 <code>TXE</code></td>
+<td>丢字符、只收到头尾个别字符</td>
+<td>发送时没等 <code>TXE</code>（新字节覆盖 <code>DR</code> 旧值）</td>
 <td>检查 <code>USART1_SendByte</code> 里的 while</td>
 </tr>
 <tr>

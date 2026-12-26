@@ -112,7 +112,7 @@ void MX_TIM2_Init(void)
   sConfigOC.OCMode     = TIM_OCMODE_PWM1;         /* PWM 模式 1 */
   sConfigOC.Pulse      = 0;                       /* 上电占空比 0 */
   sConfigOC.OCPolarity = TIM_OCPOLARITY_LOW;      /* 共阳极 LED，低电平点亮 */
-  sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;      /* 关快速模式，否则绕过预装载 */
+  sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;      /* 关快速模式：它只影响触发事件到输出的延迟，本课不用 */
   sConfigOC.OCPreload  = TIM_OC_PRELOAD_ENABLE;   /* CCR 预装载：下个周期才生效 */
   if (HAL_TIM_PWM_ConfigChannel(&htim2, &sConfigOC, TIM_CHANNEL_1) != HAL_OK) { Error_Handler(); }
 
@@ -438,7 +438,7 @@ $$f = \frac{72\,000\,000}{72 \times 1000} = 1000\text{ Hz}$$
 | Mode | **PWM Mode 1** | 标准用法 |
 | Pulse (CCR) | **0** | 上电从最暗开始 |
 | Output compare preload | **Enable** | 平滑调光 |
-| Fast Mode | Disable | 一般不用，会绕过预装载 |
+| Fast Mode | Disable | 一般不用；它只缩短"外部触发→OC 输出"的延迟，与 CCR 预装载无关 |
 | CH Polarity | **Low** | 共阳极 LED，低电平点亮 |
 
 引脚会自动变成 **PA0**（绿色）。
@@ -561,7 +561,7 @@ L298N/TB6612 内部就是两个 H 桥（可以驱动两个电机）。`IN1/IN2` 
 
 在 PA0 外接 LED（共阳极 + 470Ω），实现：
 
-1. 上电后自动呼吸（亮暗循环，周期约 2 秒）
+1. 上电后自动呼吸（亮暗循环，周期约 1.25 秒）
 2. **短按 PA1 按键**：在"呼吸"和"常亮 50%"之间切换
 3. 切换到常亮时，用 `__HAL_TIM_SET_COMPARE` 一次性设为 500（ARR=999 时即 50%）
 
@@ -863,7 +863,7 @@ sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;                       /* → CCMR1 �
 - 做什么：把"频率、模式、极性、初值"填进两个结构体，**本身不碰硬件**。
 - 寄存器：无。下一句开始的三个 `HAL_TIM_*` 调用才真正写寄存器。
 - 为什么分两个结构体：`TIM_Base_InitTypeDef` 管时基（PSC/ARR/方向），`TIM_OC_InitTypeDef` 管通道（模式/极性/CCR）。一个定时器有 4 个通道，时基只有一份。
-- 写错会怎样：`Pulse` 填 1000（超过 ARR+1 的一半）→ 上电就是 100% 全亮，"呼吸"从最亮开始；`OCFastMode` 打开 → 绕过预装载，改 `CCR` 会出毛刺。
+- 写错会怎样：`Pulse` 填 1000（超过 ARR+1 的一半）→ 上电就是 100% 全亮，"呼吸"从最亮开始；`OCFastMode` 打开 → 只是缩短外部触发到输出的延迟，与预装载无关，本课保持 Disable。
 
 ### 第 2 句：`HAL_TIM_Base_Init()` 和 `HAL_TIM_PWM_Init()` 都在写时基
 

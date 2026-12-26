@@ -126,7 +126,7 @@ ADC 的输入不是一个理想电压表，内部等效于**一只采样开关 +
 | 信号源阻抗 Rs | τ = Rs × 8pF | 需要约 9τ | `1Cycles5`（12MHz 下 0.125µs）够吗 |
 | --- | --- | --- | --- |
 | 100Ω（运放输出） | 0.8ns | 7ns | 够 |
-| 10kΩ（电位器抽头） | 80ns | **0.72µs** | **不够**，只能充到约 1/6 |
+| 10kΩ（电位器抽头） | 80ns | **0.72µs** | **不够**：0.125µs 只有所需 0.72µs 的约 1/6，电容只充到约 79%（差约 21%） |
 | 100kΩ（大阻值分压） | 800ns | 7.2µs | 差得很远 |
 
 所以规则很简单：**源阻抗越大，采样时间必须越长**。
@@ -218,6 +218,10 @@ ADC 内部的电容阵列有失配、比较器有失调，出厂时并不知道�
 | `adc_app.h`、`adc_app.c` | `App\` | 多次平均、换算成毫伏 |
 | `usart.h`、`usart.c` | `Hardware\` | 打印结果（s12b 的那套，本课给全） |
 | `main.c` | `User\` | 每 500ms 打印一次电压 |
+
+::: warn 本课新用到的库文件：`stm32f10x_adc.c`、`stm32f10x_usart.c`
+本课的 `ADC_Init`、`ADC_RegularChannelConfig`、`ADC_Cmd` 在 `stm32f10x_adc.c` 里，`USART_Init` 等在 `stm32f10x_usart.c` 里。右键 `Library` 组 → `Add Existing Files` 把这两个挂进去，否则编译能过、链接报 `Undefined symbol ADC_Init`。
+:::
 
 ---
 
@@ -435,7 +439,7 @@ void Delay_us(uint32_t us)
     uint32_t i;
     while (us-- > 0)
     {
-        for (i = 0; i < 72; i++)
+        for (i = 0; i < 7; i++)     /* 7 次空循环 ≈ 1µs（与 s2b 的 delay.c 一致） */
         {
             __NOP();
         }
@@ -472,8 +476,8 @@ int main(void)
 
     while (1)
     {
-        raw = ADC_App_ReadRaw();
-        mv  = ADC_App_ReadMillivolt();
+        raw = ADC_App_ReadRaw();                       /* 只采这一组，raw 和 mv 对应同一次采样 */
+        mv  = (uint16_t)(raw * 3300 / 4096);
         printf("raw=%4d  %4dmV\r\n", raw, mv);
         Delay_ms(500);
     }

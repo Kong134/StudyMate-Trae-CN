@@ -232,7 +232,7 @@
 </tbody></table>
 <p><strong>W25Q64 支持模式 0 和模式 3</strong>，本课用模式 0。</p>
 
-<section class="callout note"><h3 class="callout-title">模式配错会怎样</h3><p>数据整体<strong>错一位</strong>。现象很有特点：读 ID 得到 <code>7F 80 2E</code> 这类&quot;看起来像但不对&quot;的值，或者读出 <code>FF</code>。改模式（CPOL/CPHA 四个组合）试一遍就知道对不对——这也是为什么先读 ID。</p>
+<section class="callout note"><h3 class="callout-title">模式配错会怎样</h3><p>数据整体<strong>错一位</strong>。现象很有特点：读 ID 得到 <code>DE 80 2E</code> 这类&quot;看起来像但不对&quot;的值，或者读出 <code>FF</code>。改模式（CPOL/CPHA 四个组合）试一遍就知道对不对——这也是为什么先读 ID。</p>
 </section>
 <h3>2.1 四种模式只是 CPOL/CPHA 的两个二值组合</h3>
 <p>CPOL 一个位、CPHA 一个位，2 × 2 = <strong>4 种组合</strong>，没有第五种。关键在于&quot;采样沿&quot;和&quot;移出沿&quot;永远是<strong>交替</strong>的：</p>
@@ -285,7 +285,7 @@
 </tr>
 </tbody></table>
 <p>W25Q64 手册写明支持<strong>模式 0 和模式 3</strong>。这两种模式有个共同点：<strong>采样都发生在 SCK 的上升沿</strong>，此时 SCK 正好从低变高、电平已经稳定了半个周期，从机有充裕的时间把数据摆上去。模式 1、2 的采样沿在&quot;数据刚变化的那一刻&quot;，对从机的时序要求更苛刻，所以 Flash 不保证支持。</p>
-<p>所以模式配错的现象不是&quot;完全没反应&quot;，而是<strong>位对齐错了一拍</strong>——ID 会读成 <code>7F 80 2E</code> 这种&quot;看着像但差值&quot;的乱码，或者整字节变成 <code>FF</code>/<code>00</code>。</p>
+<p>所以模式配错的现象不是&quot;完全没反应&quot;，而是<strong>位对齐错了一拍</strong>——ID 会读成 <code>DE 80 2E</code> 这种&quot;看着像但差值&quot;的乱码，或者整字节变成 <code>FF</code>/<code>00</code>。</p>
 <h3>2.2 分频：72MHz 怎么变成 9MHz</h3>
 <p>SCK 频率 = APB2 频率 ÷ 分频系数；分频系数由 <code>CR1</code> 的 <code>BR[2:0]</code> 三位决定，硬件只提供 8 档（都是 2 的幂）：</p>
 <table>
@@ -349,7 +349,7 @@
 <p>算一下本课：72MHz ÷ 8 = <strong>9MHz</strong>，一个 SCK 周期约 111ns，一个字节 8 拍约 0.89µs。</p>
 <p>为什么不用最快的 36MHz？三个原因：</p>
 <ol>
-<li>W25Q64 的普通读指令 <code>0x03</code> 手册上限 <strong>80MHz</strong>（快速读 <code>0x0B</code> 才能上 100MHz 以上），9MHz 只用了一成多，余量充足；</li>
+<li>W25Q64 的普通读指令 <code>0x03</code> 手册上限 <strong>50MHz</strong>（快速读 <code>0x0B</code> 才能上 100MHz 以上），9MHz 只用了一成多，余量充足；</li>
 <li>面包板 + 杜邦线的分布电容和串扰，跑 20MHz 以上时波形已经明显变形，会出现&quot;偶发读错&quot;这种最难查的间歇故障；</li>
 <li>一次页编程要等 0.7ms、一次擦除要等 45ms，那是芯片内部的高压操作时间，<strong>和 SCK 快慢无关</strong>——把 SCK 从 9MHz 提到 18MHz，整体写入速度几乎不变。所以教学板一律先用 9MHz 把通信跑通，提速留到 PCB 上再说。</li>
 </ol>
@@ -439,14 +439,14 @@
 <tr>
 <td><code>SPI_BaudRatePrescaler</code></td>
 <td><code>8</code>（72/8=9MHz）</td>
-<td>W25Q64 读操作支持到 80MHz，9MHz 很安全</td>
+<td>W25Q64 读操作支持到 50MHz，9MHz 很安全</td>
 <td>太快：偶发读错；太慢：只是慢，不出错</td>
 </tr>
 <tr>
 <td><code>SPI_FirstBit</code></td>
 <td><code>MSB</code></td>
 <td>SPI 标准高位先出</td>
-<td><code>LSB</code>：ID 字节顺序反了</td>
+<td><code>LSB</code>：每个字节位序颠倒，ID 变成 <code>F7 02 E8</code> 之类</td>
 </tr>
 <tr>
 <td>PA5/PA7 模式</td>
@@ -605,6 +605,9 @@
 <td>自检：成功常亮，失败闪灯</td>
 </tr>
 </tbody></table>
+
+<section class="callout warn"><h3 class="callout-title">本课新用到的库文件：`stm32f10x_spi.c`</h3><p>本课的 <code>SPI_Init</code>、<code>SPI_Cmd</code>、<code>SPI_I2S_SendData</code>、<code>SPI_I2S_ReceiveData</code> 都在 <code>stm32f10x_spi.c</code> 里。右键 <code>Library</code> 组 → <code>Add Existing Files</code> 把它挂进去，否则编译能过、链接报 <code>Undefined symbol SPI_Init</code>。</p>
+</section>
 <hr>
 <h2 id="sec-6">6. 完整代码</h2>
 <p><strong>文件：<code>Hardware\spi.h</code></strong></p>
@@ -863,7 +866,7 @@ void Delay_us(uint32_t us)
     uint32_t i;
     while (us-- &gt; 0)
     {
-        for (i = 0; i &lt; 72; i++)    /* 72 次空循环 ≈ 1µs */
+        for (i = 0; i &lt; 7; i++)     /* 7 次空循环 ≈ 1µs（与 s2b 的 delay.c 一致） */
         {
             __NOP();
         }
@@ -1337,7 +1340,7 @@ W25Q64_PageProgram(0x000100, buf + 256, 44);
 <section class="callout exercise"><h3 class="callout-title">练习 3：为什么先读 ID</h3><p>如果跳过读 ID，直接擦除 0x000000，会发生什么？</p>
 </section>
 <details class="answer"><summary>参考答案</summary><div class="answer-body"><p>擦除命令发出去后<strong>没有任何返回值</strong>。SPI 没有应答，你无法知道芯片有没有收到。</p>
-<p>如果线接错，程序照样&quot;执行成功&quot;，<code>WaitBusy</code> 读到的 BUSY 位永远是 0（因为读回的是 <code>FF</code>），于是你以为擦完了，写进去的数据实际上没写进去——最后现象是&quot;读回乱码&quot;，但排查方向完全被带偏。</p>
+<p>如果线接错，程序照样&quot;执行成功&quot;，不会有任何报错：若 MISO 悬空读回 <code>FF</code>，<code>0xFF &amp; 0x01 = 1</code>，BUSY 永远是 1，程序会<strong>卡死在 <code>WaitBusy</code> 的 while 里</strong>；若 MISO 被拉低读回 <code>00</code>，才会误以为擦完了。两种都不会报错，但都会让排查方向被带偏。</p>
 <p><strong>先读 ID 是唯一能确认&quot;物理层通了&quot;的手段。</strong></p>
 </div></details>
 

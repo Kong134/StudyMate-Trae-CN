@@ -174,12 +174,12 @@
 </tr>
 </tbody></table>
 <p>所以&quot;打开&quot;不等于&quot;能用&quot;。<code>RCC_WaitForHSEStartUp()</code> 干的就是反复读 <code>HSERDY</code>，超时没等到就返回 <code>ERROR</code>。</p>
-<p><code>RCC_DeInit()</code> 会把 <code>RCC-&gt;CR</code>、<code>CFGR</code>、<code>CIR</code>、<code>APB1ENR</code>、<code>APB2ENR</code>、<code>AHBENR</code> 全部恢复成复位值，效果是：</p>
+<p><code>RCC_DeInit()</code> 会把 <code>RCC-&gt;CR</code>、<code>CFGR</code>、<code>CIR</code> 恢复成复位值（它<strong>不碰</strong> <code>APB1ENR</code>/<code>APB2ENR</code>/<code>AHBENR</code>，已经开好的 GPIO/串口时钟不会被关掉），效果是：</p>
 <ul>
 <li><code>HSION = 1</code>、<code>PLLON = 0</code>、<code>SW = 00</code> → <strong>系统时钟退回 HSI 8MHz</strong>；</li>
-<li>所有外设时钟使能位清零 → 之前开过的 GPIO/串口时钟全被关掉。</li>
+<li>HSE、PLL、CSS 全部关闭，等待下一次重新配置。</li>
 </ul>
-<p>所以 <code>Clock_Config72M()</code> 必须放在所有外设初始化<strong>之前</strong>调用（本课 <code>main</code> 就是这么排的）。</p>
+<p><code>Clock_Config72M()</code> 仍然要放在所有外设初始化<strong>之前</strong>：改 SYSCLK 会让已经按旧频率配好的波特率、定时器周期全部失效（库只会对之后才配置的外设按新时钟计算），所以先把主频定下来，再配外设。</p>
 <h3>2.2 RCC_CFGR：倍频、分频、时钟源全在这一个寄存器里</h3>
 <table>
 <thead>
@@ -351,7 +351,7 @@ while (RCC_GetSYSCLKSource() != 0x08) {}     /* 读 SWS，等硬件确认真切�
 <h3>2.6 逐行讲 <code>Clock_Config72M()</code></h3>
 <pre><code class="language-c">RCC_DeInit();
 </code></pre>
-<p>把 RCC 各寄存器恢复复位值：回 HSI 8MHz、关 PLL、关所有外设时钟。注意它会<strong>关掉你之前开的所有外设时钟</strong>。</p>
+<p>把 <code>CR</code>/<code>CFGR</code>/<code>CIR</code> 恢复复位值：回 HSI 8MHz、关 HSE 和 PLL。它<strong>不会</strong>动 <code>APB1ENR</code>/<code>APB2ENR</code>/<code>AHBENR</code>，之前开的外设时钟仍然开着。</p>
 <pre><code class="language-c">RCC_HSEConfig(RCC_HSE_ON);                        /* RCC-&gt;CR bit16 HSEON = 1 */
 if (RCC_WaitForHSEStartUp() != SUCCESS)           /* 反复读 CR bit17 HSERDY */
 {
@@ -379,7 +379,7 @@ while (RCC_GetSYSCLKSource() != 0x08) {}     /* 等 CFGR.SWS = 10 */
 <pre><code class="language-c">SystemCoreClockUpdate();
 return 0;
 </code></pre>
-<p><code>SystemCoreClock</code> 是库里的全局变量，串口、<code>SysTick</code> 配置、很多延时函数都读它。改了硬件时钟却不更新它，库仍然以为在 8MHz。</p>
+<p><code>SystemCoreClock</code> 是库里的全局变量，<code>SysTick_Config()</code>、延时函数等读它；改了硬件时钟却不更新它，这些函数仍按 8MHz 算。注意 <code>USART_Init()</code> 不读它——它自己调 <code>RCC_GetClocksFreq()</code> 从 <code>RCC-&gt;CFGR</code> 现场算出 PCLK。</p>
 <hr>
 <h2 id="sec-3">3. 工程里其实已经配好了</h2>
 <p>标准库工程启动时，启动文件会先调 <code>SystemInit()</code>（在 <code>system_stm32f10x.c</code> 里），它做的事就是：</p>
@@ -436,7 +436,7 @@ return 0;
 <td><code>RCC_PCLK2Config</code></td>
 <td><code>Div1</code></td>
 <td>APB2 可到 72MHz</td>
-<td>设 Div2：GPIO 翻转变慢、串口波特率算错</td>
+<td>设 Div2：APB2 外设（GPIO/SPI1/USART1）最高速度减半；库仍按实际 PCLK2 算 BRR，波特率不会错</td>
 </tr>
 <tr>
 <td><code>RCC_PLLSource</code></td>
@@ -490,6 +490,9 @@ return 0;
 </tr>
 </tbody></table>
 <p>工程自带的 <code>system_stm32f10x.c</code>（<code>Start\</code> 里）不要改，它是启动用的。</p>
+
+<section class="callout warn"><h3 class="callout-title">本课新用到的库文件：`stm32f10x_usart.c`</h3><p>s2b 建的工程里 <code>Library</code> 组只有 <code>gpio.c</code>、<code>rcc.c</code>、<code>misc.c</code>，而本课的 <code>usart.c</code> 调用了 <code>USART_Init</code> 等函数。把 <code>Library\stm32f10x_usart.c</code> 右键 <code>Library</code> 组 → <code>Add Existing Files</code> 挂进去，否则编译能过、链接报 <code>Undefined symbol USART_Init</code>。</p>
+</section>
 <hr>
 <h2 id="sec-6">6. 完整代码</h2>
 <p><strong>文件：<code>System\clock.h</code></strong></p>
@@ -697,9 +700,9 @@ int main(void)
 </thead>
 <tbody><tr>
 <td>1. <code>RCC_DeInit()</code></td>
-<td><code>CR</code>/<code>CFGR</code>/<code>CIR</code>/<code>APBxENR</code>/<code>AHBENR</code> 全复位</td>
+<td><code>CR</code>/<code>CFGR</code>/<code>CIR</code> 复位（不动 <code>APBxENR</code>/<code>AHBENR</code>）</td>
 <td>从确定状态开始</td>
-<td>放在外设初始化之后：把已开的时钟全关掉</td>
+<td>放在外设初始化之后：主频被改回 8MHz，已配好的波特率/定时周期全错</td>
 </tr>
 <tr>
 <td>2. <code>RCC_HSEConfig(ON)</code></td>
@@ -735,7 +738,7 @@ int main(void)
 <td>7. <code>RCC_PCLK2Config(Div1)</code></td>
 <td><code>CFGR.PPRE2 = 000</code></td>
 <td>APB2 可到 72MHz</td>
-<td>写 Div2：GPIO 变慢、串口波特率算错</td>
+<td>写 Div2：APB2 外设最高速度减半（库仍按实际 PCLK2 算 BRR，不会乱码）</td>
 </tr>
 <tr>
 <td>8. <code>RCC_PCLK1Config(Div2)</code></td>
@@ -776,8 +779,8 @@ int main(void)
 <tr>
 <td>14. <code>SystemCoreClockUpdate()</code></td>
 <td>改 RAM 里的 <code>SystemCoreClock</code></td>
-<td>库函数都读这个变量</td>
-<td>不更新：库以为还在 8MHz</td>
+<td><code>SysTick_Config()</code>、延时等函数读它</td>
+<td>不更新：这些函数仍按 8MHz 算</td>
 </tr>
 </tbody></table>
 <p>典型<code>RCC-&gt;CFGR</code>终值：<code>0x001D0402</code>（<code>SW=10</code>、<code>HPRE=0000</code>、<code>PPRE1=100</code>、<code>PPRE2=000</code>、<code>PLLSRC=1</code>、<code>PLLMUL=0111</code>）。</p>
@@ -787,7 +790,7 @@ USART1_Init(115200);          /* 再串口 */
 </code></pre>
 <ul>
 <li><strong>做什么</strong>：只决定顺序，不直接写寄存器。</li>
-<li><strong>为什么这个顺序</strong>：<code>USART1_Init</code> 内部要读 <code>SystemCoreClock</code> 算 <code>USART1-&gt;BRR</code>。时钟没定就先开串口，波特率是按错的频率算的。</li>
+<li><strong>为什么这个顺序</strong>：<code>USART_Init()</code> 内部会调 <code>RCC_GetClocksFreq()</code>，从 <code>RCC-&gt;CFGR</code> 现场算出 PCLK2 再写 <code>USART1-&gt;BRR</code>。先配时钟、再开串口，算出来的 BRR 才对应 72MHz；反过来写，串口会按当时的旧时钟（8MHz）算 BRR，之后切到 72MHz 又不会自动重算，结果全是乱码。</li>
 <li><strong>写错会怎样</strong>：反过来调用 → 能打印但全是乱码；而且改了时钟后串口也不会自动重算 <code>BRR</code>。</li>
 </ul>
 <h3><code>USART1_Init()</code></h3>

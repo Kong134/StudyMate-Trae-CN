@@ -36,7 +36,7 @@
 <li>程序烧进去，LED 一动不动——中断根本没进去。</li>
 <li>一上电 LED 就闪了一下，然后正常——使能前没清标志，白进了一次。</li>
 <li>中断进了一次，主程序就再也不跑了——中断服务函数里没清标志，一直重复进。</li>
-<li>LED 闪得飞快，跟算的 1 秒差十倍——<code>PSC</code>/<code>ARR</code> 少写或多写一位（比如 720 写成 72）；只是&quot;忘了减 1&quot;几乎看不出差别（约 0.014%）。</li>
+<li>LED 闪得飞快，跟算的 1 秒差十倍——<code>PSC</code>/<code>ARR</code> 少写或多写一位（比如 720 写成 72）；只是&quot;忘了减 1&quot;几乎看不出差别（PSC 或 ARR 忘减 1 约 0.01%~0.014%）。</li>
 </ul>
 <hr>
 <h2 id="sec-1">1. 定时器凭什么能&quot;定时&quot;</h2>
@@ -55,8 +55,8 @@
         │
         ├─ AHB 预分频 = 1 ──→ HCLK = 72MHz
         │        │
-        │        ├─ APB2 预分频 = 1 ──→ PCLK2 = 72MHz  （GPIOA/B/C、AFIO、TIM1、TIM8）
-        │        └─ APB1 预分频 = 2 ──→ PCLK1 = 36MHz  （TIM2~TIM7、USART2/3、I2C1/2）
+        │        ├─ APB2 预分频 = 1 ──→ PCLK2 = 72MHz  （GPIOA/B/C、AFIO、TIM1；TIM8 仅大容量型号有）
+        │        └─ APB1 预分频 = 2 ──→ PCLK1 = 36MHz  （TIM2~TIM4、USART2/3、I2C1/2；TIM5~7 仅大容量型号有）
 </code></pre>
 <p>参考手册 RCC 章节的规则是：</p>
 <blockquote>
@@ -73,13 +73,13 @@
 </tr>
 </thead>
 <tbody><tr>
-<td>TIM2/3/4/5/6/7</td>
+<td>TIM2/3/4（TIM5~7 仅大容量型号有）</td>
 <td>APB1</td>
 <td>36MHz</td>
 <td><strong>72MHz</strong>（PCLK1 × 2）</td>
 </tr>
 <tr>
-<td>TIM1/TIM8</td>
+<td>TIM1（TIM8 仅大容量型号有）</td>
 <td>APB2</td>
 <td>72MHz</td>
 <td>72MHz（APB2 不分频，×1）</td>
@@ -88,7 +88,7 @@
 <p><strong>为什么要 ×2</strong>：定时器要把时间数得很细，如果跟着 36MHz 走，分辨率直接砍一半。ST 干脆给 APB1 上的定时器单独配了个倍频器，让它们在 36MHz 的总线上仍按 72MHz 计数。</p>
 <p><strong>这不是猜的，工程里能验证</strong>：按 72MHz 算出 <code>PSC = 7199</code>，示波器量翻转周期正好 1 秒；若按 36MHz 算成 <code>PSC = 3599</code>，量出来就是 0.5 秒。</p>
 
-<section class="callout warn"><h3 class="callout-title">换个工程，这个 72MHz 可能不成立</h3><p><code>system_stm32f10x.c</code> 里 <code>RCC_CFGR</code> 的 <code>PPRE1</code> 决定 APB1 分频，本课工程是 <code>DIV2</code>（72MHz 主频的标准配置）。如果有人把主频改成 36MHz、或把 APB1 分频改成 1，<strong>同样的 <code>PSC</code> 会得到不同的周期</strong>——这是&quot;代码一模一样、板子上时间不对&quot;的隐形原因。用调试器看 <code>RCC-&gt;CFGR</code> 的 <code>PPRE1</code> 位，或调 <code>RCC_GetClocksFreq()</code> 确认。</p>
+<section class="callout warn"><h3 class="callout-title">换个工程，这个 72MHz 可能不成立</h3><p><code>system_stm32f10x.c</code> 里 <code>RCC_CFGR</code> 的 <code>PPRE1</code> 决定 APB1 分频，本课工程是 <code>DIV2</code>（72MHz 主频的标准配置）。如果有人把主频改成 36MHz（HCLK 变了），<strong>同样的 <code>PSC</code> 会得到不同的周期</strong>——这是&quot;代码一模一样、板子上时间不对&quot;的隐形原因。注意：只把 APB1 从 /2 改成 /1，在 72MHz 主频下 PCLK1=72MHz、不再 ×2，定时器时钟仍是 72MHz，周期不变（但 PCLK1 超了 36MHz 上限）。用调试器看 <code>RCC-&gt;CFGR</code> 的 <code>PPRE1</code> 位，或调 <code>RCC_GetClocksFreq()</code> 确认。</p>
 </section>
 <h3>1.2 PSC / CNT / ARR 三个寄存器怎么配合</h3>
 <table>
@@ -385,7 +385,10 @@ NVIC-&gt;ISER[0] = (1 &lt;&lt; 29);     /* 使能 TIM3 中断（ISER[0] 管 IRQ 
 </tr>
 </tbody></table>
 
-<section class="callout warn"><h3 class="callout-title">中断服务函数必须放在 `User\stm32f10x_it.c`</h3><p><code>TIM3_IRQHandler</code> 这个名字在启动文件 <code>startup_stm32f10x_md.s</code> 里已经注册好了。你自己在 <code>timer.c</code> 里再定义一个同名函数，编译会报 <strong>multiply defined</strong>；名字写错一个字母，就永远进不去（而且不报错）。</p>
+<section class="callout warn"><h3 class="callout-title">本课新用到的库文件：`stm32f10x_tim.c`</h3><p>s2b 的 <code>Library</code> 组只有 <code>gpio.c</code>、<code>rcc.c</code>、<code>misc.c</code>。本课用到的 <code>TIM_TimeBaseInit</code>、<code>TIM_ITConfig</code>、<code>TIM_Cmd</code> 都在 <code>stm32f10x_tim.c</code> 里，右键 <code>Library</code> 组 → <code>Add Existing Files</code> 把它挂进去；不挂的话编译能过、链接报 <code>Undefined symbol TIM_TimeBaseInit</code>。</p>
+</section>
+
+<section class="callout warn"><h3 class="callout-title">中断服务函数建议统一放在 `User\stm32f10x_it.c`</h3><p><code>TIM3_IRQHandler</code> 这个名字在启动文件 <code>startup_stm32f10x_md.s</code> 里是弱定义。只在一个 <code>.c</code> 里定义它（放 <code>stm32f10x_it.c</code> 或 <code>timer.c</code> 都行）都能覆盖弱定义；如果两个文件各写一份，链接才会报 <strong>multiply defined</strong>。统一放 <code>stm32f10x_it.c</code> 是工程惯例，方便查找。名字写错一个字母，就永远进不去（而且不报错）。</p>
 </section>
 <hr>
 <h2 id="sec-5">5. 完整代码</h2>
@@ -577,7 +580,7 @@ int main(void)
 </tr>
 <tr>
 <td><code>NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2)</code></td>
-<td><code>SCB-&gt;AIRCR</code> 的 <code>PRIGROUP</code> 写 2</td>
+<td><code>SCB-&gt;AIRCR</code> 的 <code>PRIGROUP</code> 写 5（<code>NVIC_PriorityGroup_2</code> 的值是 <code>0x500</code>）</td>
 <td><code>SCB-&gt;AIRCR</code>（<code>0xE000ED0C</code>）</td>
 </tr>
 <tr>
@@ -651,9 +654,9 @@ TIM_TimeBaseInit(TIM3, &amp;TIM_TimeBaseInitStructure);
 </tbody></table>
 <p>几个&quot;为什么&quot;：</p>
 <ul>
-<li><strong><code>TIM_RepetitionCounter</code> 填 0 是无害的</strong>：重复计数器 <code>RCR</code> 只有 TIM1/TIM8 有，TIM3 根本没有这个寄存器，写了也不会生效。</li>
+<li><strong><code>TIM_RepetitionCounter</code> 填 0 是无害的</strong>：重复计数器 <code>RCR</code> 只有高级定时器（TIM1，以及大容量型号的 TIM8）有，TIM3 根本没有这个寄存器，写了也不会生效。</li>
 <li><strong><code>TIM_ClockDivision = DIV1</code> 是给输入滤波和死区用的</strong>，跟计数频率<strong>没关系</strong>。很多人以为填 <code>DIV2</code> 会让时间减半，其实是把 <code>PSC</code> 和它搞混了。</li>
-<li><strong><code>EGR = UG</code> 这一句带来了两个副作用</strong>：① 让刚写的 <code>PSC</code> 立即装入影子寄存器（否则要等第一个更新事件才生效）；② 把 <code>CNT</code> 清 0；③ <strong>顺带把 <code>SR</code> 的 <code>UIF</code> 置 1</strong>。第 ③ 条就是下一句 <code>TIM_ClearFlag</code> 存在的理由。</li>
+<li><strong><code>EGR = UG</code> 这一句带来了三个副作用</strong>：① 让刚写的 <code>PSC</code> 立即装入影子寄存器（否则要等第一个更新事件才生效）；② 把 <code>CNT</code> 清 0；③ <strong>顺带把 <code>SR</code> 的 <code>UIF</code> 置 1</strong>。第 ③ 条就是下一句 <code>TIM_ClearFlag</code> 存在的理由。</li>
 </ul>
 <h3>第 6 句：<code>TIM_ClearFlag(TIM3, TIM_FLAG_Update)</code></h3>
 <pre><code class="language-c">TIM3-&gt;SR = ~TIM_FLAG_Update;   /* 给 UIF 写 0（其余位写 1，是&quot;不改变&quot;的意思） */
@@ -672,7 +675,7 @@ TIM_TimeBaseInit(TIM3, &amp;TIM_TimeBaseInitStructure);
 <li>注意它只管&quot;更新事件&quot;，TIM3 还有触发、捕获等事件，各有自己的使能位（<code>TIE</code>、<code>CC1IE</code> 等）。</li>
 </ul>
 <h3>第 8 句：<code>NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2)</code></h3>
-<pre><code class="language-c">SCB-&gt;AIRCR = 0x05FA0000 | (2 &lt;&lt; 8);   /* 高 16 位 0x05FA 是&quot;写钥匙&quot;，不带它这次写被忽略 */
+<pre><code class="language-c">SCB-&gt;AIRCR = 0x05FA0000 | (5 &lt;&lt; 8);   /* PRIGROUP=5（NVIC_PriorityGroup_2 = 0x500）；高 16 位 0x05FA 是&quot;写钥匙&quot; */
 </code></pre>
 <ul>
 <li>它改的是<strong>内核</strong>的 <code>SCB-&gt;AIRCR</code>（<code>PRIGROUP</code> 位，bit10~8），不是 NVIC 也不是定时器。整个芯片只有一个优先级分组，所以<strong>全工程只该调一次</strong>。</li>
@@ -774,7 +777,7 @@ if (sec % 2 == 0) LED_On(); else LED_Off();
 <tr>
 <td>一上电多进一次</td>
 <td>使能前没 <code>TIM_ClearFlag</code></td>
-<td>在 <code>TIM_Cmd</code> 前补一句</td>
+<td>在 <code>TIM_ITConfig</code> / <code>NVIC_Init</code> 之前、紧跟 <code>TIM_TimeBaseInit</code> 补 <code>TIM_ClearFlag</code></td>
 </tr>
 <tr>
 <td>进一次就再不出来，主程序卡死</td>
@@ -788,7 +791,7 @@ if (sec % 2 == 0) LED_On(); else LED_Off();
 </tr>
 <tr>
 <td>编译报 <code>multiply defined</code></td>
-<td>中断函数在 <code>timer.c</code> 里也写了一份</td>
+<td>中断函数在 <code>stm32f10x_it.c</code> 和 <code>timer.c</code> 里各写了一份（只写一份不会报）</td>
 <td>只保留 <code>stm32f10x_it.c</code> 里那份</td>
 </tr>
 <tr>

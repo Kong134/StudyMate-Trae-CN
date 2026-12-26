@@ -237,7 +237,7 @@ EnvStation/
 | PB5 | 蜂鸣器 | `GPIOB->CRL` bit23:20 | `0b0011` | 推挽输出 50MHz |
 | PC13 | 板载 LED | `GPIOC->CRH` bit23:20 | `0b0011` | 推挽输出 50MHz（低电平亮） |
 
-EXTI 这条链还多两个寄存器：**哪根线接哪个端口**在 `AFIO->EXTICR[0]`（bit3:0 = 0b0011 表示 EXTI0 来自 PB，bit7:4 同理给 EXTI1），**使能和边沿**在 `EXTI->IMR`（bit0/bit1）和 `EXTI->FTSR`（下降沿）。
+EXTI 这条链还多两个寄存器：**哪根线接哪个端口**在 `AFIO->EXTICR[0]`（bit3:0 = `0b0001` 表示 EXTI0 来自 PB，`0000`=PA、`0001`=PB、`0010`=PC、`0011`=PD；bit7:4 同理给 EXTI1），**使能和边沿**在 `EXTI->IMR`（bit0/bit1）和 `EXTI->FTSR`（下降沿）。
 
 **② ADC1：12 位、单通道、软件触发**
 
@@ -312,7 +312,7 @@ USART1 RXNE → 环形缓冲 → 一整行 ────────┤
 | 报警 | 每圈 | < 1μs | 不阻塞 |
 | 存参数 | `dirty` 标志 | 事件驱动 | **页擦 20~40ms（会卡住别人）** |
 | 显示 | 1s / 页面变化 200ms | I2C 整屏约 30ms | 阻塞（轮询 I2C） |
-| 上报 | 1s | 8 字节 ≈ 0.7ms | 阻塞（轮询发送） |
+| 上报 | 1s | 11 字节 ≈ 0.95ms | 阻塞（轮询发送） |
 | 喂狗 | 每圈末尾 | — | — |
 
 这张表就是 §7"联调四个坑"的根源：**所有事都在一个循环里串行做**，谁阻塞久了别人就迟到；参数页擦那 40ms 也是 §9.6 里"不立即写 Flash"的原因。
@@ -508,10 +508,11 @@ void App_TestCmd(const char *cmd)
         BSP_OledRefresh();
         BSP_UartPrintf("oled: pattern drawn\r\n");
     } else if (strcmp(cmd, "adc") == 0) {
-        BSP_UartPrintf("adc: mv=%u t=%d.%d\r\n",
+        int16_t t = BSP_AdcReadTempC10();
+        int16_t a = (t < 0) ? (int16_t)(-t) : t;
+        BSP_UartPrintf("adc: mv=%u t=%s%d.%d\r\n",
                        (unsigned)BSP_AdcReadMv(),
-                       (int)(BSP_AdcReadTempC10() / 10),
-                       (int)(BSP_AdcReadTempC10() % 10));
+                       (t < 0) ? "-" : "", (int)(a / 10), (int)(a % 10));
     } else if (strcmp(cmd, "beep") == 0) {
         BSP_BuzzerBeep(200);
         BSP_UartPrintf("beep: 200ms done\r\n");
@@ -542,7 +543,7 @@ void App_TestCmd(const char *cmd)
 | --- | --- | --- |
 | 屏幕偶发花屏，传感器偶尔读错 | I2C 被两个任务同时访问 | 加互斥量，或统一在一个任务里访问 |
 | 串口打印乱码，重启就好 | 波特率或时钟被 Stop 模式改回 HSI | 唤醒后重配时钟 |
-| 跑几分钟就死机 | 栈溢出 / 环形缓冲区越界 | 开 `configCHECK_FOR_STACK_OVERFLOW`，检查数组下标 |
+| 跑几分钟就死机 | 栈溢出 / 环形缓冲区越界 | 用调试器看 MSP 最低值或填 `0xA5` 哨兵检查栈用量，检查数组下标 |
 | 按键偶尔连跳两页 | 消抖时间太短 / 没做边沿检测 | 20ms 消抖 + 只在"松开"时计一次 |
 
 ::: note 资源冲突的本质：外设是"独占"的
@@ -1509,10 +1510,11 @@ void App_TestCmd(const char *cmd)
         BSP_OledRefresh();
         BSP_UartPrintf("oled: pattern drawn\r\n");
     } else if (strcmp(cmd, "adc") == 0) {
-        BSP_UartPrintf("adc: mv=%u t=%d.%d\r\n",
+        int16_t t = BSP_AdcReadTempC10();
+        int16_t a = (t < 0) ? (int16_t)(-t) : t;
+        BSP_UartPrintf("adc: mv=%u t=%s%d.%d\r\n",
                        (unsigned)BSP_AdcReadMv(),
-                       (int)(BSP_AdcReadTempC10() / 10),
-                       (int)(BSP_AdcReadTempC10() % 10));
+                       (t < 0) ? "-" : "", (int)(a / 10), (int)(a % 10));
     } else if (strcmp(cmd, "beep") == 0) {
         BSP_BuzzerBeep(200);
         BSP_UartPrintf("beep: 200ms done\r\n");
@@ -1826,7 +1828,7 @@ void EXTI1_IRQHandler(void)
 
 **为什么按键走 EXTI 却还要在主循环读电平**：EXTI 只负责把 CPU 从"没事干"里叫醒并置标志；真判断按没按、是不是抖动，要等 20ms 后读稳定电平。若直接在中断里翻页，抖动会让一次按下跳两页（第 7 节表格里的典型现象）。
 
-**为什么参数改动不立即写 Flash**：页擦除要几十毫秒且磨损有限，按键连加时每按一次都写会把页写坏。所以 `app_page.c` 只置 `dirty`，`App_Loop()` 每圈检查一次——真被连续按也只写最后一次。
+**为什么参数改动不立即写 Flash**：页擦除要几十毫秒且磨损有限，中断里写会把整个系统卡住。所以 `app_page.c` 只置 `dirty`，`App_Loop()` 每圈检查一次——最多延迟一圈（约 10ms）再写。注意：当前实现按键连加时**每按一次仍会写一次**（只是不在中断里写）；想真正合并成"停手后只写最后一次"，要让 `dirty` 后等 500ms 无新按键再落盘。
 
 **为什么用 CRC16 + magic 而不是只存结构体**：写一半断电时 magic 可能已经写进去了，只有覆盖整段数据的 CRC 才能发现"半成品"，读出来回退默认值。
 
@@ -1877,7 +1879,7 @@ GPIOB->CRL = (GPIOB->CRL & ~(0xFU << 20)) | (0x3U << 20);
 /* PB0 上拉输入 + EXTI0 来自端口 B */
 GPIOB->CRL = (GPIOB->CRL & ~(0xFU << 0)) | (0x8U << 0);
 GPIOB->ODR |= GPIO_PIN_0;                 /* ODR 写 1 = 上拉 */
-AFIO->EXTICR[0] = (AFIO->EXTICR[0] & ~0xFU) | 0x3U;
+AFIO->EXTICR[0] = (AFIO->EXTICR[0] & ~0xFU) | 0x1U;   /* 0b0001 = EXTI0 来自 PB */
 EXTI->IMR  |= 0x1U;                       /* 开 EXTI0 */
 EXTI->FTSR |= 0x1U;                       /* 下降沿触发 */
 ```
@@ -1885,7 +1887,7 @@ EXTI->FTSR |= 0x1U;                       /* 下降沿触发 */
 - 做什么：8 个引脚各写 4 位；按键那条线再配 AFIO 映射和 EXTI 边沿。
 - 寄存器：`GPIOx->CRL/CRH`、`GPIOB->ODR`、`AFIO->EXTICR[0]`、`EXTI->IMR/FTSR`。
 - 为什么上拉要靠 `ODR`：F1 没有独立的上/下拉寄存器，输入模式下 `ODR` 那一位当"接上拉还是下拉"的开关。
-- 写错会怎样：`EXTICR` 写成 0 → EXTI0 指向 PA0（PA0 是 ADC 脚），按键完全没反应；`FTSR` 没置 → 只有松开时进中断，消抖逻辑全乱。
+- 写错会怎样：`EXTICR` 写成 0 → EXTI0 指向 PA0（PA0 是 ADC 脚），写成 `0x3` → 指向不存在的 PD0，按键都完全没反应；`FTSR` 没置 → 只有松开时进中断，消抖逻辑全乱。
 
 ### 第 3 句：`BSP_AdcInit()` → `HAL_ADCEx_Calibration_Start(&hadc1)`
 
@@ -1938,7 +1940,7 @@ OledData(s_buf[p], OLED_WIDTH);   /* 0x40 + 128 字节显存 */
 - 做什么：逐页设好写入位置，再把 128 字节显存一次性推过去。
 - 寄存器：`I2C1->DR`（数据）、`SR1.TxE`（每字节等一次）。
 - 为什么先写显存再整屏刷：`s_buf` 是 RAM 里的 1KB 图像，改字符只改 RAM，刷新才碰 I2C——I2C 慢，不能每个字都刷屏。
-- 写错会怎样：`0x10` 那半句漏了 → 列地址高位永远是 0，只有前 16 列被刷新，现象是"屏幕右边一半是旧内容"。
+- 写错会怎样：`0x10`/`0x00` 成对使用是为了把列指针显式复位到 0；漏发且列地址高 4 位残留非 0 值时，整页会写偏，现象是"屏幕内容错位"。
 
 ### 第 7 句：`HAL_GPIO_EXTI_Callback` 与 `BSP_KeyScan`
 

@@ -108,7 +108,7 @@ CubeMX 会自动算好 BRR，但面试会让你手算，而且"为什么我的�
 ::: warn 波特率配错的典型现象
 | 现象 | 原因 |
 | --- | --- |
-| 全是乱码/方块，但偶尔能认出几个字符 | 波特率差 2%~10%（比如配了 115200，对方实际按 9600 跑，差 12 倍） |
+| 全是乱码/方块，但偶尔能认出几个字符 | 波特率差 2%~10%（双方时钟偏差、或 BRR 小数位算错） |
 | 一个字符都收不到 | 波特率差太多，或者 TX/RX 接反 |
 | 收到自己的发送内容（回环） | TX 和 RX 短接了，或引脚复用配错 |
 | 电脑端一会儿通一会儿断 | 没共地，或 USB-TTL 供电不足 |
@@ -126,7 +126,7 @@ USART1 挂在 **APB2** 上，本课配置下 `PCLK2 = 72MHz`；USART2/3 挂 APB1
 | `USART1->BRR` | 波特率分频（整数 12 位 + 小数 4 位） | `0x271` = 115200 | 差几倍 → 全乱码；差 2%~10% → 偶尔能认出字符 |
 | `USART1->CR1` 的 `UE` | 串口总使能 | `1` | `0` = 整个外设关着，TX 引脚不动、收不到任何东西 |
 | `USART1->CR1` 的 `TE` / `RE` | 发送 / 接收使能 | 都是 `1` | 只开 TE：能打印不能收；只开 RE：收得到但一个字发不出 |
-| `USART1->CR1` 的 `RXNEIE` | 收到一个字节就中断 | 本课由 HAL 打开 | 不开 → 只能轮询 `SR.RXNE`，主循环一走神就丢字节 |
+| `USART1->CR1` 的 `RXNEIE` | 收到一个字节就中断 | 本课用 DMA 收，RXNEIE = 0（`HAL_UART_Receive_IT` 时由 HAL 置 1） | 不开 → 只能轮询 `SR.RXNE`，主循环一走神就丢字节 |
 | `USART1->CR1` 的 `M`、`CR2.STOP` | 字长、停止位 | `M=0`（8 位）、`STOP=00`（1 位） | 设成 9 位或 2 位停止位 → 对方按 8N1 解，全错 |
 | `USART1->SR` 的 `TXE` | 发送数据寄存器空（可以写下一个字节） | 由硬件置 1 | 不等 TXE 就写 `DR` → 覆盖上一个字节，输出缺字 |
 | `USART1->SR` 的 `TC` | 整帧发完（移位寄存器也空了） | 由硬件置 1 | 提前关串口/复位 → 最后一个字节只发了一半 |
@@ -134,7 +134,7 @@ USART1 挂在 **APB2** 上，本课配置下 `PCLK2 = 72MHz`；USART2/3 挂 APB1
 | `USART1->SR` 的 `ORE` | 溢出：上一字节还没读，新的又来了 | 应该始终是 0 | 置 1 说明丢字节；本课靠 `HAL_UART_IRQHandler` 清它 |
 | `USART1->DR` | 发送/接收共用的数据口 | — | 写它 = 发一个字节；读它 = 取一个字节（同时清 `RXNE`） |
 | `USART1->CR1` 的 `IDLEIE` | 总线空闲中断 | `1`（本课的 `__HAL_UART_ENABLE_IT`） | 不开 → 不定长接收永远等不到"一包结束" |
-| `USART1->CR3` 的 `DMAR` | 接收走 DMA | `1` | `0` → `Receive_DMA` 实际退化成中断逐字节收 |
+| `USART1->CR3` 的 `DMAR` | 接收走 DMA | `1` | `0` → USART 不发 DMA 请求，DMA 空转，收不到任何字节（`Receive_DMA` 仍返回 `HAL_OK`） |
 
 **BRR 是"整数 + 小数"编码**：`USARTDIV = PCLK / (16 × baud) = 72M / (16 × 115200) = 39.0625`。整数 39 写进 `BRR[15:4]`，小数 `0.0625 × 16 = 1` 写进 `BRR[3:0]`：
 
@@ -182,6 +182,14 @@ $$BRR = (39 \ll 4)\ |\ 1 = 0x271$$
 思路：让 DMA 把收到的每个字节自动搬进缓冲区，**总线空闲（IDLE）时**说明一包发完了，再去处理。
 
 这段拆成四个文件：`Hardware/Inc/bsp_uart.h`（接口）、`Hardware/Src/bsp_uart.c`（IDLE + DMA + 环形缓冲）、`Core/Src/stm32f1xx_it.c`（中断入口，CubeMX 生成）、`Core/Src/main.c`（初始化 + 主循环）。
+
+::: warn CubeMX 里必须勾的两处（漏了收不到任何字节）
+本课的接收靠 `USART1_IRQHandler` 里的 IDLE 中断，所以 CubeMX 里要做两件事：
+1. `USART1 → NVIC Settings` → 勾选 **USART1 global interrupt**（生成 `HAL_NVIC_EnableIRQ(USART1_IRQn)` 和 `USART1_IRQHandler`）；
+2. `USART1 → DMA Settings` → 添加 `USART1_RX`（模式 `Normal` 或 `Circular` 都行，本课代码每次重挂）。
+
+只配了 DMA 没勾 NVIC 的现象是：`HAL_UART_Receive_DMA` 正常返回，但 `BSP_UART_IdleHandler` 永远不会被调用，一个字节也收不到，而且不报错。
+:::
 
 **文件：`Hardware/Inc/bsp_uart.h`**
 ```c
@@ -383,7 +391,7 @@ void Error_Handler(void)
 :::
 
 ::: note 哪些代码"故意没写"
-`MX_USART1_UART_Init()` 负责 BRR/字长/停止位；`HAL_UART_MspInit()`（在 `Core/Src/usart.c`）负责开 USART1 和 DMA 时钟、把 PA9/PA10 配成复用推挽、把 `hdma_usart1_rx` 绑到 `huart1.hdmarx`；`MX_DMA_Init()` 开 DMA1 时钟和 NVIC。**这些手写只会漏**：漏了 `MX_DMA_Init` 的典型现象是 `HAL_UART_Receive_DMA` 返回 `HAL_ERROR`、一个字节也收不到。
+`MX_USART1_UART_Init()` 负责 BRR/字长/停止位；`HAL_UART_MspInit()`（在 `Core/Src/usart.c`）负责开 USART1 和 DMA 时钟、把 PA9/PA10 配成复用推挽、把 `hdma_usart1_rx` 绑到 `huart1.hdmarx`，勾了 USART1 global interrupt 后这里还会有 `HAL_NVIC_EnableIRQ(USART1_IRQn)`；`MX_DMA_Init()` 开 DMA1 时钟和 NVIC。**这些手写只会漏**：漏了 `MX_DMA_Init` 的典型现象是 `HAL_UART_Receive_DMA` 返回 `HAL_ERROR`、一个字节也收不到；漏勾 USART1 global interrupt 则是 DMA 照常收、但 IDLE 中断永远不进。
 
 `SystemClock_Config()` 决定 PCLK2 = 72MHz，BRR 就是按这个频率算出来的。手动把主频改低、却没让 CubeMX 重新生成 BRR，现象就是第 2 节说的"全乱码"——**时钟和波特率是一对，改一个必须改另一个**。
 :::
@@ -406,7 +414,7 @@ UART 协议里，一帧结束后线上是高电平。如果连续 **1 个字节�
 | 取一个字节 | 主循环 | `tail` 前进一格 | 空：`head == tail`，返回 -1 |
 | 前进一格 | — | `(p + 1) & (SIZE - 1)` | SIZE 必须是 2 的幂 |
 
-`BSP_UART_Push` 和 `BSP_UART_GetByte` 从头到尾只做这一件事，所以中断里执行时间是常数（几个周期），不会因为数据多而变慢。
+`BSP_UART_Push` 和 `BSP_UART_GetByte` 从头到尾只做这一件事，所以中断里只花 O(len) 的字节拷贝时间（每字节几条指令，几十字节约几微秒），不会因为解析/打印而变慢。
 
 ::: note 为什么用 `& (UART_RING_SIZE-1)`，不用 `%`
 `UART_RING_SIZE = 256` 时 `x & 255` 和 `x % 256` 结果完全一样，但取模要除法（几十个周期），与运算只要 1 个周期。中断里每秒可能进上千次，这个差别值得较真。
@@ -886,8 +894,8 @@ void USART1_IRQHandler(void)
 
 ::: note 这个项目里哪些代码是 CubeMX 生成的
 - `MX_USART1_UART_Init()`（在 `usart.c`）：115200、8 位、无校验、1 停止位。BRR 由 CubeMX 按 PCLK2 = 72MHz 算成 `0x271`（`USARTDIV = 72M/(16×115200) = 39.0625`）。
-- `HAL_UART_MspInit()`（在 `usart.c`）：开 USART1 和 DMA1 时钟、PA9/PA10 配复用推挽、`hdma_usart1_rx` 绑到 `huart1.hdmarx`。
-- `MX_DMA_Init()`（在 `dma.c`）：开 DMA1 时钟、配 NVIC。**漏掉它的现象是 `HAL_UART_Receive_DMA` 返回 `HAL_ERROR`，一个字节都收不到。**
+- `HAL_UART_MspInit()`（在 `usart.c`）：开 USART1 和 DMA1 时钟、PA9/PA10 配复用推挽、`hdma_usart1_rx` 绑到 `huart1.hdmarx`，并调用 `HAL_NVIC_EnableIRQ(USART1_IRQn)`（来自 CubeMX 勾选 USART1 global interrupt）。
+- `MX_DMA_Init()`（在 `dma.c`）：开 DMA1 时钟、配 NVIC。**漏掉它的现象是 `HAL_UART_Receive_DMA` 返回 `HAL_ERROR`，一个字节都收不到；漏勾 USART1 global interrupt 则是 DMA 照常收、但 IDLE 中断永远不进。**
 - `MX_TIM2_Init()`（在 `tim.c`）：TIM2 CH1 PWM，PSC = 71、ARR = 999 → 1kHz；PA0 复用推挽。
 - `SystemClock_Config()` 放在 `main.c` 里（CubeMX 也生成它），决定 PCLK1 = 36MHz、PCLK2 = 72MHz。**改了主频就必须重新生成 BRR**，否则就是第 2 节说的"全乱码"。
 :::
@@ -949,7 +957,7 @@ uint16_t next = (uint16_t)((s_head + 1U) & (UART_RING_SIZE - 1U));
 if (next != s_tail) { s_ring[s_head] = data[i]; s_head = next; }
 ```
 
-- 这两个函数**一行寄存器都不碰**，纯粹是内存操作——这就是"中断里执行时间恒定"的原因：搬运成本与数据量无关（每次进中断只搬这一包的几十个字节）。
+- 这两个函数**一行寄存器都不碰**，纯粹是内存操作——所以很快：每次进中断只做 O(len) 的字节拷贝（几十字节只要几微秒），不解析、不打印，而不是"与数据量无关"。
 - **`& (SIZE - 1)` 的前提**：`UART_RING_SIZE` 必须是 2 的幂。写成 200 时 `199 & 199` 不会回到 0，下标越跑越大，数组被写坏 → 随机死机。
 - **为什么不用关中断**：中断只改 `s_head`、主循环只改 `s_tail`，`uint16_t` 的写在 Cortex-M3 上是一条 `STRH`，原子完成。一旦有两个中断都写 `head`，就必须加 `__disable_irq()`。
 - **写错会怎样**：`s_head`/`s_tail` 漏 `volatile`，编译器会把 `if (s_head == s_tail)` 优化成一次读取的结果，主循环永远认为"没数据"，现象是**串口明明收到了、程序就是不理**。

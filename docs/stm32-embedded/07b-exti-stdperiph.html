@@ -29,7 +29,7 @@
 <section class="callout goal"><h3 class="callout-title">本课目标</h3><p>读完并动手做完，你能：让按键通过中断触发，而不是在主循环里不停查询；说清&quot;GPIO → AFIO → EXTI → NVIC → 你的函数&quot;这条链路；按一次只翻转一次；出现&quot;按了没反应&quot;&quot;按一次跳好几次&quot;&quot;程序卡住&quot;时能分别定位。</p>
 </section>
 
-<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（AFIO 选线、EXTI 五个寄存器、NVIC 与向量表）、接线、每个函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
+<section class="callout note"><h3 class="callout-title">这一课不需要配合视频</h3><p>原理（AFIO 选线、EXTI 六个寄存器、NVIC 与向量表）、接线、每个函数的寄存器动作、每行代码的作用，本课全部写到。看不懂的地方直接在本课里找，不用去对视频。</p>
 </section>
 <p>先看四个现象：</p>
 <ul>
@@ -87,7 +87,7 @@
 </ul>
 </section>
 <h3>2.1 AFIO_EXTICR：把&quot;哪个端口的第 n 脚&quot;接到 EXTI 线 n</h3>
-<p>EXTI 一共 20 条线：0<del>15 号对应&quot;某个端口的第 n 脚&quot;，16</del>19 号给 PVD / RTC / USB 唤醒等内部信号。问题在于：A、B、C 三个端口<strong>都有</strong>第 1 脚，而 EXTI 只有一条 EXTI1。所以中间必须有选择器，这就是 AFIO 的 <code>EXTICR</code>。</p>
+<p>EXTI 一共 19 条线（EXTI0<del>18）：0</del>15 号对应&quot;某个端口的第 n 脚&quot;，16~18 号给 PVD / RTC / USB 唤醒等内部信号；19 号（Ethernet wakeup）只有互联型才有，C8T6 上没有。问题在于：A、B、C 三个端口<strong>都有</strong>第 1 脚，而 EXTI 只有一条 EXTI1。所以中间必须有选择器，这就是 AFIO 的 <code>EXTICR</code>。</p>
 <table>
 <thead>
 <tr>
@@ -149,7 +149,7 @@ AFIO-&gt;EXTICR[0] &amp;= ~(0xF &lt;&lt; 4);      /* 先清掉这 4 位 */
 AFIO-&gt;EXTICR[0] |=  (0x1 &lt;&lt; 4);      /* 0b0001 = 选 GPIOB */
 </code></pre>
 <p><strong>为什么 PA1 / PB1 / PC1 只能选一个</strong>：硬件上这是一个四选一的多路选择器，4 位字段只能装一个端口编号。写 PB1 就把原来选的 PA1 覆盖掉——不是&quot;三个都能触发&quot;，而是&quot;最后一个写进去的生效&quot;。想让三个键各自独立中断，只能换<strong>线号</strong>（PA1→EXTI1、PA2→EXTI2），换端口不解决问题。</p>
-<h3>2.2 EXTI 的五个寄存器</h3>
+<h3>2.2 EXTI 的六个寄存器</h3>
 <table>
 <thead>
 <tr>
@@ -182,6 +182,12 @@ AFIO-&gt;EXTICR[0] |=  (0x1 &lt;&lt; 4);      /* 0b0001 = 选 GPIOB */
 <td>下降沿触发选择</td>
 <td>某位写 1 → 该线检测 1→0</td>
 <td>bit1 = 1</td>
+</tr>
+<tr>
+<td><code>SWIER</code></td>
+<td>软件中断事件</td>
+<td>某位写 1 → 软件直接触发该线（置 PR），调试用</td>
+<td>全 0</td>
 </tr>
 <tr>
 <td><code>PR</code></td>
@@ -247,11 +253,13 @@ EXTI-&gt;RTSR &amp;= ~(1 &lt;&lt; 1);      /* 不要上升沿 */
 <h3>2.4 中断函数名是&quot;契约&quot;，不是随便取的名字</h3>
 <p>启动文件 <code>startup_stm32f10x_md.s</code> 里有一张<strong>向量表</strong>：每 4 字节一个入口地址，第 n 项就是第 n 号异常的入口。表里的符号是这么写的：</p>
 <pre><code class="language-asm">DCD     EXTI1_IRQHandler        ; EXTI Line1
-EXTI1_IRQHandler  [WEAK]        ; 弱定义：没人实现就指向 Default_Handler
+EXPORT  EXTI1_IRQHandler [WEAK] ; 弱定义：没人实现就用下面的 B .
+EXTI1_IRQHandler
+        B       .               ; 原地死循环
 </code></pre>
 <ul>
 <li><code>[WEAK]</code> 是&quot;弱符号&quot;：只要你在 <code>stm32f10x_it.c</code> 里定义了同名函数，链接器就用<strong>你的</strong>覆盖它。</li>
-<li>名字差一个字母（<code>EXTI_1_IRQHandler</code>、<code>EXTI1_Handler</code>）就等于没定义，中断会跳进 <code>Default_Handler</code> 的 <code>while(1)</code>——现象是&quot;按一下程序就死了&quot;。</li>
+<li>名字差一个字母（<code>EXTI_1_IRQHandler</code>、<code>EXTI1_Handler</code>）就等于没定义，中断会跳进启动文件里那条 <code>B .</code> 死循环——现象是&quot;按一下程序就死了&quot;。</li>
 <li>函数必须写成 <code>void EXTI1_IRQHandler(void)</code>：它是被硬件&quot;调用&quot;的，没人给它传参，也不能有返回值。</li>
 </ul>
 <p>几条线<strong>共用</strong>一个函数的关系，以后加按键会撞上：</p>
@@ -373,7 +381,7 @@ NVIC_Init(&amp;NVIC_InitStructure);
 
 <section class="callout warn"><h3 class="callout-title">接错会看到什么</h3><ul>
 <li><strong>按键另一脚接 3.3V</strong>：按下反而是高电平，下降沿永远不来，按了没反应。</li>
-<li><strong>接了按键但没调 <code>Key_Init()</code></strong>：PB1 停在浮空输入，中断会乱触发（读数乱跳）。</li>
+<li><strong>接了按键但没调 <code>EXTI_Key_Init()</code></strong>（或两个初始化都没调）：PB1 停在复位默认的浮空输入，中断会乱触发（读数乱跳）；只漏 <code>Key_Init()</code> 不会，因为 <code>EXTI_Key_Init()</code> 自己已经把 PB1 配成上拉输入了。</li>
 <li><strong>按键插同侧两脚</strong>：等于把两端短在一起，一直处于&quot;按下&quot;状态。</li>
 <li><strong>把线接到 PA1 却仍用 <code>EXTI_Line1</code></strong>：PA1/PB1 共用 EXTI1，端口选错就永远不触发。</li>
 </ul>
@@ -479,6 +487,9 @@ NVIC_Init(&amp;NVIC_InitStructure);
 <td>初始化 + 一直调用 <code>Key_App_Task</code></td>
 </tr>
 </tbody></table>
+
+<section class="callout warn"><h3 class="callout-title">本课新用到的库文件：`stm32f10x_exti.c`</h3><p>s2b 的 <code>Library</code> 组只有 <code>gpio.c</code>、<code>rcc.c</code>、<code>misc.c</code>。本课用到的 <code>EXTI_Init</code> 在 <code>stm32f10x_exti.c</code> 里，右键 <code>Library</code> 组 → <code>Add Existing Files</code> 把它挂进去；不挂的话编译能过、链接报 <code>Undefined symbol EXTI_Init</code>。</p>
+</section>
 <hr>
 <h2 id="sec-6">6. 完整代码</h2>
 <p><strong>文件：<code>Hardware\exti.h</code></strong></p>

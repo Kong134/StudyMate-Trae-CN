@@ -119,7 +119,7 @@ CMAR = &buf[0]     → &buf[1] → &buf[2] → … 每搬一个自动 +2（HalfW
 - `ADC1->DR` **只有一个**。ADC 每次转换完就把结果写进这个寄存器，DMA 来读的时候地址当然不变。所以 `PINC = Disable`。
 - 数组要的是 `buf[0]`、`buf[1]`……一百个不同位置，所以 `MINC = Enable`。
 
-如果 `PINC` 误开了：第二次读的地址变成 `0x4001244E`，那是 ADC 的另一个寄存器（不是 `DR`），搬回来的是配置位的值，看起来是"一堆奇怪的小数"。
+如果 `PINC` 误开了：第二次读的地址变成 `0x4001244E`，那是 `DR` 的高 16 位（保留位，读回 0），不是别的寄存器；之后每次再加 2 读到的是保留区，`buf` 里会变成一堆 0。
 
 ### 2.4 为什么宽度必须是 HalfWord（以及开成 Word 会怎么炸）
 
@@ -153,7 +153,7 @@ ADC 一旦开始连续转换，每转完一个就立刻发一次 DMA 请求。�
 | 顺序 | 结果 |
 | --- | --- |
 | 先 `DMA_Cmd(ENABLE)` 再启动 ADC | 第一个数据就有人接，一个不丢 |
-| 先启动 ADC 再 `DMA_Cmd` | 头几个转换结果丢了，`buf` 前面几个值是 0 或旧值 |
+| 先启动 ADC 再 `DMA_Cmd` | 最早的几个转换结果丢了（请求被丢弃），从使能 DMA 之后的第一个转换开始依次写 `buf[0]`、`buf[1]`……；数据整体晚几个采样，不会留 0 |
 
 所以代码里的固定次序是：
 
@@ -260,6 +260,10 @@ ADC_SoftwareStartConvCmd(ADC1, ENABLE);   /* → CR2.SWSTART = 1，开始连续�
 | `adc_dma_app.h`、`adc_dma_app.c` | `App\` | 求平均、换算毫伏 |
 | `usart.c/.h`、`delay.c/.h` | `Hardware\` / `System\` | 打印（本课给全） |
 | `main.c` | `User\` | 每 500ms 打印一次 |
+
+::: warn 本课新用到的库文件：`stm32f10x_adc.c`、`stm32f10x_dma.c`、`stm32f10x_usart.c`
+本课的 `ADC_Init` 在 `stm32f10x_adc.c`、`DMA_Init`/`DMA_Cmd` 在 `stm32f10x_dma.c`、`USART_Init` 在 `stm32f10x_usart.c` 里。右键 `Library` 组 → `Add Existing Files` 把缺的挂进去（15b 已挂过 adc/usart 的只需补 `dma.c`），否则编译能过、链接报 `Undefined symbol DMA_Init`。
+:::
 
 ---
 
@@ -594,7 +598,7 @@ return (uint16_t)(raw * 3300 / 4096);   /* 12 位满量程 = 4096 */
 | 值都小于 256 | 数据宽度设成 `Byte` | 改 `HalfWord` |
 | 全 4095 或全 0 | 抽头接 3.3V/GND，或 PA0 没配 `AIN` | 用万用表量 PA0 |
 | 进 HardFault | `DMA_MemoryBaseAddr` 写成了常数地址 | 用数组名取地址 |
-| 第一个数总是 0 | 先启动 ADC 后开 DMA | 调换顺序 |
+| 最早的几个采样缺失、数据整体晚几个采样 | 先启动 ADC 后开 DMA | 调换顺序 |
 | 平均值抖动大 | 采样时间太短 | 改 `55Cycles5` |
 
 ---

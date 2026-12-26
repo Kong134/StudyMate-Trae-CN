@@ -202,7 +202,7 @@
 </tbody></table>
 
 <section class="callout warn"><h3 class="callout-title">第 0 项不是函数，是栈顶地址</h3><p><code>0x0800_0000</code> 存的是<strong>初始栈指针</strong>（指向 SRAM 末尾 <code>0x2000_5000</code>），不是函数指针。</p>
-<p>芯片复位时，硬件先从这里加载 SP，再从 <code>0x0804</code> 加载 PC 跳到 <code>Reset_Handler</code>。所以<strong>向量表必须放在 Flash 最开头</strong>——这是第 1 课说的&quot;为什么向量表必须在最前面&quot;的原因。</p>
+<p>芯片复位时，硬件先从这里加载 SP，再从 <code>0x0800_0004</code> 加载 PC 跳到 <code>Reset_Handler</code>。所以<strong>向量表必须放在 Flash 最开头</strong>——这是第 1 课说的&quot;为什么向量表必须在最前面&quot;的原因。</p>
 </section>
 <h3>3.1 为什么叫 <code>xxx_Handler</code></h3>
 <p>打开 <code>startup_stm32f103xb.s</code>（汇编启动文件，CubeMX 生成，不用改），你会看到：</p>
@@ -754,7 +754,7 @@ void Error_Handler(void)
 <p><strong>验收标准</strong>：</p>
 <ol>
 <li>能说出实测出的延迟是多少个时钟周期。</li>
-<li>能在 ISR 里加一段 1ms 忙等，观察到延迟变成几万个周期（证明阻塞的代价）。</li>
+<li>能在 ISR 里加一段 1ms 忙等，观察到 ISR 总耗时 <code>g_isr_time_us</code> 变成约 1000μs（几万个周期），而入口延迟 <code>g_latency_us</code> 不变（证明阻塞的代价在&quot;占用时间&quot;，不在&quot;响应速度&quot;）。</li>
 <li>能画出中断的入栈/出栈过程并解释每一步。</li>
 </ol>
 <p><strong>没有示波器怎么办</strong>：用 <code>DWT-&gt;CYCCNT</code>。DWT 是 Cortex-M3 内核自带的周期计数器，不属于任何外设，使能后每来一个 72MHz 时钟加 1。</p>
@@ -814,7 +814,8 @@ void Latency_Trigger(void);        /* 主循环调用：软件触发一次 EXTI0
 void Latency_OnIsrEntry(void);     /* 在 HAL_GPIO_EXTI_Callback 里调用 */
 void Latency_Poll(void);           /* 主循环调用：有新结果时更新 LED */
 
-extern volatile uint32_t g_latency_us;   /* 最近一次测得的延迟（μs） */
+extern volatile uint32_t g_latency_us;   /* 最近一次测得的入口延迟（μs）：触发 → ISR 第一行 */
+extern volatile uint32_t g_isr_time_us;  /* 最近一次 ISR 总耗时（μs）：触发 → ISR 末尾 */
 extern volatile uint32_t g_isr_count;    /* 已进入 ISR 的次数 */
 
 #ifdef __cplusplus
@@ -826,8 +827,9 @@ extern volatile uint32_t g_isr_count;    /* 已进入 ISR 的次数 */
 <p><strong>文件：<code>App/Src/latency.c</code></strong></p>
 <pre><code class="language-c">#include &quot;latency.h&quot;
 
-volatile uint32_t g_latency_us = 0;
-volatile uint32_t g_isr_count  = 0;
+volatile uint32_t g_latency_us  = 0;
+volatile uint32_t g_isr_time_us = 0;
+volatile uint32_t g_isr_count   = 0;
 
 static volatile uint32_t s_trigger_cycles = 0;   /* 触发时刻的周期数 */
 
@@ -860,6 +862,7 @@ void Latency_OnIsrEntry(void)
   for (volatile uint32_t i = 0; i &lt; LATENCY_BLOCK_US * 12U; i++) { }
 #endif
 
+  g_isr_time_us = (DWT-&gt;CYCCNT - s_trigger_cycles) / CYCLES_PER_US;  /* 从触发到 ISR 末尾的总耗时 */
   HAL_GPIO_WritePin(PROBE_GPIO_Port, PROBE_Pin, GPIO_PIN_RESET);
   g_isr_count++;
 }
@@ -879,9 +882,9 @@ void Latency_Poll(void)
   if (g_isr_count == last_count) return;            /* 没有新样本 */
   last_count = g_isr_count;
 
-  /* 超过 5μs 点亮板载 LED（PC13 低电平点亮），不接示波器也能看出阻塞的代价 */
+  /* ISR 总耗时超过 5μs 点亮板载 LED（PC13 低电平点亮），不接示波器也能看出阻塞的代价 */
   HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13,
-                    (g_latency_us &gt; 5U) ? GPIO_PIN_RESET : GPIO_PIN_SET);
+                    (g_isr_time_us &gt; 5U) ? GPIO_PIN_RESET : GPIO_PIN_SET);
 }
 </code></pre>
 <p><strong>文件：<code>Core/Src/main.c</code></strong></p>
@@ -936,7 +939,7 @@ void Error_Handler(void)
   while (1) { }
 }
 </code></pre>
-<p><strong>实测参考</strong>：关掉忙等（<code>LATENCY_BLOCK_US</code> 改 0）时，从软件置位到回调第一行的 <code>g_latency_us</code> 通常是 <strong>1<del>3μs（约 72</del>200 个周期）</strong>，其中大部分花在 HAL 的分发函数上；把忙等打开后，<code>g_latency_us</code> 会跳到 <strong>1000μs 上下（约 7 万个周期）</strong>——这就是&quot;ISR 里阻塞 1ms&quot;的真实代价。</p>
+<p><strong>实测参考</strong>：关掉忙等（<code>LATENCY_BLOCK_US</code> 改 0）时，从软件置位到回调第一行的 <code>g_latency_us</code> 通常是 <strong>1<del>3μs（约 72</del>200 个周期）</strong>，其中大部分花在 HAL 的分发函数上；ISR 总耗时 <code>g_isr_time_us</code> 也在这个量级。把忙等打开后，<code>g_isr_time_us</code> 会跳到 <strong>1000μs 上下（约 7 万个周期）</strong>，<code>g_latency_us</code> 仍是 1~3μs——这就是&quot;ISR 里阻塞 1ms&quot;的真实代价：入口延迟没变，变的是 ISR 占着 CPU 的时间（示波器上 PA1 的高电平宽度从几微秒变成 1ms）。</p>
 <p><strong>为什么把测量逻辑放 <code>App/</code> 而不是 <code>main.c</code></strong>：<code>main.c</code> 只该有&quot;初始化 + 主循环&quot;；DWT 使能、触发、换算都是可复用的测量功能，将来别的实验也要用，放 <code>App/Src/latency.c</code> 才能不改 <code>main.c</code> 就复用。</p>
 <p><strong>为什么不用&quot;进中断就翻转 LED&quot;来量</strong>：<code>HAL_GPIO_TogglePin</code> 本身要几个微秒，会把测量对象和测量工具混在一起；这里用 1 个寄存器的 <code>DWT-&gt;CYCCNT</code> 只是读内存映射寄存器，干扰最小。</p>
 <p><strong>哪些没写</strong>：<code>MX_GPIO_Init()</code>（PA0/PA1/PC13 的引脚配置）、<code>HAL_GPIO_EXTI_MspInit()</code>（EXTI0 的 NVIC 使能）、<code>EXTI0_IRQHandler()</code>（<code>stm32f1xx_it.c</code>）、<code>SystemClock_Config()</code> 都是 CubeMX 生成。要改探针脚或优先级，回 CubeMX 改，不要手改这些函数。</p>
@@ -1078,10 +1081,13 @@ EXTI-&gt;SWIER = EXTI_SWIER_SWIER0;             /* 软件把 EXTI0 标成挂起 
 <h3>第 7 句：<code>Latency_OnIsrEntry()</code></h3>
 <pre><code class="language-c">uint32_t now = DWT-&gt;CYCCNT;                                        /* 你代码能执行的第一刻 */
 HAL_GPIO_WritePin(PROBE_GPIO_Port, PROBE_Pin, GPIO_PIN_SET);       /* GPIOA-&gt;BSRR = 1&lt;&lt;1 */
-g_latency_us = (now - s_trigger_cycles) / CYCLES_PER_US;           /* 周期数 → 微秒 */
+g_latency_us = (now - s_trigger_cycles) / CYCLES_PER_US;           /* 入口延迟：周期数 → 微秒 */
+/* ……忙等（若有）…… */
+g_isr_time_us = (DWT-&gt;CYCCNT - s_trigger_cycles) / CYCLES_PER_US;  /* ISR 总耗时：触发 → 这里 */
+HAL_GPIO_WritePin(PROBE_GPIO_Port, PROBE_Pin, GPIO_PIN_RESET);     /* GPIOA-&gt;BRR = 1&lt;&lt;1 */
 </code></pre>
 <ul>
-<li>做什么：读一次计数器算差值，同时拉高探针脚给示波器看。</li>
+<li>做什么：读一次计数器算入口延迟，拉高探针脚；忙等结束后再算一次总耗时，拉低探针脚。</li>
 <li>寄存器：<code>DWT-&gt;CYCCNT</code>（读）、<code>GPIOA-&gt;BSRR</code>（写）。</li>
 <li>为什么用 <code>DWT</code> 而不是 SysTick：SysTick 一格就是 1ms，量不了微秒级；DWT 一格是一个时钟周期（13.9ns）。</li>
 <li>写错会怎样：<code>CYCLES_PER_US</code> 按 8MHz 写成 8 → 结果放大 9 倍；忙等循环里用 <code>HAL_Delay</code> → 死锁（SysTick 优先级 15 抢不进来）。</li>

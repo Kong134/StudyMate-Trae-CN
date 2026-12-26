@@ -189,7 +189,7 @@
 <p><strong>为什么 <code>LOAD</code> 要填「次数 − 1」</strong>：计数器从 <code>LOAD</code> 数到 0 是<strong>闭区间</strong>，<code>LOAD</code>、<code>LOAD−1</code>、…、1、0 一共 <code>LOAD+1</code> 个数。要 72000 个 72MHz 周期（= 1ms），就填 71999；填 72000 会变成 72001 次，慢 0.0014%。</p>
 <p><strong>为什么单次最多只能定时 233ms</strong>：<code>LOAD</code> 只有 24 位，最大 <code>0x00FF_FFFF</code> = 16777215，共 16777216 个周期：</p>
 <p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>T</mi><mrow><mi>m</mi><mi>a</mi><mi>x</mi></mrow></msub><mo>=</mo><mfrac><mrow><mn>16</mn><mtext> </mtext><mn>777</mn><mtext> </mtext><mn>216</mn></mrow><mrow><mn>72</mn><mtext> </mtext><mn>000</mn><mtext> </mtext><mn>000</mn></mrow></mfrac><mo>≈</mo><mn>0.233</mn><mtext> s</mtext></mrow><annotation encoding="application/x-tex">T_{max} = \frac{16\,777\,216}{72\,000\,000} \approx 0.233\text{ s}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.13889em;">T</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.1389em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">ma</span><span class="mord mathnormal mtight">x</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.0074em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3214em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">72</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">16</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">777</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">216</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">0.233</span><span class="mord text"><span class="mord"> s</span></span></span></span></span></span></p>
-<p>所以 SysTick 天生做不了&quot;一次等 1 秒&quot;——<code>HAL_Delay(1000)</code> 是靠<strong>累计 1000 次 1ms 中断</strong>实现的。同理，想做 500ms 的&quot;一次定时&quot;，只能让中断记数（<code>if (++n &gt;= 500)</code>），不能改 <code>LOAD</code>。</p>
+<p>所以 SysTick 天生做不了&quot;一次等 1 秒&quot;——<code>HAL_Delay(1000)</code> 是靠<strong>累计 1001 次 1ms 中断</strong>实现的（<code>HAL_Delay(n)</code> 实际等 n+1 个 tick）。同理，想做 500ms 的&quot;一次定时&quot;，只能让中断记数（<code>if (++n &gt;= 500)</code>），不能改 <code>LOAD</code>。</p>
 <p><code>HAL_Init()</code> 里那几行配置，写成寄存器就是：</p>
 <pre><code class="language-c">/* HAL_SYSTICK_Config(SystemCoreClock / 1000) 的等价代码 */
 SysTick-&gt;LOAD = 72000 - 1;                    /* 0xE000_E014：72000 个周期 = 1ms */
@@ -219,7 +219,7 @@ SCB-&gt;SHP[11] = (uint8_t)(15U &lt;&lt; 4);           /* SysTick_IRQn = -1，�
 <h2 id="sec-2">2. HAL 在 <code>HAL_Init()</code> 里做了什么</h2>
 <pre><code class="language-text">HAL_Init()                                          /* Core/Src/main.c 第一句，CubeMX 生成 */
   └─ HAL_InitTick(TICK_INT_PRIORITY)                /* Drivers/.../stm32f1xx_hal.c */
-       ├─ HAL_SYSTICK_Config(SystemCoreClock / 1000)  /* stm32f1xx_hal_cortex.c，配 LOAD = 71999 */
+       ├─ HAL_SYSTICK_Config(SystemCoreClock / 1000)  /* stm32f1xx_hal_cortex.c；此时还是 8MHz → LOAD = 7999 */
        └─ HAL_NVIC_SetPriority(SysTick_IRQn, 15, 0)   /* 优先级设为最低 */
 </code></pre>
 <p>注意这不是能编译的 C 代码，只是一棵&quot;谁调用谁&quot;的树。真正的实现分散在三个地方：</p>
@@ -282,7 +282,7 @@ void HAL_Delay(uint32_t Delay)
 <p>逐句看：</p>
 <ul>
 <li><code>tickstart = HAL_GetTick()</code>：把&quot;开始等&quot;的时刻存下来，后面只比较差值，不关心绝对时间。</li>
-<li><code>wait += uwTickFreq</code>：<code>uwTickFreq</code> 是 tick 的步长，默认 1。这句保证 <code>HAL_Delay(0)</code> 也至少等 1ms——否则传 0 会立刻返回，某些驱动会因此抢跑。把它去掉，<code>HAL_Delay(0)</code> 就变成&quot;不等&quot;，一般看不出问题，但库作者的防御就没了。</li>
+<li><code>wait += uwTickFreq</code>：<code>uwTickFreq</code> 是 tick 的步长，默认 1。这句保证 <code>HAL_Delay(0)</code> 也至少等到下一个 tick（0~1ms），而不是立刻返回；<code>HAL_Delay(n)</code> 因此实际等 n+1 个 tick。把它去掉，<code>HAL_Delay(0)</code> 就变成&quot;不等&quot;，一般看不出问题，但库作者的防御就没了。</li>
 <li><code>while ((HAL_GetTick() - tickstart) &lt; wait)</code>：<strong>忙等</strong>。CPU 在这里反复读 <code>uwTick</code>，一直读到差值够为止。</li>
 </ul>
 <p><strong>为什么不用 <code>for (i = 0; i &lt; 100000; i++);</code> 这种软件延时</strong>：一是编译器开着优化会直接把空循环删掉，时间变成 0；二是循环次数和主频、编译优化等级强绑定，换块板或改 <code>-O2</code> 就完全不准。</p>
@@ -385,7 +385,7 @@ void Error_Handler(void)
 <ul>
 <li><code>500</code>：想要的周期（ms）。写 1000 就是 1 秒闪一次；写 0 会变成&quot;每圈都翻&quot;，灯看起来是常亮半亮——不是代码错，是逻辑变成了高频翻转。</li>
 <li><code>&gt;= 500</code> 而不是 <code>== 500</code>：主循环一圈可能跨过正好等于 500 的那一刻，用 <code>==</code> 会漏过去，之后再也等不到，任务&quot;卡死&quot;。<code>&gt;=</code> 越过一点也算到。</li>
-<li><code>last_led</code> 初值 0：上电后 <code>HAL_GetTick()</code> 远大于 500，所以第一圈就立刻翻转一次，符合&quot;上电即开始&quot;的直觉。</li>
+<li><code>last_led</code> 初值 0：上电时 <code>uwTick</code> 从 0 起算，初始化只过了几毫秒，所以第一圈 <code>HAL_GetTick()</code> 远小于 500，第一次翻转发生在约 500ms 后。想上电立刻翻转，应写 <code>last_led = HAL_GetTick() - 500;</code>。</li>
 <li>用 <code>static</code> 修饰：变量要跨循环保留值，放函数外或加 <code>static</code> 都行；写成局部变量每次进函数就归零，永远等不到。</li>
 <li>这里的 <code>while (1)</code> 由 CubeMX 生成，你只往 <code>USER CODE BEGIN 3</code> 里塞逻辑，重新生成代码不会被覆盖。</li>
 </ul>
@@ -393,14 +393,13 @@ void Error_Handler(void)
 <p>写成 <code>HAL_GetTick() &gt; last_led + 500</code> 也有同样效果，但有两个隐患：</p>
 <ol>
 <li><strong>溢出</strong>：<code>uwTick</code> 是 32 位无符号数，约 49.7 天溢出归零。归零瞬间 <code>now</code> 变成 0，而 <code>last + 500</code> 可能仍是接近 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mn>2</mn><mn>32</mn></msup></mrow><annotation encoding="application/x-tex">2^{32}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8141em;"></span><span class="mord"><span class="mord">2</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8141em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">32</span></span></span></span></span></span></span></span></span></span></span></span> 的大数；如果 <code>last</code> 离回绕超过 500ms，<code>now &gt; last + 500</code> 会一直为假，最长要等将近 49.7 天才会再次成立。即使没这么极端，也会漏触发一次。</li>
-<li><strong>编译器优化</strong>：某些情况下 <code>last + 500</code> 的计算可能有问题。</li>
 </ol>
 <p>而 <code>HAL_GetTick() - last &gt;= 500</code> 是<strong>无符号减法</strong>，靠模运算自动正确：</p>
-<p>举个 8 位数的例子（原理同 32 位）：</p>
+<p>举个 8 位数的例子（原理同 32 位；间隔取 50，因为 500 装不进 8 位）：</p>
 <ul>
 <li><code>last = 250</code>，<code>now = 10</code>（已溢出绕回）</li>
 <li><code>now - last = 10 - 250</code>，8 位无符号下等于 <code>-240 mod 256 = 16</code></li>
-<li>16 &lt; 500？不，但按 8 位算 500 也不合理……</li>
+<li>16 &lt; 50 → 判定&quot;还没到 50&quot;，而真实经过正是 16ms，一致。</li>
 </ul>
 <p>用 32 位实际数据：</p>
 <ul>
@@ -1067,7 +1066,7 @@ void Error_Handler(void)
 <p><strong>为什么 <code>g_beat</code> 用 <code>volatile</code></strong>：它在 <code>app_tasks.c</code> 的定时逻辑里改、在调试器/Live Expressions 里读，编译器不能把它优化进寄存器，否则你看到的永远是旧值。</p>
 <p><strong>为什么短按清零放在 <code>Task_Key</code> 里</strong>：<code>Key_Scan()</code> 只报告&quot;发生了按下&quot;，&quot;按下要干什么&quot;是业务，属于 <code>app_tasks.c</code>。以后加&quot;长按重置所有状态&quot;，只改这一个函数。</p>
 <p><strong>哪些没写</strong>：<code>SysTick_Handler()</code> 在 <code>Core/Src/stm32f1xx_it.c</code>（内容只有 <code>HAL_IncTick()</code>），<code>HAL_Init()</code> 里的 1ms 配置也都由 CubeMX 生成；<code>APP_SCHED_MAX</code> 之外的动态增删、优先级、栈隔离都没有——那是 FreeRTOS 的活。</p>
-<p><strong>验收对照</strong>：Live Expressions 里同时放 <code>g_beat</code>、<code>uwTick</code>、<code>GPIOA-&gt;IDR</code> 的第 0 位；按住按键时第 0 位变 0，松手瞬间 <code>g_beat</code> 归零，而闪灯节奏完全不受影响。</p>
+<p><strong>验收对照</strong>：Live Expressions 里同时放 <code>g_beat</code>、<code>uwTick</code>、<code>GPIOA-&gt;IDR</code> 的第 0 位；按住按键时第 0 位变 0，按下约 20ms（两次采样确认）后 <code>g_beat</code> 归零，按住期间保持 0，松手后重新累加，而闪灯节奏完全不受影响。</p>
 </section>
 <h2 id="sec-7">代码逐行讲：每个函数改了哪个寄存器</h2>
 <p>先看总表（顺序就是上电后实际执行的顺序），再逐条拆：</p>

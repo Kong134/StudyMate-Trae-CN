@@ -180,7 +180,7 @@ PA13 和 PA14 就是 SWD 的两根线。如果 Debug 选 `No Debug`，CubeMX 会
 | SYSCLK | 72 MHz | 系统时钟 |
 | AHB 预分频 | /1 → 72 MHz | 内核、内存、DMA |
 | APB1 预分频 | /2 → 36 MHz | 低速外设（上限 36MHz，不能改） |
-| APB2 预分频 | /1 → 72 MHz | 高速外设（GPIO、USART1、ADC） |
+| APB2 预分频 | /1 → 72 MHz | 高速外设（GPIO、USART1）；ADC 还要经 `RCC_CFGR.ADCPRE` 再分频，上限 14MHz（CubeMX 选 /6 = 12MHz） |
 
 ::: note APB1 为什么必须 /2
 F103 规定 APB1 最高只能 36MHz，而系统要跑到 72MHz，所以只能二分频。这是硬约束，配成 /1 会直接报错。
@@ -198,7 +198,7 @@ F103 规定 APB1 最高只能 36MHz，而系统要跑到 72MHz，所以只能二
 | --- | --- | --- |
 | GPIO output level | **Low** | 蓝板 LED 是"阳极接 3.3V、阴极接 PC13"，**低电平才亮**。选 Low 表示初始化完成后立刻点亮 |
 | GPIO mode | **Output Push Pull**（推挽） | 推挽能主动输出高和低。开漏（Open Drain）只能主动拉低，不能主动输出高；对蓝板这种低电平点亮的 LED 也能用（它只负责拉低），但推挽更简单、通用 |
-| GPIO Pull-up/Pull-down | **No pull-up and no pull-down** | 推挽输出自带驱动能力，再加内部上下拉是多余的，还会白白多耗电 |
+| GPIO Pull-up/Pull-down | **No pull-up and no pull-down** | F1 在输出模式下内部上下拉是断开的，这个字段不起作用；保持 No pull 即可 |
 | Maximum output speed | **Low** | 速度指电平翻转的最大速率，越快噪声和功耗越大。点个灯 2MHz 都嫌多，选 Low 最干净 |
 
 ::: note 为什么低电平点亮
@@ -319,7 +319,7 @@ void SystemClock_Config(void)
   RCC_ClkInitStruct.APB2CLKDivider = RCC_HCLK_DIV1;            /* APB2 = 72MHz */
   if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_2) != HAL_OK)
   {
-    Error_Handler();        /* 分频配错（比如 APB1 填 DIV1）会进到这里 */
+    Error_Handler();        /* 常见原因：HSE/PLL 起振超时、切不到 PLL；HAL 不校验分频是否超频 */
   }
 }
 
@@ -450,9 +450,9 @@ while (HAL_GetTick() - start < 500) { }  // 空转等它涨到 500
 几个容易改错的地方：
 
 - **`= {0}`**：两个结构体都是栈上的局部变量。不清零，里面就是上一段代码留下的垃圾值，HAL 会把每个字段都读一遍——垃圾值直接变成一个荒唐的分频。表现是"同一份代码偶发跑飞"。
-- **`OscillatorType = RCC_OSCILLATORTYPE_HSE`**：只配 HSE。改成 `HSI`，晶振根本不启动，PLL 没有输入，系统停在 8MHz。
-- **`HSEPredivValue = DIV1`**：F1 的 PLL 输入端有个 2 分频器，是给 8~16MHz 以外的高频晶振用的。8MHz 再二分频，PLL 只能输出 36MHz，所有定时慢一倍。
-- **`APB1CLKDivider = RCC_HCLK_DIV2`**：F103 硬规定 APB1 ≤ 36MHz。改成 `DIV1`，`HAL_RCC_ClockConfig()` 会直接返回 `HAL_ERROR` 进 `Error_Handler()`，程序停住——比悄悄跑飞好查。
+- **`OscillatorType = RCC_OSCILLATORTYPE_HSE`**：只配 HSE。改成 `HSI` 而 `PLLSource` 仍是 HSE 时，`HAL_RCC_OscConfig()` 会因 HSE 没就绪返回错误进 `Error_Handler()`；要真用 HSI，还得把 `PLLSource` 改成 `RCC_PLLSOURCE_HSI_DIV2`。
+- **`HSEPredivValue = DIV1`**：F1 的 PLL 输入端有个 2 分频器，是给 8~16MHz 的晶振用的（HSE>8MHz 时先二分频再进 PLL）。8MHz 再二分频，PLL 只能输出 36MHz，所有定时慢一倍。
+- **`APB1CLKDivider = RCC_HCLK_DIV2`**：F103 硬规定 APB1 ≤ 36MHz。改成 `DIV1` 时 HAL 不会报错（它只校验枚举值），PCLK1 会跑到 72MHz 超规格，外设可能异常；CubeMX 在生成阶段就会拦住。
 - **`FLASH_LATENCY_2`**：72MHz 下 Flash 来不及每个周期吐一条指令，必须等 2 个周期。填 `0` 会读到错指令（上电就 HardFault）；填 `3` 只是稍慢。CubeMX 按主频自动算，手改主频后要回头看这个数字。
 
 为什么不自己写寄存器？等效的手写流程是这样（**了解即可，不要放进工程**）：
@@ -463,13 +463,16 @@ while (HAL_GetTick() - start < 500) { }  // 空转等它涨到 500
 /* 手写 RCC 的等效流程，仅供对比，不参与编译 */
 RCC->CR   |= RCC_CR_HSEON;                          // 开 HSE
 while (!(RCC->CR & RCC_CR_HSERDY)) { }              // 死等：晶振坏了永远卡在这
+FLASH->ACR |= FLASH_ACR_LATENCY_2;                  // 72MHz 要 2 个等待周期（预取 HAL_Init 已开）
 RCC->CFGR |= RCC_CFGR_PLLSRC | RCC_CFGR_PLLMULL9;
 RCC->CR   |= RCC_CR_PLLON;
 while (!(RCC->CR & RCC_CR_PLLRDY)) { }
+RCC->CFGR |= RCC_CFGR_HPRE_DIV1 | RCC_CFGR_PPRE1_DIV2 | RCC_CFGR_PPRE2_DIV1;
 RCC->CFGR |= RCC_CFGR_SW_PLL;                       // 切 SYSCLK 到 PLL
+while ((RCC->CFGR & RCC_CFGR_SWS) != RCC_CFGR_SWS_PLL) { }  // 等切换真正完成
 ```
 
-它更短、更快（少几次函数调用），代价是：没有超时保护（`while` 死等，晶振虚焊就永久卡死，连报错的机会都没有）、没有可读性（`RCC_CFGR` 第 22 位是啥得查手册）、换芯片要全部重写。HAL 多做的正是"检查 `HSERDY` 超时、返回 `HAL_ERROR`"——恰恰是出问题时唯一能给你线索的部分。省那几百纳秒，点灯场景毫无意义。
+它更短、更快（少几次函数调用），代价是：没有超时保护（`while` 死等，晶振虚焊就永久卡死，连报错的机会都没有）、没有可读性（`RCC_CFGR` 第 22 位是啥得查手册）、换芯片要全部重写。HAL 多做的正是"检查 `HSERDY` 超时、返回 `HAL_TIMEOUT`"——恰恰是出问题时唯一能给你线索的部分。省那几百纳秒，点灯场景毫无意义。
 
 还有一部分代码你**找不到、也不用写**：
 
@@ -478,12 +481,12 @@ RCC->CFGR |= RCC_CFGR_SW_PLL;                       // 切 SYSCLK 到 PLL
 - **栈和堆的大小**在 `startup_stm32f103xb.s`：`Stack_Size = 0x400`（1KB）、`Heap_Size = 0x200`（512B）。这个汇编文件由 CubeMX 按芯片型号带进来，不用手写。但要知道 1KB 很小：函数里开 `uint8_t buf[1500]` 局部数组就会踩穿栈，现象是"一进函数就 HardFault"，而编译完全不报错。
 
 ::: warn 一个非常经典的现象：程序慢了大约 9 倍
-如果晶振没起振（虚焊、负载电容不对、或者你根本没焊晶振），`HAL_RCC_OscConfig()` 会返回 `HAL_ERROR`。
+如果晶振没起振（虚焊、负载电容不对、或者你根本没焊晶振），`HAL_RCC_OscConfig()` 会返回 `HAL_TIMEOUT`（非 `HAL_OK`）。
 
 **结果取决于代码有没有检查返回值**：
 
 - 本课的 `SystemClock_Config()` 检查了返回值，失败会调用 `Error_Handler()`，程序停在 `__disable_irq()` + 死循环里，现象是**灯完全不闪**。
-- 只有不检查返回值、继续往下跑的工程，才会回落到内部 HSI 8MHz，表现为所有定时慢约 9 倍。
+- 只有不检查返回值、继续往下跑的工程，才会停在内部 HSI 8MHz，表现为 CPU 和定时器慢约 9 倍（串口波特率由 HAL 按实际 PCLK 现算，可能反而正常，但 CPU 处理慢了容易丢数据）。
 
 字幕第 13 集里作者遇到的是后一种：他画的板子把晶振两个脚焊短路了，定时器定 1 秒实际过了约 9 秒。
 
@@ -546,7 +549,7 @@ void MX_GPIO_Init(void)
 这段没有时钟配置那种"仪式感"，但每个字段的坑一点没少：
 
 - **`Mode = GPIO_MODE_OUTPUT_PP`**：写成 `GPIO_MODE_OUTPUT_OD`（开漏）也不报错。对蓝板这种"3.3V→电阻→LED→PC13"的低电平点亮接法，开漏其实也能点亮，因为它能拉低（灌电流）；它不能用于"LED 接 GND、需要引脚输出高"的拉电流接法。这里选推挽是为了简单、通用。写成 `GPIO_MODE_INPUT` 更常见，现象是"写什么都不变"，因为你把输入脚当输出用，写 `ODR` 根本不影响引脚。
-- **`Pull = GPIO_NOPULL`**：推挽输出自己有驱动能力，配上下拉纯属多余。选 `PULLUP` 不会坏，只是白白多一条 40kΩ 到 3.3V 的通路。
+- **`Pull = GPIO_NOPULL`**：F1 在输出模式下内部上下拉是断开的，这个字段不起作用；选 `PULLUP` 不会接通 40kΩ 电阻，也不会多耗电，保持 No pull 即可。
 - **`Speed = GPIO_SPEED_FREQ_LOW`**：这是"最大翻转速率"，不是"电流大小"。选 Low 只是边沿更缓、干扰更小，不影响能不能点亮。
 - **为什么只赋 4 个字段**：F1 的 `GPIO_InitTypeDef` 就 `Pin / Mode / Pull / Speed` 四项。你在 F4 教程里看到的 `Alternate` 字段是 F4 才有的，不是 CubeMX 漏生成。
 
@@ -652,7 +655,7 @@ void Error_Handler(void)
 
 为什么用 `TogglePin` 而不是"先写 RESET 再写 SET"：Toggle 只要一句，不用知道当前状态；两句 Write 要自己记"上次是亮还是灭"，中途被中断打断就可能记错。`TogglePin` 的**语义**是翻转，等价于异或；F1 HAL 的实现是先读 `ODR` 判断当前位，再向 `BSRR` 写复位/置位，不是 `GPIOx->ODR ^= GPIO_PIN_13` 这种读-改-写回 `ODR` 的写法。
 
-为什么不在 `while(1)` 里写 `for` 循环闪 10 次：`for (int i = 0; i < 10; i++) { Toggle; Delay(500); }` 也能闪，但闪完循环结束，`main()` 会一路执行到函数末尾——Cortex-M 的 `main()` 一旦 `return`，会跳到未定义地址，通常直接 HardFault。`while(1)` 不是装饰，是"main 永不返回"的约定。
+为什么不在 `while(1)` 里写 `for` 循环闪 10 次：`for (int i = 0; i < 10; i++) { Toggle; Delay(500); }` 也能闪，但闪完循环结束，`main()` 会一路执行到函数末尾——`main()` 返回后没有合法的返回路径，CubeIDE 启动文件在 `bl main` 之后是 `bx lr`（跳回自身）或 `b .`，通常就卡死在启动代码里，行为不可依赖。`while(1)` 不是装饰，是"main 永不返回"的约定。
 
 为什么不把 `HAL_Delay` 换成空 `for` 循环：`for (volatile int i = 0; i < 100000; i++);` 看着"不依赖中断"，但编译器一优化、主频一改，延时就全变，而且你根本不知道等了多少微秒。`HAL_Delay` 的单位明确是毫秒，代价是靠 SysTick 中断驱动——所以**不能在中断函数里调用它**，原因见上面 `HAL_Init()` 的 note。
 
@@ -713,10 +716,10 @@ while (!(RCC->CR & RCC_CR_PLLRDY)) { /* 等锁定，超时则返回 HAL_ERROR */
 
 ### `HAL_RCC_ClockConfig()`
 
-- **做什么**：写 AHB/APB1/APB2 分频 → 写 Flash 等待周期 → 把 `SW` 切成 PLL → 等 `SWS` 跟上 → 重算 `SystemCoreClock` → 重配 SysTick。
+- **做什么**：要提频时先写 Flash 等待周期 → 写 AHB/APB1/APB2 分频 → 把 `SW` 切成 PLL → 等 `SWS` 跟上 → 重算 `SystemCoreClock` → 重配 SysTick。
 - **对应寄存器**：`RCC->CFGR`（HPRE/PPRE1/PPRE2/SW）、`FLASH->ACR`（LATENCY）、`SysTick->LOAD`。
-- **为什么这么写**：改分频和改时钟源之间有先后约束——如果新分频下当前时钟源会超规格，HAL 会先把 SYSCLK 切回 HSI，再改分频，最后切到 PLL。顺序错了，切换瞬间总线时钟就超频。
-- **写错会怎样**：`APB1CLKDivider` 填 `DIV1`（36MHz 上限被突破），函数直接返回 `HAL_ERROR` 进 `Error_Handler()`，现象是灯完全不闪。
+- **为什么这么写**：先设好等待周期和分频，再切时钟源，切换瞬间才不会读到错指令或让总线超频。F1 的 HAL 没有"先切回 HSI"那一步，它是靠"提频前先加等待周期、先写分频，再切 SW"来保证过渡安全的。
+- **写错会怎样**：`APB1CLKDivider` 填 `DIV1` 时 HAL 不会报错（它只校验枚举值），PCLK1 会跑到 72MHz 超规格，外设可能异常；CubeMX 在生成阶段就会拦住。
 
 ### `__HAL_RCC_GPIOC_CLK_ENABLE()` 与 `HAL_GPIO_Init()`
 

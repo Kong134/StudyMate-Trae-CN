@@ -170,7 +170,7 @@
 </tr>
 <tr>
 <td>4</td>
-<td>加头文件路径：右键工程 → <code>Properties → C/C++ Build → Settings → MCU GCC Compiler</code>（新版叫 <code>MCU/MPU GCC Compiler</code>）→ <code>Include paths</code>，添加 <code>../Hardware</code>、<code>../App</code>。<br>这些路径是<strong>相对 <code>Debug/</code> 构建目录</strong>解析的，所以从 <code>..</code> 开始；别改成 <code>D:\...</code> 这类绝对路径</td>
+<td>加头文件路径：右键工程 → <code>Properties → C/C++ Build → Settings → MCU GCC Compiler</code>（新版叫 <code>MCU/MPU GCC Compiler</code>）→ <code>Include paths</code>，添加 <code>../Hardware</code>、<code>../App</code>（若工程用 <code>Hardware/Inc/*.h</code> 的分层布局，就加 <code>../Hardware/Inc</code>、<code>../App/Inc</code>，路径要和实际放 <code>.h</code> 的目录一一对应）。<br>这些路径是<strong>相对 <code>Debug/</code> 构建目录</strong>解析的，所以从 <code>..</code> 开始；别改成 <code>D:\...</code> 这类绝对路径</td>
 </tr>
 <tr>
 <td>5</td>
@@ -337,7 +337,7 @@ LED_Init();              /* 4. 你的驱动 */
 /* 全局变量、函数原型 */    /* 初始化之后、主循环之前 */   /* while(1) 里的内容 */
 /* USER CODE END 0 */      /* USER CODE END 2 */      /* USER CODE END WHILE */
 </code></pre>
-<p>还有 <code>USER CODE BEGIN 1</code>（<code>main</code> 开头）和 <code>USER CODE BEGIN 3</code>（IPCC，F1 用不到）。</p>
+<p>还有 <code>USER CODE BEGIN 1</code>（<code>main</code> 开头、<code>HAL_Init</code> 之前）和 <code>USER CODE BEGIN 3</code>（<code>while(1)</code> 循环体末尾，放每轮循环执行的代码）。</p>
 <p><strong>写在 <code>USER CODE</code> 区外面的代码会被覆盖</strong>。所以规矩是：</p>
 <ul>
 <li>所有自己写的东西，要么放进 <code>USER CODE</code> 区，要么<strong>放到 <code>Hardware\</code>、<code>App\</code> 的独立文件里</strong>；</li>
@@ -458,7 +458,7 @@ LED_Init();              /* 4. 你的驱动 */
 <ol>
 <li>右键 <code>Hardware</code> 文件夹 → New → Source File，写 <code>led.c</code>；</li>
 <li>同样方式建 <code>led.h</code>；</li>
-<li>Properties → Include paths 加 <code>../Hardware</code>（<strong>最容易漏</strong>）；</li>
+<li>Properties → Include paths 加 <code>../Hardware</code>（分层布局则是 <code>../Hardware/Inc</code>，<strong>最容易漏</strong>）；</li>
 <li><code>Ctrl+B</code> 编译。</li>
 </ol>
 <p>CubeIDE 不需要&quot;把文件加进组&quot;，这是和 Keil 最大的不同。</p>

@@ -396,7 +396,7 @@
 <td>推挽输出 50MHz（低电平亮）</td>
 </tr>
 </tbody></table>
-<p>EXTI 这条链还多两个寄存器：<strong>哪根线接哪个端口</strong>在 <code>AFIO-&gt;EXTICR[0]</code>（bit3:0 = 0b0011 表示 EXTI0 来自 PB，bit7:4 同理给 EXTI1），<strong>使能和边沿</strong>在 <code>EXTI-&gt;IMR</code>（bit0/bit1）和 <code>EXTI-&gt;FTSR</code>（下降沿）。</p>
+<p>EXTI 这条链还多两个寄存器：<strong>哪根线接哪个端口</strong>在 <code>AFIO-&gt;EXTICR[0]</code>（bit3:0 = <code>0b0001</code> 表示 EXTI0 来自 PB，<code>0000</code>=PA、<code>0001</code>=PB、<code>0010</code>=PC、<code>0011</code>=PD；bit7:4 同理给 EXTI1），<strong>使能和边沿</strong>在 <code>EXTI-&gt;IMR</code>（bit0/bit1）和 <code>EXTI-&gt;FTSR</code>（下降沿）。</p>
 <p><strong>② ADC1：12 位、单通道、软件触发</strong></p>
 <table>
 <thead>
@@ -614,7 +614,7 @@ USART1 RXNE → 环形缓冲 → 一整行 ────────┤
 <tr>
 <td>上报</td>
 <td>1s</td>
-<td>8 字节 ≈ 0.7ms</td>
+<td>11 字节 ≈ 0.95ms</td>
 <td>阻塞（轮询发送）</td>
 </tr>
 <tr>
@@ -825,10 +825,11 @@ void App_TestCmd(const char *cmd)
         BSP_OledRefresh();
         BSP_UartPrintf(&quot;oled: pattern drawn\r\n&quot;);
     } else if (strcmp(cmd, &quot;adc&quot;) == 0) {
-        BSP_UartPrintf(&quot;adc: mv=%u t=%d.%d\r\n&quot;,
+        int16_t t = BSP_AdcReadTempC10();
+        int16_t a = (t &lt; 0) ? (int16_t)(-t) : t;
+        BSP_UartPrintf(&quot;adc: mv=%u t=%s%d.%d\r\n&quot;,
                        (unsigned)BSP_AdcReadMv(),
-                       (int)(BSP_AdcReadTempC10() / 10),
-                       (int)(BSP_AdcReadTempC10() % 10));
+                       (t &lt; 0) ? &quot;-&quot; : &quot;&quot;, (int)(a / 10), (int)(a % 10));
     } else if (strcmp(cmd, &quot;beep&quot;) == 0) {
         BSP_BuzzerBeep(200);
         BSP_UartPrintf(&quot;beep: 200ms done\r\n&quot;);
@@ -870,7 +871,7 @@ void App_TestCmd(const char *cmd)
 <tr>
 <td>跑几分钟就死机</td>
 <td>栈溢出 / 环形缓冲区越界</td>
-<td>开 <code>configCHECK_FOR_STACK_OVERFLOW</code>，检查数组下标</td>
+<td>用调试器看 MSP 最低值或填 <code>0xA5</code> 哨兵检查栈用量，检查数组下标</td>
 </tr>
 <tr>
 <td>按键偶尔连跳两页</td>
@@ -1822,10 +1823,11 @@ void App_TestCmd(const char *cmd)
         BSP_OledRefresh();
         BSP_UartPrintf(&quot;oled: pattern drawn\r\n&quot;);
     } else if (strcmp(cmd, &quot;adc&quot;) == 0) {
-        BSP_UartPrintf(&quot;adc: mv=%u t=%d.%d\r\n&quot;,
+        int16_t t = BSP_AdcReadTempC10();
+        int16_t a = (t &lt; 0) ? (int16_t)(-t) : t;
+        BSP_UartPrintf(&quot;adc: mv=%u t=%s%d.%d\r\n&quot;,
                        (unsigned)BSP_AdcReadMv(),
-                       (int)(BSP_AdcReadTempC10() / 10),
-                       (int)(BSP_AdcReadTempC10() % 10));
+                       (t &lt; 0) ? &quot;-&quot; : &quot;&quot;, (int)(a / 10), (int)(a % 10));
     } else if (strcmp(cmd, &quot;beep&quot;) == 0) {
         BSP_BuzzerBeep(200);
         BSP_UartPrintf(&quot;beep: 200ms done\r\n&quot;);
@@ -2125,7 +2127,7 @@ void EXTI1_IRQHandler(void)
 <h3>9.6 为什么这么拆 / 没写的是什么</h3>
 <p><strong>为什么 <code>main.c</code> 只有二十行有效代码</strong>：<code>main</code> 是&quot;上电说明书&quot;，顺序固定、不该有业务。<code>App_Init()</code> 把外设和参数准备好，<code>App_Loop()</code> 每次只跑一圈非阻塞检查，任何模块出问题都能靠 <code>App_TestCmd()</code> 单独定位。</p>
 <p><strong>为什么按键走 EXTI 却还要在主循环读电平</strong>：EXTI 只负责把 CPU 从&quot;没事干&quot;里叫醒并置标志；真判断按没按、是不是抖动，要等 20ms 后读稳定电平。若直接在中断里翻页，抖动会让一次按下跳两页（第 7 节表格里的典型现象）。</p>
-<p><strong>为什么参数改动不立即写 Flash</strong>：页擦除要几十毫秒且磨损有限，按键连加时每按一次都写会把页写坏。所以 <code>app_page.c</code> 只置 <code>dirty</code>，<code>App_Loop()</code> 每圈检查一次——真被连续按也只写最后一次。</p>
+<p><strong>为什么参数改动不立即写 Flash</strong>：页擦除要几十毫秒且磨损有限，中断里写会把整个系统卡住。所以 <code>app_page.c</code> 只置 <code>dirty</code>，<code>App_Loop()</code> 每圈检查一次——最多延迟一圈（约 10ms）再写。注意：当前实现按键连加时<strong>每按一次仍会写一次</strong>（只是不在中断里写）；想真正合并成&quot;停手后只写最后一次&quot;，要让 <code>dirty</code> 后等 500ms 无新按键再落盘。</p>
 <p><strong>为什么用 CRC16 + magic 而不是只存结构体</strong>：写一半断电时 magic 可能已经写进去了，只有覆盖整段数据的 CRC 才能发现&quot;半成品&quot;，读出来回退默认值。</p>
 <p><strong>哪些没写、默认值是多少</strong>：<code>gpio.c</code> 里 PB0/PB1 是上拉输入 + 下降沿 EXTI、NVIC 优先级 4；<code>i2c.c</code> 是 400kHz、7 位地址；<code>adc.c</code> 是 ADC1_IN0、12 位、采样时间 55.5 周期、ADC 时钟 12MHz（由 <code>HAL_RCCEx_PeriphCLKConfig</code> 配 6 分频）；<code>usart.c</code> 是 115200-8-N-1 并开启 RXNE 中断；<code>system_stm32f1xx.c</code> 决定 <code>SystemInit</code> 的时钟和 <code>VECT_TAB_OFFSET</code>（本课为 0）。这些默认值任一配错，现象分别是：按键没反应、OLED 无应答、温度跳变、串口乱码。启动文件、链接脚本、<code>Drivers/</code> 全部由 CubeMX 生成，不要手改。</p>
 </section>
@@ -2236,7 +2238,7 @@ GPIOB-&gt;CRL = (GPIOB-&gt;CRL &amp; ~(0xFU &lt;&lt; 20)) | (0x3U &lt;&lt; 20);
 /* PB0 上拉输入 + EXTI0 来自端口 B */
 GPIOB-&gt;CRL = (GPIOB-&gt;CRL &amp; ~(0xFU &lt;&lt; 0)) | (0x8U &lt;&lt; 0);
 GPIOB-&gt;ODR |= GPIO_PIN_0;                 /* ODR 写 1 = 上拉 */
-AFIO-&gt;EXTICR[0] = (AFIO-&gt;EXTICR[0] &amp; ~0xFU) | 0x3U;
+AFIO-&gt;EXTICR[0] = (AFIO-&gt;EXTICR[0] &amp; ~0xFU) | 0x1U;   /* 0b0001 = EXTI0 来自 PB */
 EXTI-&gt;IMR  |= 0x1U;                       /* 开 EXTI0 */
 EXTI-&gt;FTSR |= 0x1U;                       /* 下降沿触发 */
 </code></pre>
@@ -2244,7 +2246,7 @@ EXTI-&gt;FTSR |= 0x1U;                       /* 下降沿触发 */
 <li>做什么：8 个引脚各写 4 位；按键那条线再配 AFIO 映射和 EXTI 边沿。</li>
 <li>寄存器：<code>GPIOx-&gt;CRL/CRH</code>、<code>GPIOB-&gt;ODR</code>、<code>AFIO-&gt;EXTICR[0]</code>、<code>EXTI-&gt;IMR/FTSR</code>。</li>
 <li>为什么上拉要靠 <code>ODR</code>：F1 没有独立的上/下拉寄存器，输入模式下 <code>ODR</code> 那一位当&quot;接上拉还是下拉&quot;的开关。</li>
-<li>写错会怎样：<code>EXTICR</code> 写成 0 → EXTI0 指向 PA0（PA0 是 ADC 脚），按键完全没反应；<code>FTSR</code> 没置 → 只有松开时进中断，消抖逻辑全乱。</li>
+<li>写错会怎样：<code>EXTICR</code> 写成 0 → EXTI0 指向 PA0（PA0 是 ADC 脚），写成 <code>0x3</code> → 指向不存在的 PD0，按键都完全没反应；<code>FTSR</code> 没置 → 只有松开时进中断，消抖逻辑全乱。</li>
 </ul>
 <h3>第 3 句：<code>BSP_AdcInit()</code> → <code>HAL_ADCEx_Calibration_Start(&amp;hadc1)</code></h3>
 <pre><code class="language-c">ADC1-&gt;CR2 |= ADC_CR2_RSTCAL;               /* 复位校准寄存器 */
@@ -2289,7 +2291,7 @@ OledData(s_buf[p], OLED_WIDTH);   /* 0x40 + 128 字节显存 */
 <li>做什么：逐页设好写入位置，再把 128 字节显存一次性推过去。</li>
 <li>寄存器：<code>I2C1-&gt;DR</code>（数据）、<code>SR1.TxE</code>（每字节等一次）。</li>
 <li>为什么先写显存再整屏刷：<code>s_buf</code> 是 RAM 里的 1KB 图像，改字符只改 RAM，刷新才碰 I2C——I2C 慢，不能每个字都刷屏。</li>
-<li>写错会怎样：<code>0x10</code> 那半句漏了 → 列地址高位永远是 0，只有前 16 列被刷新，现象是&quot;屏幕右边一半是旧内容&quot;。</li>
+<li>写错会怎样：<code>0x10</code>/<code>0x00</code> 成对使用是为了把列指针显式复位到 0；漏发且列地址高 4 位残留非 0 值时，整页会写偏，现象是&quot;屏幕内容错位&quot;。</li>
 </ul>
 <h3>第 7 句：<code>HAL_GPIO_EXTI_Callback</code> 与 <code>BSP_KeyScan</code></h3>
 <pre><code class="language-c">void HAL_GPIO_EXTI_Callback(uint16_t pin) { s_exti_flag = 1; }   /* 中断里只置标志 */

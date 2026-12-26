@@ -94,7 +94,7 @@
 <li><strong>HSI（RC 振荡器）</strong>：靠电阻电容充放电产生频率，成本低、启动快（微秒级），但精度只有 <strong>±1%</strong>，而且随温度和电压漂移。</li>
 <li><strong>HSE（石英晶振）</strong>：靠石英的机械谐振，精度可达 <strong>±20ppm</strong>（即 0.002%），温漂极小。代价是要外部元件，启动慢（毫秒级）。</li>
 </ul>
-<p>±1% 是什么概念？115200 波特率下，误差会累积到 1152 bit/s，串口一帧 10 位，收几十个字节就开始出错。所以做通信必须用 HSE。</p>
+<p>±1% 是什么概念？串口每收一个字节都靠起始位下降沿重新对齐，误差<strong>不会跨字节累积</strong>；10 位帧在 16 倍过采样下大约能容忍 ±4% 的时钟偏差，所以常温下 ±1% 往往还能通信。但 HSI 在全温范围的漂移可达约 −2%~+2.5%，已经接近甚至超过帧容限，长期精度也差。做可靠通信、宽温产品必须用 HSE。</p>
 <p>另一个实际影响：HSI 在 −40~85℃ 范围内漂移可能超过 2%，用它做 RTC 一天能差几分钟。</p>
 </section>
 
@@ -356,17 +356,17 @@ APB1 上的外设（I²C、USART2/3、SPI2）本身跑不了那么快，总线�
 <li>写 <code>RCC-&gt;CFGR</code> 的 PLLSRC / PLLXTPRE / PLLMUL；</li>
 <li>写 <code>RCC-&gt;CR</code> 的 PLLON=1，然后等 <code>PLLRDY</code>。</li>
 </ol>
-<p>任一步超时就返回 <code>HAL_ERROR</code>——<strong>这是&quot;晶振坏了&quot;唯一能变成一句人话的地方</strong>。</p>
+<p>任一步超时就返回 <code>HAL_TIMEOUT</code>（非 <code>HAL_OK</code>，<code>HAL_ERROR</code> 留给配置冲突类错误）——<strong>这是&quot;晶振坏了&quot;唯一能变成一句人话的地方</strong>。</p>
 <p><strong>⑤ <code>HAL_RCC_ClockConfig()</code> 内部干了什么</strong></p>
 <p>顺序比 OscConfig 更讲究，因为它要动&quot;正在给 CPU 供血的管子&quot;：</p>
 <ol>
-<li>算出目标分频值；</li>
-<li>如果&quot;新分频下当前时钟源会超规格&quot;，先把 SYSCLK 切到 HSI（72MHz 切 72MHz 时这步通常跳过）；</li>
-<li>写 <code>RCC-&gt;CFGR</code> 的 HPRE / PPRE1 / PPRE2；</li>
-<li>写 <code>FLASH-&gt;ACR</code> 的 LATENCY（72MHz 要 2 个等待周期）并打开预取；</li>
+<li>如果要提频，先把 <code>FLASH-&gt;ACR</code> 的 LATENCY 写成新值（72MHz 要 2 个等待周期）；预取位已在 <code>HAL_Init()</code> 里打开，这里不动它；</li>
+<li>按需写 <code>RCC-&gt;CFGR</code> 的 HPRE / PPRE1 / PPRE2 分频；</li>
 <li>写 <code>RCC-&gt;CFGR</code> 的 SW=<code>10</code>，请求切到 PLL；</li>
 <li><strong>循环等 <code>SWS</code> 也变成 <code>10</code></strong>；</li>
-<li>更新全局变量 <code>SystemCoreClock</code>，再调一次 <code>HAL_InitTick()</code> 按新主频重算 SysTick。</li>
+<li>如果是降频，这时再把 LATENCY 改小；</li>
+<li>按 <code>RCC-&gt;CFGR</code> 里的实际分频重新算出 <code>SystemCoreClock</code>；</li>
+<li>调一次 <code>HAL_InitTick()</code> 按新主频重算 SysTick。</li>
 </ol>
 <p><strong>⑥ 为什么第 6 步必须等 <code>SWS</code></strong></p>
 <p><code>SW</code> 只是&quot;我想要&quot;，切换要等 PLL 输出稳定、总线时钟无缝交接，需要几个周期到几十微秒。<code>SWS</code> 才是&quot;现在实际用什么&quot;。</p>
@@ -421,7 +421,7 @@ APB1 上的外设（I²C、USART2/3、SPI2）本身跑不了那么快，总线�
 
 <section class="callout note"><h3 class="callout-title">为什么要设计这个补偿</h3><p>因为定时器需要<strong>高分辨率</strong>。PWM 频率、输入捕获精度都直接取决于定时器时钟。如果 TIM2 只有 36MHz，测一个 1μs 的脉宽就只有 36 个计数，误差太大。</p>
 <p>芯片设计者用这条 ×2 通路，让<strong>所有定时器（不分挂在哪条总线）都拿到 72MHz</strong>，程序员就不用记&quot;这个定时器是 36 还是 72&quot;。</p>
-<p>这对你意味着：<strong>算定时周期时，一律按 72MHz 算</strong>。除非你自己把 APB1 改成 /1（那样定时器就只有 36MHz 了，一般没人这么干）。</p>
+<p>这对你意味着：<strong>算定时周期时，一律按 72MHz 算</strong>。除非你把 AHB 改成 /2、APB1 保持 /1（HCLK=36MHz），定时器才会是 36MHz；单独把 APB1 改成 /1 只会让 PCLK1 超规格到 72MHz，定时器仍是 72MHz。</p>
 </section>
 
 <section class="callout warn"><h3 class="callout-title">前提是&quot;别乱改 CubeMX 的默认分频&quot;</h3><p>这条规则的前提是 APB1 用 /2。如果你为了省电把 APB1 改成 /4（18MHz），定时器就是 36MHz，所有按 72MHz 算的定时都会慢一倍。</p>
@@ -489,7 +489,7 @@ void SystemClock_Config(void)
   RCC_ClkInitStruct.APB2CLKDivider = RCC_HCLK_DIV1;            /* PCLK2 = 72MHz */
   if (HAL_RCC_ClockConfig(&amp;RCC_ClkInitStruct, FLASH_LATENCY_2) != HAL_OK)
   {
-    Error_Handler();                  /* 分频不合法（如 APB1 填 DIV1）会进这里 */
+    Error_Handler();                  /* 常见原因：HSE/PLL 起振超时、切不到 PLL；HAL 不校验分频是否超频 */
   }
 }
 
@@ -519,7 +519,7 @@ void Error_Handler(void)
 <tr>
 <td><code>HSEPredivValue = DIV1</code></td>
 <td>HSE 不分频</td>
-<td>8MHz 已经在 PLL 输入范围（1~25MHz）内，分频会白白降低频率</td>
+<td>8MHz 已经在 PLL 输入范围（4~16MHz）内，分频会白白降低频率</td>
 </tr>
 <tr>
 <td><code>PLLMUL = MUL9</code></td>
@@ -539,7 +539,7 @@ void Error_Handler(void)
 <tr>
 <td><code>APB1CLKDivider = DIV2</code></td>
 <td>36MHz</td>
-<td><strong>强制要求</strong>：APB1 上限 36MHz，配 /1 会报错</td>
+<td>芯片规格要求：APB1 上限 36MHz。配 /1 时 HAL 不校验频率、照写（只校验枚举值），PCLK1 会跑到 72MHz，外设可能异常；CubeMX 在生成阶段会拦住</td>
 </tr>
 <tr>
 <td><code>APB2CLKDivider = DIV1</code></td>
@@ -588,7 +588,7 @@ void Error_Handler(void)
 </tr>
 <tr>
 <td><code>HAL_RCC_ClockConfig(&amp;RCC_ClkInitStruct, FLASH_LATENCY_2)</code></td>
-<td>写三条分频 → 写 Flash 等待 → 切 SW → 等 SWS → 重算 <code>SystemCoreClock</code> → 重配 SysTick</td>
+<td>提频时先写 Flash 等待 → 写三条分频 → 切 SW → 等 SWS → 重算 <code>SystemCoreClock</code> → 重配 SysTick</td>
 <td><code>RCC-&gt;CFGR</code>、<code>FLASH-&gt;ACR</code>、<code>SysTick</code></td>
 </tr>
 <tr>
@@ -662,13 +662,13 @@ RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
 <td><code>APB1CLKDivider = RCC_HCLK_DIV2</code></td>
 <td><code>RCC-&gt;CFGR</code> PPRE1[2:0]</td>
 <td><code>100</code> → 36MHz</td>
-<td>改成 /1：超 36MHz 上限，<code>ClockConfig</code> 直接返回错误</td>
+<td>改成 /1：HAL 不校验上限、照写，PCLK1 变 72MHz 超规格，外设可能异常</td>
 </tr>
 <tr>
 <td><code>APB2CLKDivider = RCC_HCLK_DIV1</code></td>
 <td><code>RCC-&gt;CFGR</code> PPRE2[2:0]</td>
 <td><code>000</code> → 72MHz</td>
-<td>改成 /2：GPIO 变成 36MHz，串口 1 波特率算错</td>
+<td>改成 /2：GPIO 等 APB2 外设变 36MHz；HAL 的串口初始化按实际 PCLK2 重算 BRR，波特率不会错，手写 BRR/按 72MHz 硬编码的代码会错</td>
 </tr>
 </tbody></table>
 <ul>
@@ -689,11 +689,11 @@ RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
 <li><strong>做什么</strong>：两步初始化任一返回非 <code>HAL_OK</code> 就停在这里。</li>
 <li><strong>对应寄存器</strong>：<code>__disable_irq()</code> 置 <code>PRIMASK</code>，屏蔽全部可屏蔽中断。</li>
 <li><strong>为什么这么写</strong>：初始化失败后继续跑，会拿着一个错的时钟去配外设，故障出现在很远的地方，极难定位。</li>
-<li><strong>写错会怎样</strong>：删掉 <code>Error_Handler()</code> 的调用（不检查返回值），HSE 坏了就悄悄回落到 HSI 8MHz，现象是&quot;一切正常，只是慢 9 倍&quot;。</li>
+<li><strong>写错会怎样</strong>：删掉 <code>Error_Handler()</code> 的调用（不检查返回值），HSE 坏了会停在 HSI 8MHz（<code>ClockConfig</code> 等不到 SWS 也会超时返回），现象是 CPU 和定时器全慢 9 倍。</li>
 </ul>
 <hr>
 <h2 id="sec-7">6. HSE 挂了会发生什么</h2>
-<p><code>HAL_RCC_OscConfig()</code> 内部会等待 HSE 起振标志（HSERDY），超时约 100ms 后返回 <code>HAL_ERROR</code>。</p>
+<p><code>HAL_RCC_OscConfig()</code> 内部会等待 HSE 起振标志（HSERDY），超时约 100ms 后返回 <code>HAL_TIMEOUT</code>（非 <code>HAL_OK</code>）。</p>
 <p>此时如果代码里有 <code>Error_Handler()</code>，程序会停在死循环里。CubeMX 默认生成的就是上面那份 <code>main.c</code> 末尾这一段（原型声明在 <code>main.h</code>）：</p>
 <p><strong>文件：<code>Core/Src/main.c</code></strong>（文件末尾，和上一块中的同名函数完全一样）</p>
 <pre><code class="language-c">/* Core/Src/main.c —— 文件末尾 */
@@ -732,8 +732,8 @@ void Error_Handler(void)
 </tr>
 </tbody></table>
 
-<section class="callout warn"><h3 class="callout-title">更阴险的一种：没有 Error_Handler 的工程</h3><p>有些旧工程（或者你自己写的）没检查返回值，HSE 起振失败时<strong>不报错、不崩溃</strong>，PLL 没输入，系统自动用 HSI 8MHz 继续跑。</p>
-<p>现象：一切正常，只是<strong>所有时间慢了 9 倍</strong>。定时 1 秒实际 9 秒，串口全是乱码（波特率也慢了 9 倍）。</p>
+<section class="callout warn"><h3 class="callout-title">更阴险的一种：没有 Error_Handler 的工程</h3><p>有些旧工程（或者你自己写的）没检查返回值。HSE 起振失败时 <code>HAL_RCC_OscConfig()</code> 返回 <code>HAL_TIMEOUT</code>，但程序继续往下调 <code>HAL_RCC_ClockConfig()</code>：它会等 <code>SWS</code> 切到 PLL，等不到再超时返回——<strong>SYSCLK 最终仍停在 HSI 8MHz</strong>（<code>SystemCoreClock</code> 也不会被更新，仍是 8000000）。</p>
+<p>现象：CPU、定时器、延时全部慢 9 倍（定时 1 秒实际 9 秒）。串口波特率由 <code>MX_USART1_UART_Init()</code> 按实际 PCLK2 现算，可能反而正常，但 CPU 处理慢了容易丢数据。不同 HAL 版本下分频寄存器的最终状态可能有差异，不要依赖这种&quot;悄悄回落&quot;。</p>
 <p><strong>排查方法</strong>：调试器里看 <code>SystemCoreClock</code> 变量。正常是 <code>72000000</code>，如果是 <code>8000000</code>，就是 HSE 没起来。</p>
 <p>这个坑参考视频里作者亲身遇到过：他画的板子晶振两脚焊短路，定时器定 1 秒实际 10 秒。</p>
 </section>
@@ -829,7 +829,7 @@ void Error_Handler(void)
 <li><strong>APB1 上限 36MHz</strong>，所以必须 /2；APB2 上限 72MHz。</li>
 <li><strong>定时器时钟有 ×2 补偿</strong>：APB1 分频 ≠1 时，定时器仍得 72MHz。所以算定时一律按 72MHz。</li>
 <li><code>FLASH_LATENCY_2</code> 不能漏，72MHz 下 Flash 需要等待周期。</li>
-<li>HSE 起振失败：有 <code>Error_Handler</code> 就死机；没有就以 HSI 8MHz 跑，<strong>所有时间慢 9 倍</strong>。</li>
+<li>HSE 起振失败：有 <code>Error_Handler</code> 就死机；没有就停在 HSI 8MHz，<strong>CPU 和定时器慢 9 倍</strong>。</li>
 <li>判断时钟是否正常：看 <code>SystemCoreClock</code> 是否为 <code>72000000</code>。</li>
 </ul>
 

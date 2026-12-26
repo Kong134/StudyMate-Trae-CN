@@ -115,7 +115,7 @@
   sConfigOC.OCMode     = TIM_OCMODE_PWM1;         /* PWM 模式 1 */
   sConfigOC.Pulse      = 0;                       /* 上电占空比 0 */
   sConfigOC.OCPolarity = TIM_OCPOLARITY_LOW;      /* 共阳极 LED，低电平点亮 */
-  sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;      /* 关快速模式，否则绕过预装载 */
+  sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;      /* 关快速模式：它只影响触发事件到输出的延迟，本课不用 */
   sConfigOC.OCPreload  = TIM_OC_PRELOAD_ENABLE;   /* CCR 预装载：下个周期才生效 */
   if (HAL_TIM_PWM_ConfigChannel(&amp;htim2, &amp;sConfigOC, TIM_CHANNEL_1) != HAL_OK) { Error_Handler(); }
 
@@ -543,7 +543,7 @@ __HAL_TIM_SET_COMPARE(&amp;htim2, TIM_CHANNEL_1, ccr);                          
 <tr>
 <td>Fast Mode</td>
 <td>Disable</td>
-<td>一般不用，会绕过预装载</td>
+<td>一般不用；它只缩短&quot;外部触发→OC 输出&quot;的延迟，与 CCR 预装载无关</td>
 </tr>
 <tr>
 <td>CH Polarity</td>
@@ -700,7 +700,7 @@ __HAL_TIM_SET_COMPARE(&amp;htim2, TIM_CHANNEL_1, ccr);                          
 <section class="callout project"><h3 class="callout-title">动手项目</h3><p><strong>按键可调的呼吸灯</strong></p>
 <p>在 PA0 外接 LED（共阳极 + 470Ω），实现：</p>
 <ol>
-<li>上电后自动呼吸（亮暗循环，周期约 2 秒）</li>
+<li>上电后自动呼吸（亮暗循环，周期约 1.25 秒）</li>
 <li><strong>短按 PA1 按键</strong>：在&quot;呼吸&quot;和&quot;常亮 50%&quot;之间切换</li>
 <li>切换到常亮时，用 <code>__HAL_TIM_SET_COMPARE</code> 一次性设为 500（ARR=999 时即 50%）</li>
 </ol>
@@ -1080,7 +1080,7 @@ sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;                       /* → CCMR1 �
 <li>做什么：把&quot;频率、模式、极性、初值&quot;填进两个结构体，<strong>本身不碰硬件</strong>。</li>
 <li>寄存器：无。下一句开始的三个 <code>HAL_TIM_*</code> 调用才真正写寄存器。</li>
 <li>为什么分两个结构体：<code>TIM_Base_InitTypeDef</code> 管时基（PSC/ARR/方向），<code>TIM_OC_InitTypeDef</code> 管通道（模式/极性/CCR）。一个定时器有 4 个通道，时基只有一份。</li>
-<li>写错会怎样：<code>Pulse</code> 填 1000（超过 ARR+1 的一半）→ 上电就是 100% 全亮，&quot;呼吸&quot;从最亮开始；<code>OCFastMode</code> 打开 → 绕过预装载，改 <code>CCR</code> 会出毛刺。</li>
+<li>写错会怎样：<code>Pulse</code> 填 1000（超过 ARR+1 的一半）→ 上电就是 100% 全亮，&quot;呼吸&quot;从最亮开始；<code>OCFastMode</code> 打开 → 只是缩短外部触发到输出的延迟，与预装载无关，本课保持 Disable。</li>
 </ul>
 <h3>第 2 句：<code>HAL_TIM_Base_Init()</code> 和 <code>HAL_TIM_PWM_Init()</code> 都在写时基</h3>
 <pre><code class="language-c">/* 两个函数内部都调 TIM_Base_SetConfig()，写入的是同一组寄存器 */

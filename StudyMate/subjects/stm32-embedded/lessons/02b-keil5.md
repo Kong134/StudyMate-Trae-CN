@@ -234,7 +234,7 @@ stm32_keil_led\
 ::: note 文件名里的 md 是什么意思
 `startup_stm32f10x_**md**.s` 的 `md` = medium density（中容量），对应 Flash 64~128KB。F103C8T6 是 64KB，正属于中容量。
 
-选错成 `hd`（大容量 256KB 以上）或 `ld`（小容量 16~32KB）的后果：**中断向量表条数**和可用外设对不上，常见现象是**能编译、能下载、程序跑飞或进 HardFault**。这个坑很隐蔽，因为编译不报错。
+选错成 `hd`（大容量 256KB 以上）或 `ld`（小容量 16~32KB）的后果：启动文件只决定**中断向量表有多少条**（`hd` 是 `md` 的超集，多出的表项不会被触发）。用 `hd` 给 C8T6 一般照样能跑；用 `ld` 且用到表里没有的中断时，向量表缺项会跳到错误地址。真正要配套的是 `STM32F10X_MD` 宏和 `startup_stm32f10x_md.s`，不要混用。
 :::
 
 ### 3.2 新建工程（工程文件放 `Project\`）
@@ -264,7 +264,7 @@ Keil 的 Group 只是**工程窗口里的分类**，跟磁盘目录没有绑定�
 - OK。
 
 ::: warn 为什么只加 3 个而不是"6 个全加"
-`Start\` 里除上面 3 个源文件外，其余是 `.h`（`stm32f10x.h`、`core_cm3.h` 等）。**`.h` 不需要、也不应该挂进组**，挂进去会被当成源文件一起编译，反而可能报重复定义。同理 `Library\` 只加本次用到的 `.c`。
+`Start\` 里除上面 3 个源文件外，其余是 `.h`（`stm32f10x.h`、`core_cm3.h` 等）。**`.h` 不用挂进组**：Keil 只编译 `.c`/`.s`，挂进去的 `.h` 只会在工程树里列出来、不参与编译，但会让分组看起来乱。真正必须挂的是 `.c`，头文件靠 `Include Paths` 找。同理 `Library\` 只加本次用到的 `.c`。
 :::
 
 ::: note 也可以在组上右键 Add Existing Files
@@ -329,9 +329,9 @@ void LED_Off(void) { GPIO_SetBits(GPIOC, GPIO_Pin_13); }     /* 高电平 → �
 void LED_Toggle(void)
 {
     if (GPIO_ReadOutputDataBit(GPIOC, GPIO_Pin_13) != 0)
-        LED_Off();
+        LED_On();      /* 当前是高电平（灭）→ 写低电平点亮 */
     else
-        LED_On();
+        LED_Off();     /* 当前是低电平（亮）→ 写高电平熄灭 */
 }
 ```
 
@@ -599,7 +599,7 @@ Build Time Elapsed: 00:00:03
 | 你要查什么 | 在 `.map` 里搜 | 例子 |
 | --- | --- | --- |
 | 某个函数占多大、放哪 | 函数名 | `LED_Init  0x08000a3c  Section .text` |
-| 栈顶在哪 | `Image$$RW_IRAM1$$ZI$$Limit` | 这个值就是 RAM 用完的位置，栈从它往上长 |
+| 栈顶在哪 | `__initial_sp`（或 `Stack_Mem`） | 栈顶 = `Stack_Mem + Stack_Size`，栈从栈顶**向下**长；`Image$$RW_IRAM1$$ZI$$Limit` 是含栈堆在内的已用 RAM 末端 |
 | Flash 还剩多少 | `Total RO Size` / `Total RW Size` | 和 Build Output 的 `Program Size` 对得上 |
 
 一个常见用法：程序莫名进 HardFault，怀疑栈溢出时，看 `.map` 里的 `Stack_Mem` 大小和 `RW_IRAM1` 位置，确认栈有没有和全局变量"撞车"。
@@ -998,7 +998,7 @@ Command 路径里有空格要加英文引号。
 2. RAM = 12 + 1040 = 1052 B ≈ **1.0KB**（占 20KB 的 5.1%）
 3. 剩余 Flash ≈ 60.6KB，剩余 RAM ≈ 19KB。
 
-你自己的数字会略有差异（编译器版本、优化等级不同），但量级应该一致。如果 RAM 一上来就显示十几 KB，八成是启动文件选错容量档，把栈设得过大。
+你自己的数字会略有差异（编译器版本、优化等级不同），但量级应该一致。如果 RAM 一上来就显示十几 KB，八成是代码里定义了大数组/大缓冲区（RW/ZI 变大）——启动文件的栈默认都是 1KB，换容量档不会把栈改大。
 :::
 
 ::: exercise 练习 4（排错）

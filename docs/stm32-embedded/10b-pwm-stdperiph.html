@@ -79,20 +79,20 @@
 </tr>
 </thead>
 <tbody><tr>
-<td>TIM2/3/4/5/6/7</td>
+<td>TIM2/3/4（TIM5~7 仅大容量型号有）</td>
 <td>APB1（÷2）</td>
 <td>36MHz</td>
 <td><strong>72MHz</strong></td>
 </tr>
 <tr>
-<td>TIM1/TIM8</td>
+<td>TIM1（TIM8 仅大容量型号有）</td>
 <td>APB2（÷1）</td>
 <td>72MHz</td>
 <td>72MHz</td>
 </tr>
 </tbody></table>
 <p>所以公式里写 <strong>72 000 000</strong> 是对的。如果误按 36MHz 算，<code>PSC = 720−1</code> 就会被算成 <code>PSC = 360−1</code>，实际计数频率变成设计的 2 倍，输出频率也跟着翻倍（1kHz 变成 2kHz）——&quot;示波器量出来差 2 倍&quot;多半栽在这里。</p>
-<p>另外记一句：TIM2~TIM5 都是 <strong>16 位</strong>定时器，<code>PSC</code>、<code>ARR</code>、<code>CCR</code> 最大都只能到 65535。</p>
+<p>另外记一句：TIM2<del>TIM5（C8T6 上只有 TIM2</del>TIM4）都是 <strong>16 位</strong>定时器，<code>PSC</code>、<code>ARR</code>、<code>CCR</code> 最大都只能到 65535。</p>
 <h3>2.2 三个寄存器拼出波形：CCMR1、CCER、CCR1</h3>
 <p>定时器把&quot;比较结果&quot;送到引脚，靠的是这三处配置（TIM2 的通道 1）：</p>
 <table>
@@ -430,6 +430,9 @@ TIM2-&gt;CCR1   = 25;              /* 比较值：25% 占空比 */
 <td>s2b 已经建好，直接用</td>
 </tr>
 </tbody></table>
+
+<section class="callout warn"><h3 class="callout-title">本课新用到的库文件：`stm32f10x_tim.c`</h3><p>本课的 <code>TIM_TimeBaseInit</code>、<code>TIM_OC1Init</code>、<code>TIM_SetCompare1</code> 都在 <code>stm32f10x_tim.c</code> 里。若 09b 已经挂过就不用重复加；没有的话右键 <code>Library</code> 组 → <code>Add Existing Files</code> 把它挂进去，否则链接报 <code>Undefined symbol TIM_OC1Init</code>。</p>
+</section>
 
 <section class="callout note"><h3 class="callout-title">`App\` 在哪里</h3><p><code>App\</code> 在 s2b 的目录规范里就有，s3b/s4b 也已经在用。如果您是从 s2b 一路建下来的，直接在里面新建 <code>breath.c/.h</code>；如果工程里还没有这个文件夹，先建 <code>App\</code>，再在魔术棒 <code>Include Paths</code> 里加上 <code>.\App</code>。</p>
 <p>规矩不变：<strong>驱动放 <code>Hardware\</code>，业务放 <code>App\</code></strong>，<code>main.c</code> 始终只有十几行。</p>
@@ -795,7 +798,7 @@ duty += step;           /* 0→1→…→100→99→…→0 */
 <tr>
 <td>波形有，但&quot;亮&quot;的时间段反了</td>
 <td><code>TIM_OCMode_PWM1</code> 写成了 <code>PWM2</code></td>
-<td>PWM2 是&quot;CNT 大于 CCR 才有效&quot;，改回 PWM1</td>
+<td>PWM2 是 <code>CNT ≥ CCR</code> 时有效，改回 PWM1</td>
 </tr>
 <tr>
 <td>一直最亮，不呼吸</td>
@@ -810,7 +813,7 @@ duty += step;           /* 0→1→…→100→99→…→0 */
 <tr>
 <td>频率不对（示波器量出来差 10 倍）</td>
 <td>PSC 或 ARR <strong>少写/多写了一位</strong>（比如 <code>719</code> 写成 <code>71</code>），或误按 36MHz 算</td>
-<td>记住：填进去的值 = 想要的次数 − 1。<strong>少减 1 只差 0.1% 左右，量不出来</strong>，差 10 倍一定是位数或时钟源错了</td>
+<td>记住：填进去的值 = 想要的次数 − 1。<strong>只忘减 PSC 约差 0.14%，忘减 ARR 约差 1%，都量不出来</strong>，差 10 倍一定是位数或时钟源错了</td>
 </tr>
 </tbody></table>
 <hr>

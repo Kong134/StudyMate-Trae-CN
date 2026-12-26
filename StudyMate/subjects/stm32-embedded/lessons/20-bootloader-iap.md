@@ -951,7 +951,7 @@ USB-TTL 选 3.3V 电平；BOOT0 拉高后复位进入 Boot ROM，下载完把 BO
 1. 正常上电，Bootloader 判断无升级请求，**200ms 内**跳到 App，用户无感。
 2. App 收到 `upgrade` 后复位，Bootloader 进入升级模式，串口打印 `"waiting..."`。
 3. 上位机（自己写 Python 或串口助手分包发）发送 30KB 固件，**校验通过后自动跳转**，新功能生效。
-4. 故意传一个 CRC 错误的固件，Bootloader **拒绝跳转**并停在升级模式，重新上电仍是旧 App（或至少不变砖）。
+4. 故意传一个 CRC 错误的固件，Bootloader **拒绝跳转**并停在升级模式（单区方案下旧 App 已被覆盖，需重新传正确固件；要保留旧 App 得做加分项 A/B 双区）。
 5. 升级过程中途拔电，重新上电后 Bootloader 检测到请求仍在/App 无效，停在升级模式等待重传。
 6. 拉高 BOOT0 能救砖。
 
@@ -1393,7 +1393,8 @@ uint32_t IAP_GetWrittenSize(void)
 
 uint8_t IAP_ReceiveAll(uint32_t *fw_size, uint32_t *fw_crc)
 {
-    uint8_t hdr[2], seqb[2], lenb[2], data[PKT_DATA_MAX], crcb[2];
+    uint8_t hdr[2], seqb[2], lenb[2], crcb[2];
+    static uint8_t data[PKT_DATA_MAX];   /* 512B 放静态区：CubeIDE 默认栈只有 1KB，放栈上余量太小 */
 
     for (;;) {
         if (ReadExact(hdr, 2, 5000U) == 0U || hdr[0] != 0xAA || hdr[1] != 0x55) {
@@ -1715,8 +1716,8 @@ void App_UpgradeTick(void)
 {
     uint8_t c;
 
-    /* 每次最多等 10ms，没有字节就返回，不阻塞业务 */
-    if (HAL_UART_Receive(&huart1, &c, 1U, 10U) != HAL_OK) {
+    /* 有字节立刻返回；没有字节最多等 1ms，不阻塞太久 */
+    if (HAL_UART_Receive(&huart1, &c, 1U, 1U) != HAL_OK) {
         return;
     }
 
@@ -1771,8 +1772,7 @@ int main(void)
 
   while (1)
   {
-    App_UpgradeTick();
-    HAL_Delay(10);
+    App_UpgradeTick();     /* 不能加 HAL_Delay(10)：115200 下 1 字节只隔 87µs，等 10ms 会丢字节 */
   }
 }
 
@@ -1812,7 +1812,7 @@ void Error_Handler(void)
 
 **为什么把请求页和状态页分开**：App 只写请求页（1 页），Bootloader 只写状态页（1 页），两者的擦写互不干扰。若共用一页，App 写请求时会把"App 有效标志"一起擦掉，重启后 Bootloader 直接判定无 App。
 
-**为什么 App 用轮询收命令、Bootloader 用阻塞收包**：App 还要跑业务，不能被串口卡住，所以 10ms 超时轮询；Bootloader 在升级模式里除了收包没别的事，阻塞等更简单，也不必开中断和环形缓冲。
+**为什么 App 用轮询收命令、Bootloader 用阻塞收包**：App 还要跑业务，不能被串口卡住，所以主循环里连续轮询（每次最多等 1ms，有字节立刻返回；**中间不能加 `HAL_Delay(10)`**，否则 115200 下 87µs 一个字节会整串丢掉，`upgrade` 永远拼不出来）。更稳的做法是像 s18 那样用 RXNE 中断 + 环形缓冲。Bootloader 在升级模式里除了收包没别的事，阻塞等更简单，也不必开中断和环形缓冲。
 
 **为什么校验用 CRC32 而不是 CRC16**：CRC16 对 50KB 数据的碰撞概率偏高，整包校验用 CRC32 更稳；每包线上传输用 CRC16 够用，两层各司其职。注意上位机脚本必须用同一个反射多项式 `0xEDB88320`、初值 `0xFFFFFFFF`、结果取反。
 
@@ -1839,7 +1839,7 @@ void Error_Handler(void)
 | `JumpToApp()` | 关中断、复位 RCC/外设、设 VTOR、设 MSP、`BLX` | `PRIMASK`、`RCC->CR/CFGR`、`NVIC->ICER/ICPR`、`SCB->VTOR`、`MSP` |
 | `SCB->VTOR = APP_VECT_TAB`（App 侧） | 向量表搬到 `0x08003000` | `SCB->VTOR`（`0xE000ED08`） |
 | `NVIC_SystemReset()`（App 侧） | 置 `SYSRESETREQ`，等复位 | `SCB->AIRCR` bit2 |
-| `App_UpgradeTick()` | 10ms 轮询收 1 字节，拼成命令行 | `USART1->SR/DR` |
+| `App_UpgradeTick()` | 轮询收 1 字节（1ms 超时），拼成命令行 | `USART1->SR/DR` |
 
 ### 第 1 句：`BSP_ReqCheck()` —— 升级请求只是个魔数
 

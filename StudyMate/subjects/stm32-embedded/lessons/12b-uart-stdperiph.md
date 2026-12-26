@@ -19,7 +19,7 @@ duration: 100
 
 - 串口助手一片空白，什么都收不到——TX/RX 没交叉，或者没共地。
 - 收到一堆乱码 `�` ——两边波特率不一致。
-- 只收到第一个字符，后面没了——发送没等 `TXE`，字符被覆盖。
+- 丢字符、只收到头尾个别字符——发送没等 `TXE`，新字符把 `DR` 里的旧值覆盖了。
 - 能发不能收——接收中断没开，或者 NVIC 没配。
 
 ---
@@ -214,6 +214,10 @@ $$\text{USARTDIV} = \frac{72\,000\,000}{16 \times 115200} = 39.0625$$
 | `stm32f10x_it.c` | `User\` | `USART1_IRQHandler` 中断入口 |
 | `main.c` | `User\` | 初始化 + 打印一句 |
 
+::: warn 本课新用到的库文件：`stm32f10x_usart.c`
+本课的 `USART_Init`、`USART_Cmd`、`USART_SendData`、`USART_ITConfig` 都在 `stm32f10x_usart.c` 里。右键 `Library` 组 → `Add Existing Files` 把它挂进去（05b/11b 已挂过的不用重复加），否则编译能过、链接报 `Undefined symbol USART_Init`。
+:::
+
 ::: warn `printf` 需要勾选 MicroLIB
 魔术棒 → `Target` → 勾 **Use MicroLIB**。不勾，程序可能卡在 `printf` 里（半主机模式等待调试器），现象是"发不出、也不跑"。
 :::
@@ -270,7 +274,7 @@ uart_app 层：UART_RxCallback(ch) 把字节攒进 line[]
 四个必须记住的点：
 
 1. **读 `DR` 会自动清 `RXNE`**。`RXNE` 的含义就是"`DR` 里有新数据"，数据被读走，标志自然消失。手动 `USART_ClearFlag` 反而是错的——标志清了但数据还在 `DR` 里，反而容易绕进死循环。
-2. **必须在下一个字节到来前把 `DR` 读走**。115200 下你只有 **87µs**。超时未读，新字节会覆盖 `DR` 并置位 `ORE`（溢出），这个字节就丢了——这是"能收几个字，然后开始乱/丢了"的典型原因。
+2. **必须在下一个字节到来前把 `DR` 读走**。115200 下你只有 **87µs**。超时未读，新来的字节进不了 `DR`（`DR` 保留旧值），硬件置位 `ORE`（溢出），新字节丢失——这是"能收几个字，然后开始乱/丢了"的典型原因。清 `ORE` 的办法是读 `SR` 再读 `DR`。
 3. **`USART_GetITStatus` 和 `USART_GetFlagStatus` 不是一回事**。前者判断"该中断源**使能了** 且 标志置位"，同时读 `CR1` 的 `RXNEIE` 和 `SR` 的 `RXNE`，是中断里该用的；后者只读 `SR`，不管使能位。
 4. **`USART_ITConfig` 和 `NVIC_Init` 两级都要开**。外设级（`CR1.RXNEIE`）决定"外设要不要举手"，内核级（NVIC）决定"CPU 认不认这只手"。只开一级，中断永远进不来。
 
@@ -560,7 +564,7 @@ NVIC->IP[37]  = ...;       /* 抢占 1、子优先级 2 编码进高 4 位 */
 USART1->CR1 |= (1 << 13);   /* UE = 1 */
 ```
 
-`UE = 0` 时外设内部时钟被切断，`BRR`/`CR1` 里很多位写不进去、`SR` 也不动。**参数配完再开 UE**，顺序反了会出现"配了但没生效"。
+`UE = 0` 时收发状态机停着，`SR` 不更新；`BRR`/`CR1`/`CR2` 仍然可以写。**标准做法就是先在 `UE = 0` 时把参数配好，最后再置 `UE`**——`USART_Init()` 正是这么干的；`UE = 1` 之后再改波特率等参数可能产生毛刺或短暂错误帧。
 
 ### 发送函数：`USART1_SendByte`
 
@@ -604,7 +608,7 @@ if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET)   /* CR1.RXNEIE && SR.RXN
 | --- | --- | --- |
 | 一片空白，什么都不收 | TX/RX 没交叉；或代码里没调 `USART1_Init` | 把 PA9 直接短到 PA10 自测（自发自收） |
 | 全是乱码 | 波特率不一致（最常见）；或没共地 | 两边都设 115200 8N1，接上 GND |
-| 只收到第一个字符 | 发送时没等 `TXE` | 检查 `USART1_SendByte` 里的 while |
+| 丢字符、只收到头尾个别字符 | 发送时没等 `TXE`（新字节覆盖 `DR` 旧值） | 检查 `USART1_SendByte` 里的 while |
 | 能发不能收 | `USART_ITConfig` 或 `NVIC_Init` 漏了 | 在 `USART1_IRQHandler` 打断点 |
 | 收到一次后再也收不到 | 中断里没读 `DR`，`RXNE` 一直挂着 | 确认调用了 `USART_ReceiveData` |
 | `printf` 无输出，程序像卡住 | 没勾 Use MicroLIB（半主机等待） | 魔术棒 → Target → 勾 MicroLIB |

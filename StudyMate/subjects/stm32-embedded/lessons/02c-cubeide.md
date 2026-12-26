@@ -103,7 +103,7 @@ stm32_led\
 | 1 | 在 Project Explorer 里右键 `Hardware` 文件夹 → `New → Source File`（或 `Header File`） |
 | 2 | 文件名填 `led.c`，Finish |
 | 3 | **不需要**手动"加入工程"——CubeIDE 会自动编译工程目录下的 `.c` |
-| 4 | 加头文件路径：右键工程 → `Properties → C/C++ Build → Settings → MCU GCC Compiler`（新版叫 `MCU/MPU GCC Compiler`）→ `Include paths`，添加 `../Hardware`、`../App`。<br>这些路径是**相对 `Debug/` 构建目录**解析的，所以从 `..` 开始；别改成 `D:\...` 这类绝对路径 |
+| 4 | 加头文件路径：右键工程 → `Properties → C/C++ Build → Settings → MCU GCC Compiler`（新版叫 `MCU/MPU GCC Compiler`）→ `Include paths`，添加 `../Hardware`、`../App`（若工程用 `Hardware/Inc/*.h` 的分层布局，就加 `../Hardware/Inc`、`../App/Inc`，路径要和实际放 `.h` 的目录一一对应）。<br>这些路径是**相对 `Debug/` 构建目录**解析的，所以从 `..` 开始；别改成 `D:\...` 这类绝对路径 |
 | 5 | 写代码，`Ctrl+B` 编译 |
 
 ::: warn 和 Keil 最容易混的一点
@@ -197,7 +197,7 @@ CubeMX 重新生成时，会保留每个 `USER CODE` 区**之间**的代码，`m
 /* 全局变量、函数原型 */    /* 初始化之后、主循环之前 */   /* while(1) 里的内容 */
 /* USER CODE END 0 */      /* USER CODE END 2 */      /* USER CODE END WHILE */
 ```
-还有 `USER CODE BEGIN 1`（`main` 开头）和 `USER CODE BEGIN 3`（IPCC，F1 用不到）。
+还有 `USER CODE BEGIN 1`（`main` 开头、`HAL_Init` 之前）和 `USER CODE BEGIN 3`（`while(1)` 循环体末尾，放每轮循环执行的代码）。
 
 **写在 `USER CODE` 区外面的代码会被覆盖**。所以规矩是：
 
@@ -254,7 +254,7 @@ CubeMX 重新生成时，会保留每个 `USER CODE` 区**之间**的代码，`m
 四步：
 1. 右键 `Hardware` 文件夹 → New → Source File，写 `led.c`；
 2. 同样方式建 `led.h`；
-3. Properties → Include paths 加 `../Hardware`（**最容易漏**）；
+3. Properties → Include paths 加 `../Hardware`（分层布局则是 `../Hardware/Inc`，**最容易漏**）；
 4. `Ctrl+B` 编译。
 
 CubeIDE 不需要"把文件加进组"，这是和 Keil 最大的不同。

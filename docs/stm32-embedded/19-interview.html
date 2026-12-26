@@ -80,7 +80,7 @@
 <blockquote>
 <p>我做的是一个<strong>环境监测小站</strong>，用 STM32F103 采集温度，OLED 本地显示，串口上报给上位机，超阈值蜂鸣器报警。</p>
 <p>硬件上，温度用 NTC 分压进 ADC，屏幕走 I2C，上位机走 UART。软件分三层：Hardware 放屏幕和传感器的驱动，App 层用状态机管页面、用 SysTick 做 1ms 时基轮询任务。</p>
-<p>过程中遇到两个问题。第一个是屏幕和另一个 I2C 设备共用总线，单独测都正常，一起跑就偶发花屏。我判断是并发冲突，用逻辑分析仪看到一次传输中间插进了另一个起始信号，后来把所有 I2C 访问收口到一个任务、并用互斥量锁住整段传输就解决了。第二个是连续跑几小时后死机，用 FreeRTOS 的栈水位发现某个任务只剩 8 个字，把栈从 256 加到 512 后稳定跑过 24 小时。</p>
+<p>过程中遇到两个问题。第一个是屏幕和另一个 I2C 设备共用总线，单独测都正常，一起跑就偶发花屏。我判断是并发冲突，用逻辑分析仪看到一次传输中间插进了另一个起始信号，后来把所有 I2C 访问收口到主循环一个地方（加忙标志，谁要用先申请）、不再并发访问，就解决了。第二个是连续跑几小时后死机，在调试器里看 MSP 最低值（也在栈底填 <code>0xA5</code> 哨兵核对），发现主栈只剩 8 个字，把 <code>_Min_Stack_Size</code> 从 0x400 加到 0x800 后稳定跑过 24 小时。</p>
 <p>最后指标是按键响应小于 50ms，屏幕 10 帧每秒，温度精度 ±0.5℃，连续运行 24 小时无复位。</p>
 </blockquote>
 
@@ -289,7 +289,7 @@ uint32_t App_BitField(uint32_t reg, uint32_t val)
 </ol>
 <p>进阶考点：</p>
 <ul>
-<li><strong>尾链（Tail-chaining）</strong>：一个中断刚处理完，另一个挂起的中断直接进入，不做出栈再压栈，省 12 个周期。</li>
+<li><strong>尾链（Tail-chaining）</strong>：一个中断刚处理完，另一个挂起的中断直接进入，不做出栈再压栈；尾链只需 6 个周期（完整出栈 12 + 再入栈 12 = 24 周期）。</li>
 <li><strong>迟到（Late arrival）</strong>：压栈期间来了更高优先级中断，直接改跳更高优先级，不重复压栈。</li>
 </ul>
 <h3>3.3 HardFault 怎么查</h3>
@@ -434,7 +434,7 @@ void hardfault_report(uint32_t *sp)
 <li><code>PRIMASK</code>（<code>CPSID i</code>）关掉除 NMI/HardFault 外的<strong>所有</strong>中断；<code>BASEPRI</code> 只关&quot;优先级数值 ≥ 设定值&quot;的中断——FreeRTOS 的临界区用的就是 <code>BASEPRI</code>。</li>
 </ul>
 <p><strong>③ 中断上下文：硬件压 8 个、软件压剩下的</strong></p>
-<p>进异常时硬件自动压栈 8 个寄存器，顺序固定：<code>R0, R1, R2, R3, R12, LR, PC, xPSR</code>（<code>PC</code> 是<strong>被打断的那条指令地址</strong>，不是下一条）。</p>
+<p>进异常时硬件自动压栈 8 个寄存器，顺序固定：<code>R0, R1, R2, R3, R12, LR, PC, xPSR</code>（<code>PC</code> 是<strong>异常返回后要执行的下一条指令地址</strong>；对 IRQ/SysTick 等异步中断就是下一条，同步故障如 HardFault 通常指向出错的那条指令）。</p>
 <table>
 <thead>
 <tr>
@@ -465,7 +465,7 @@ LED_BSRR = (1U &lt;&lt; 5);      /* 没有 volatile，-O2 可能把两次相同�
 <p><strong>⑤ 栈溢出：为什么会踩到别人</strong></p>
 <p>F1 的栈从 <code>_estack</code>（20KB SRAM 的顶 <code>0x20005000</code>）<strong>向下增长</strong>，<code>_estack</code> 这个值就写在向量表第一个字里。布局从低到高是：<code>.data</code> → <code>.bss</code> → 堆（向上）→ …… ← 栈（向下）。</p>
 <ul>
-<li><strong>裸机</strong>：局部大数组（<code>char buf[2048]</code>）或深递归 → 栈越过 <code>_sbss</code>，把全局变量改掉，现象是&quot;某个不相关的变量莫名变了&quot;。</li>
+<li><strong>裸机</strong>：局部大数组（<code>char buf[2048]</code>）或深递归 → 栈越过 <code>_ebss</code>（先吃掉堆，再吃 <code>.bss</code>），把全局变量改掉，现象是&quot;某个不相关的变量莫名变了&quot;。</li>
 <li><strong>FreeRTOS</strong>：每个任务的栈是 <code>heap_4</code> 里的一块，栈溢出踩的是<strong>相邻任务的 TCB 或栈</strong>。<code>configCHECK_FOR_STACK_OVERFLOW = 2</code> 会在栈底附近检查 <code>0xA5</code> 魔数是否被改写；<code>uxTaskGetStackHighWaterMark()</code> 给出&quot;历史最小剩余字数&quot;。</li>
 <li>中断也会用栈：每进一次中断就在 <strong>MSP</strong> 上压 8 个字（+ 嵌套），裸机工程估算栈大小时必须把最深中断嵌套算进去。</li>
 </ul>
@@ -703,7 +703,7 @@ volatile uint32_t lr = sp[5];
 <li>做什么：每 1ms 把 <code>uwTick</code> 加 1，<code>HAL_GetTick</code>/<code>HAL_Delay</code> 全靠它。</li>
 <li>寄存器：<code>SysTick-&gt;CTRL</code>（硬件自动清 <code>COUNTFLAG</code>），不碰外设。</li>
 <li>为什么裸机里放这里、RTOS 里要搬走：上了 FreeRTOS，SysTick 归调度器，再让 HAL 用它就会和 tick 打架（本课 §5 已讲）。</li>
-<li>写错会怎样：重写成 <code>HAL_IncTick(); xPortSysTickHandler();</code> 两个都调 → <code>HAL_Delay(1000)</code> 实际约 500ms。</li>
+<li>写错会怎样：在把 HAL 时基搬到 TIM2（TIM2 中断里已调 <code>HAL_IncTick</code>）之后，SysTick 里又调一次 <code>HAL_IncTick</code> → 一个 tick 被加两次，<code>HAL_Delay(1000)</code> 实际约 500ms（<code>xPortSysTickHandler</code> 只做调度，不加 <code>uwTick</code>）。</li>
 </ul>
 <hr>
 <h2 id="sec-7">6. 不会的问题怎么接</h2>

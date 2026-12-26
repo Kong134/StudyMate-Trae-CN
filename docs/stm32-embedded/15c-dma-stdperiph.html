@@ -275,7 +275,7 @@ CMAR = &amp;buf[0]     → &amp;buf[1] → &amp;buf[2] → … 每搬一个自�
 <li><code>ADC1-&gt;DR</code> <strong>只有一个</strong>。ADC 每次转换完就把结果写进这个寄存器，DMA 来读的时候地址当然不变。所以 <code>PINC = Disable</code>。</li>
 <li>数组要的是 <code>buf[0]</code>、<code>buf[1]</code>……一百个不同位置，所以 <code>MINC = Enable</code>。</li>
 </ul>
-<p>如果 <code>PINC</code> 误开了：第二次读的地址变成 <code>0x4001244E</code>，那是 ADC 的另一个寄存器（不是 <code>DR</code>），搬回来的是配置位的值，看起来是&quot;一堆奇怪的小数&quot;。</p>
+<p>如果 <code>PINC</code> 误开了：第二次读的地址变成 <code>0x4001244E</code>，那是 <code>DR</code> 的高 16 位（保留位，读回 0），不是别的寄存器；之后每次再加 2 读到的是保留区，<code>buf</code> 里会变成一堆 0。</p>
 <h3>2.4 为什么宽度必须是 HalfWord（以及开成 Word 会怎么炸）</h3>
 <table>
 <thead>
@@ -353,7 +353,7 @@ CMAR = &amp;buf[0]     → &amp;buf[1] → &amp;buf[2] → … 每搬一个自�
 </tr>
 <tr>
 <td>先启动 ADC 再 <code>DMA_Cmd</code></td>
-<td>头几个转换结果丢了，<code>buf</code> 前面几个值是 0 或旧值</td>
+<td>最早的几个转换结果丢了（请求被丢弃），从使能 DMA 之后的第一个转换开始依次写 <code>buf[0]</code>、<code>buf[1]</code>……；数据整体晚几个采样，不会留 0</td>
 </tr>
 </tbody></table>
 <p>所以代码里的固定次序是：</p>
@@ -526,6 +526,9 @@ while (ADC_GetCalibrationStatus(ADC1) == SET) {}        /* 等 CAL 由硬件清 
 <td>每 500ms 打印一次</td>
 </tr>
 </tbody></table>
+
+<section class="callout warn"><h3 class="callout-title">本课新用到的库文件：`stm32f10x_adc.c`、`stm32f10x_dma.c`、`stm32f10x_usart.c`</h3><p>本课的 <code>ADC_Init</code> 在 <code>stm32f10x_adc.c</code>、<code>DMA_Init</code>/<code>DMA_Cmd</code> 在 <code>stm32f10x_dma.c</code>、<code>USART_Init</code> 在 <code>stm32f10x_usart.c</code> 里。右键 <code>Library</code> 组 → <code>Add Existing Files</code> 把缺的挂进去（15b 已挂过 adc/usart 的只需补 <code>dma.c</code>），否则编译能过、链接报 <code>Undefined symbol DMA_Init</code>。</p>
+</section>
 <hr>
 <h2 id="sec-6">6. 完整代码</h2>
 <p><strong>文件：<code>Hardware\adc_dma.h</code></strong></p>
@@ -994,7 +997,7 @@ return (uint16_t)(raw * 3300 / 4096);   /* 12 位满量程 = 4096 */
 <td>用数组名取地址</td>
 </tr>
 <tr>
-<td>第一个数总是 0</td>
+<td>最早的几个采样缺失、数据整体晚几个采样</td>
 <td>先启动 ADC 后开 DMA</td>
 <td>调换顺序</td>
 </tr>

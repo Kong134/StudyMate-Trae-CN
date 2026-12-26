@@ -318,7 +318,7 @@ Heap_Size   EQU  0x00000200    ; 512B 堆
 </section>
 
 <section class="callout note"><h3 class="callout-title">文件名里的 md 是什么意思</h3><p><code>startup_stm32f10x_**md**.s</code> 的 <code>md</code> = medium density（中容量），对应 Flash 64~128KB。F103C8T6 是 64KB，正属于中容量。</p>
-<p>选错成 <code>hd</code>（大容量 256KB 以上）或 <code>ld</code>（小容量 16~32KB）的后果：<strong>中断向量表条数</strong>和可用外设对不上，常见现象是<strong>能编译、能下载、程序跑飞或进 HardFault</strong>。这个坑很隐蔽，因为编译不报错。</p>
+<p>选错成 <code>hd</code>（大容量 256KB 以上）或 <code>ld</code>（小容量 16~32KB）的后果：启动文件只决定<strong>中断向量表有多少条</strong>（<code>hd</code> 是 <code>md</code> 的超集，多出的表项不会被触发）。用 <code>hd</code> 给 C8T6 一般照样能跑；用 <code>ld</code> 且用到表里没有的中断时，向量表缺项会跳到错误地址。真正要配套的是 <code>STM32F10X_MD</code> 宏和 <code>startup_stm32f10x_md.s</code>，不要混用。</p>
 </section>
 <h3>3.2 新建工程（工程文件放 <code>Project\</code>）</h3>
 <ol>
@@ -346,7 +346,7 @@ Heap_Size   EQU  0x00000200    ; 512B 堆
 <li>OK。</li>
 </ul>
 
-<section class="callout warn"><h3 class="callout-title">为什么只加 3 个而不是&quot;6 个全加&quot;</h3><p><code>Start\</code> 里除上面 3 个源文件外，其余是 <code>.h</code>（<code>stm32f10x.h</code>、<code>core_cm3.h</code> 等）。<strong><code>.h</code> 不需要、也不应该挂进组</strong>，挂进去会被当成源文件一起编译，反而可能报重复定义。同理 <code>Library\</code> 只加本次用到的 <code>.c</code>。</p>
+<section class="callout warn"><h3 class="callout-title">为什么只加 3 个而不是&quot;6 个全加&quot;</h3><p><code>Start\</code> 里除上面 3 个源文件外，其余是 <code>.h</code>（<code>stm32f10x.h</code>、<code>core_cm3.h</code> 等）。<strong><code>.h</code> 不用挂进组</strong>：Keil 只编译 <code>.c</code>/<code>.s</code>，挂进去的 <code>.h</code> 只会在工程树里列出来、不参与编译，但会让分组看起来乱。真正必须挂的是 <code>.c</code>，头文件靠 <code>Include Paths</code> 找。同理 <code>Library\</code> 只加本次用到的 <code>.c</code>。</p>
 </section>
 
 <section class="callout note"><h3 class="callout-title">也可以在组上右键 Add Existing Files</h3><p>效果一样。区别是 <code>Manage Project Items</code> 能一次性改分组结构，适合建工程时用；单个补文件时右键更快。</p>
@@ -403,9 +403,9 @@ void LED_Off(void) { GPIO_SetBits(GPIOC, GPIO_Pin_13); }     /* 高电平 → �
 void LED_Toggle(void)
 {
     if (GPIO_ReadOutputDataBit(GPIOC, GPIO_Pin_13) != 0)
-        LED_Off();
+        LED_On();      /* 当前是高电平（灭）→ 写低电平点亮 */
     else
-        LED_On();
+        LED_Off();     /* 当前是低电平（亮）→ 写高电平熄灭 */
 }
 </code></pre>
 
@@ -767,12 +767,12 @@ Build Time Elapsed: 00:00:03
 </tr>
 <tr>
 <td>栈顶在哪</td>
-<td>`Image</td>
-<td></td>
+<td><code>__initial_sp</code>（或 <code>Stack_Mem</code>）</td>
+<td>栈顶 = <code>Stack_Mem + Stack_Size</code>，栈从栈顶<strong>向下</strong>长；`Image</td>
 </tr>
 </tbody></table>
 <p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>R</mi><msub><mi>W</mi><mi>I</mi></msub><mi>R</mi><mi>A</mi><mi>M</mi><mn>1</mn></mrow><annotation encoding="application/x-tex">RW_IRAM1</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.13889em;">W</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.1389em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.07847em;">I</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="mord mathnormal">A</span><span class="mord mathnormal" style="margin-right:0.10903em;">M</span><span class="mord">1</span></span></span></span></span></p>
-<p>ZI$$Limit<code>| 这个值就是 RAM 用完的位置，栈从它往上长 | | Flash 还剩多少 |</code>Total RO Size<code>/</code>Total RW Size<code>| 和 Build Output 的</code>Program Size` 对得上 |</p>
+<p>ZI$$Limit<code>是含栈堆在内的已用 RAM 末端 | | Flash 还剩多少 |</code>Total RO Size<code>/</code>Total RW Size<code>| 和 Build Output 的</code>Program Size` 对得上 |</p>
 <p>一个常见用法：程序莫名进 HardFault，怀疑栈溢出时，看 <code>.map</code> 里的 <code>Stack_Mem</code> 大小和 <code>RW_IRAM1</code> 位置，确认栈有没有和全局变量&quot;撞车&quot;。</p>
 
 <section class="callout note"><h3 class="callout-title">编译产物该删哪些</h3><p>可以随时删：<code>Objects\*.o</code>、<code>*.d</code>（依赖文件）、<code>*.crf</code>。<strong>不要删</strong> <code>*.axf</code>、<code>*.hex</code>、<code>*.map</code>——前者是调试和下载用的，后两者用于排查和量产。</p>
@@ -1412,7 +1412,7 @@ Listings/
 <li>RAM = 12 + 1040 = 1052 B ≈ <strong>1.0KB</strong>（占 20KB 的 5.1%）</li>
 <li>剩余 Flash ≈ 60.6KB，剩余 RAM ≈ 19KB。</li>
 </ol>
-<p>你自己的数字会略有差异（编译器版本、优化等级不同），但量级应该一致。如果 RAM 一上来就显示十几 KB，八成是启动文件选错容量档，把栈设得过大。</p>
+<p>你自己的数字会略有差异（编译器版本、优化等级不同），但量级应该一致。如果 RAM 一上来就显示十几 KB，八成是代码里定义了大数组/大缓冲区（RW/ZI 变大）——启动文件的栈默认都是 1KB，换容量档不会把栈改大。</p>
 </div></details>
 
 <section class="callout exercise"><h3 class="callout-title">练习 4（排错）</h3><p>现象：<code>Ctrl+F5</code> 进调试，弹窗 <code>No target connected</code>，但 F8 下载刚才还是好的。可能的三个原因是什么？按什么顺序查？</p>

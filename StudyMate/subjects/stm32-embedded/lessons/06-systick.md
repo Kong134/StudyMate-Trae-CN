@@ -124,7 +124,7 @@ SysTick 的四个寄存器是连着的，基地址 `0xE000_E010`，在内核私�
 
 $$T_{max} = \frac{16\,777\,216}{72\,000\,000} \approx 0.233\text{ s}$$
 
-所以 SysTick 天生做不了"一次等 1 秒"——`HAL_Delay(1000)` 是靠**累计 1000 次 1ms 中断**实现的。同理，想做 500ms 的"一次定时"，只能让中断记数（`if (++n >= 500)`），不能改 `LOAD`。
+所以 SysTick 天生做不了"一次等 1 秒"——`HAL_Delay(1000)` 是靠**累计 1001 次 1ms 中断**实现的（`HAL_Delay(n)` 实际等 n+1 个 tick）。同理，想做 500ms 的"一次定时"，只能让中断记数（`if (++n >= 500)`），不能改 `LOAD`。
 
 `HAL_Init()` 里那几行配置，写成寄存器就是：
 
@@ -165,7 +165,7 @@ SysTick 数到 0（硬件置 COUNTFLAG、NVIC 挂起）
 ```text
 HAL_Init()                                          /* Core/Src/main.c 第一句，CubeMX 生成 */
   └─ HAL_InitTick(TICK_INT_PRIORITY)                /* Drivers/.../stm32f1xx_hal.c */
-       ├─ HAL_SYSTICK_Config(SystemCoreClock / 1000)  /* stm32f1xx_hal_cortex.c，配 LOAD = 71999 */
+       ├─ HAL_SYSTICK_Config(SystemCoreClock / 1000)  /* stm32f1xx_hal_cortex.c；此时还是 8MHz → LOAD = 7999 */
        └─ HAL_NVIC_SetPriority(SysTick_IRQn, 15, 0)   /* 优先级设为最低 */
 ```
 
@@ -224,7 +224,7 @@ void HAL_Delay(uint32_t Delay)
 逐句看：
 
 - `tickstart = HAL_GetTick()`：把"开始等"的时刻存下来，后面只比较差值，不关心绝对时间。
-- `wait += uwTickFreq`：`uwTickFreq` 是 tick 的步长，默认 1。这句保证 `HAL_Delay(0)` 也至少等 1ms——否则传 0 会立刻返回，某些驱动会因此抢跑。把它去掉，`HAL_Delay(0)` 就变成"不等"，一般看不出问题，但库作者的防御就没了。
+- `wait += uwTickFreq`：`uwTickFreq` 是 tick 的步长，默认 1。这句保证 `HAL_Delay(0)` 也至少等到下一个 tick（0~1ms），而不是立刻返回；`HAL_Delay(n)` 因此实际等 n+1 个 tick。把它去掉，`HAL_Delay(0)` 就变成"不等"，一般看不出问题，但库作者的防御就没了。
 - `while ((HAL_GetTick() - tickstart) < wait)`：**忙等**。CPU 在这里反复读 `uwTick`，一直读到差值够为止。
 
 **为什么不用 `for (i = 0; i < 100000; i++);` 这种软件延时**：一是编译器开着优化会直接把空循环删掉，时间变成 0；二是循环次数和主频、编译优化等级强绑定，换块板或改 `-O2` 就完全不准。
@@ -342,7 +342,7 @@ void Error_Handler(void)
 
 - `500`：想要的周期（ms）。写 1000 就是 1 秒闪一次；写 0 会变成"每圈都翻"，灯看起来是常亮半亮——不是代码错，是逻辑变成了高频翻转。
 - `>= 500` 而不是 `== 500`：主循环一圈可能跨过正好等于 500 的那一刻，用 `==` 会漏过去，之后再也等不到，任务"卡死"。`>=` 越过一点也算到。
-- `last_led` 初值 0：上电后 `HAL_GetTick()` 远大于 500，所以第一圈就立刻翻转一次，符合"上电即开始"的直觉。
+- `last_led` 初值 0：上电时 `uwTick` 从 0 起算，初始化只过了几毫秒，所以第一圈 `HAL_GetTick()` 远小于 500，第一次翻转发生在约 500ms 后。想上电立刻翻转，应写 `last_led = HAL_GetTick() - 500;`。
 - 用 `static` 修饰：变量要跨循环保留值，放函数外或加 `static` 都行；写成局部变量每次进函数就归零，永远等不到。
 - 这里的 `while (1)` 由 CubeMX 生成，你只往 `USER CODE BEGIN 3` 里塞逻辑，重新生成代码不会被覆盖。
 
@@ -351,15 +351,14 @@ void Error_Handler(void)
 写成 `HAL_GetTick() > last_led + 500` 也有同样效果，但有两个隐患：
 
 1. **溢出**：`uwTick` 是 32 位无符号数，约 49.7 天溢出归零。归零瞬间 `now` 变成 0，而 `last + 500` 可能仍是接近 $2^{32}$ 的大数；如果 `last` 离回绕超过 500ms，`now > last + 500` 会一直为假，最长要等将近 49.7 天才会再次成立。即使没这么极端，也会漏触发一次。
-2. **编译器优化**：某些情况下 `last + 500` 的计算可能有问题。
 
 而 `HAL_GetTick() - last >= 500` 是**无符号减法**，靠模运算自动正确：
 
-举个 8 位数的例子（原理同 32 位）：
+举个 8 位数的例子（原理同 32 位；间隔取 50，因为 500 装不进 8 位）：
 
 - `last = 250`，`now = 10`（已溢出绕回）
 - `now - last = 10 - 250`，8 位无符号下等于 `-240 mod 256 = 16`
-- 16 < 500？不，但按 8 位算 500 也不合理……
+- 16 < 50 → 判定"还没到 50"，而真实经过正是 16ms，一致。
 
 用 32 位实际数据：
 
@@ -1053,7 +1052,7 @@ void Error_Handler(void)
 
 **哪些没写**：`SysTick_Handler()` 在 `Core/Src/stm32f1xx_it.c`（内容只有 `HAL_IncTick()`），`HAL_Init()` 里的 1ms 配置也都由 CubeMX 生成；`APP_SCHED_MAX` 之外的动态增删、优先级、栈隔离都没有——那是 FreeRTOS 的活。
 
-**验收对照**：Live Expressions 里同时放 `g_beat`、`uwTick`、`GPIOA->IDR` 的第 0 位；按住按键时第 0 位变 0，松手瞬间 `g_beat` 归零，而闪灯节奏完全不受影响。
+**验收对照**：Live Expressions 里同时放 `g_beat`、`uwTick`、`GPIOA->IDR` 的第 0 位；按住按键时第 0 位变 0，按下约 20ms（两次采样确认）后 `g_beat` 归零，按住期间保持 0，松手后重新累加，而闪灯节奏完全不受影响。
 :::
 
 ## 代码逐行讲：每个函数改了哪个寄存器

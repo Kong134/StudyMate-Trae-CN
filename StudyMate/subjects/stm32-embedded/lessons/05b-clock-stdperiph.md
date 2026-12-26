@@ -80,12 +80,12 @@ APB1 被 2 分频后，如果分频系数不为 1，定时器时钟会自动 **�
 
 所以"打开"不等于"能用"。`RCC_WaitForHSEStartUp()` 干的就是反复读 `HSERDY`，超时没等到就返回 `ERROR`。
 
-`RCC_DeInit()` 会把 `RCC->CR`、`CFGR`、`CIR`、`APB1ENR`、`APB2ENR`、`AHBENR` 全部恢复成复位值，效果是：
+`RCC_DeInit()` 会把 `RCC->CR`、`CFGR`、`CIR` 恢复成复位值（它**不碰** `APB1ENR`/`APB2ENR`/`AHBENR`，已经开好的 GPIO/串口时钟不会被关掉），效果是：
 
 - `HSION = 1`、`PLLON = 0`、`SW = 00` → **系统时钟退回 HSI 8MHz**；
-- 所有外设时钟使能位清零 → 之前开过的 GPIO/串口时钟全被关掉。
+- HSE、PLL、CSS 全部关闭，等待下一次重新配置。
 
-所以 `Clock_Config72M()` 必须放在所有外设初始化**之前**调用（本课 `main` 就是这么排的）。
+`Clock_Config72M()` 仍然要放在所有外设初始化**之前**：改 SYSCLK 会让已经按旧频率配好的波特率、定时器周期全部失效（库只会对之后才配置的外设按新时钟计算），所以先把主频定下来，再配外设。
 
 ### 2.2 RCC_CFGR：倍频、分频、时钟源全在这一个寄存器里
 
@@ -166,7 +166,7 @@ while (RCC_GetSYSCLKSource() != 0x08) {}     /* 读 SWS，等硬件确认真切�
 ```c
 RCC_DeInit();
 ```
-把 RCC 各寄存器恢复复位值：回 HSI 8MHz、关 PLL、关所有外设时钟。注意它会**关掉你之前开的所有外设时钟**。
+把 `CR`/`CFGR`/`CIR` 恢复复位值：回 HSI 8MHz、关 HSE 和 PLL。它**不会**动 `APB1ENR`/`APB2ENR`/`AHBENR`，之前开的外设时钟仍然开着。
 
 ```c
 RCC_HSEConfig(RCC_HSE_ON);                        /* RCC->CR bit16 HSEON = 1 */
@@ -206,7 +206,7 @@ while (RCC_GetSYSCLKSource() != 0x08) {}     /* 等 CFGR.SWS = 10 */
 SystemCoreClockUpdate();
 return 0;
 ```
-`SystemCoreClock` 是库里的全局变量，串口、`SysTick` 配置、很多延时函数都读它。改了硬件时钟却不更新它，库仍然以为在 8MHz。
+`SystemCoreClock` 是库里的全局变量，`SysTick_Config()`、延时函数等读它；改了硬件时钟却不更新它，这些函数仍按 8MHz 算。注意 `USART_Init()` 不读它——它自己调 `RCC_GetClocksFreq()` 从 `RCC->CFGR` 现场算出 PCLK。
 
 ---
 
@@ -238,7 +238,7 @@ return 0;
 | `FLASH_PrefetchBufferCmd` | `Enable` | 预取缓冲，提升取指效率 | 不开：能跑但慢 |
 | `RCC_HCLKConfig` | `Div1` | AHB 上限就是 72MHz | 设 Div2：全系统变 36MHz |
 | `RCC_PCLK1Config` | `Div2` | APB1 上限 36MHz | 设 Div1：APB1 超频，外设异常甚至死机 |
-| `RCC_PCLK2Config` | `Div1` | APB2 可到 72MHz | 设 Div2：GPIO 翻转变慢、串口波特率算错 |
+| `RCC_PCLK2Config` | `Div1` | APB2 可到 72MHz | 设 Div2：APB2 外设（GPIO/SPI1/USART1）最高速度减半；库仍按实际 PCLK2 算 BRR，波特率不会错 |
 | `RCC_PLLSource` | `HSE_Div1` | 8MHz 直接进 PLL | 选 `HSE_Div2` 再 ×9：只有 36MHz |
 | `RCC_PLLMul` | `Mul_9` | 8×9=72MHz | 写 `Mul_8`：64MHz，串口乱码 |
 | `RCC_SYSCLKSource` | `PLLCLK` | 最终用 PLL 输出 | 留在 HSI：整机 8MHz，慢 9 倍 |
@@ -255,6 +255,10 @@ return 0;
 | `main.c` | `User\` | 打印 `SystemCoreClock`，验证主频 |
 
 工程自带的 `system_stm32f10x.c`（`Start\` 里）不要改，它是启动用的。
+
+::: warn 本课新用到的库文件：`stm32f10x_usart.c`
+s2b 建的工程里 `Library` 组只有 `gpio.c`、`rcc.c`、`misc.c`，而本课的 `usart.c` 调用了 `USART_Init` 等函数。把 `Library\stm32f10x_usart.c` 右键 `Library` 组 → `Add Existing Files` 挂进去，否则编译能过、链接报 `Undefined symbol USART_Init`。
+:::
 
 ---
 
@@ -442,20 +446,20 @@ int main(void)
 
 | 步骤 | 对应寄存器 | 为什么 | 写错会怎样 |
 | --- | --- | --- | --- |
-| 1. `RCC_DeInit()` | `CR`/`CFGR`/`CIR`/`APBxENR`/`AHBENR` 全复位 | 从确定状态开始 | 放在外设初始化之后：把已开的时钟全关掉 |
+| 1. `RCC_DeInit()` | `CR`/`CFGR`/`CIR` 复位（不动 `APBxENR`/`AHBENR`） | 从确定状态开始 | 放在外设初始化之后：主频被改回 8MHz，已配好的波特率/定时周期全错 |
 | 2. `RCC_HSEConfig(ON)` | `CR.HSEON = 1` | 用晶振而不是内部 RC | 不开：PLL 没输入，后面白配 |
 | 3. 等 `HSERDY` | 读 `CR.HSERDY` | 起振要几毫秒 | 不等：PLL 用未稳定的时钟，可能锁定失败 |
 | 4. `FLASH_SetLatency(2)` | `FLASH->ACR.LATENCY = 010` | 72MHz 下 Flash 来不及一周期读一次 | 保持 0：跑飞、HardFault |
 | 5. `FLASH_PrefetchBufferCmd` | `ACR.PRFTBE = 1` | 预取缓冲提升取指效率 | 不开：能跑但偏慢 |
 | 6. `RCC_HCLKConfig(Div1)` | `CFGR.HPRE = 0000` | AHB 上限就是 72MHz | 写 Div2：整机 36MHz |
-| 7. `RCC_PCLK2Config(Div1)` | `CFGR.PPRE2 = 000` | APB2 可到 72MHz | 写 Div2：GPIO 变慢、串口波特率算错 |
+| 7. `RCC_PCLK2Config(Div1)` | `CFGR.PPRE2 = 000` | APB2 可到 72MHz | 写 Div2：APB2 外设最高速度减半（库仍按实际 PCLK2 算 BRR，不会乱码） |
 | 8. `RCC_PCLK1Config(Div2)` | `CFGR.PPRE1 = 100` | APB1 上限 36MHz | 写 Div1：超频，I2C/USART2/TIM2 异常 |
 | 9. `RCC_PLLConfig(HSE_Div1, Mul_9)` | `CFGR.PLLSRC=1`、`PLLXTPRE=0`、`PLLMUL=0111` | 8×9 = 72MHz | 选 `HSE_Div2`：只有 36MHz |
 | 10. `RCC_PLLCmd(ENABLE)` | `CR.PLLON = 1` | 启动 PLL | 不开：后面等 `PLLRDY` 永远等不到 |
 | 11. 等 `PLLRDY` | 读 `CR.PLLRDY` | 锁定要几十 µs | 不等：切过去可能不稳 |
 | 12. `RCC_SYSCLKConfig(PLLCLK)` | `CFGR.SW = 10` | 提出"用 PLL" | 不写：仍跑 HSI 8MHz，慢 9 倍 |
 | 13. 等 `SWS == 0x08` | 读 `CFGR.SWS` | 确认硬件真切过去了 | 不等：接着算波特率会算错 |
-| 14. `SystemCoreClockUpdate()` | 改 RAM 里的 `SystemCoreClock` | 库函数都读这个变量 | 不更新：库以为还在 8MHz |
+| 14. `SystemCoreClockUpdate()` | 改 RAM 里的 `SystemCoreClock` | `SysTick_Config()`、延时等函数读它 | 不更新：这些函数仍按 8MHz 算 |
 
 典型`RCC->CFGR`终值：`0x001D0402`（`SW=10`、`HPRE=0000`、`PPRE1=100`、`PPRE2=000`、`PLLSRC=1`、`PLLMUL=0111`）。
 
@@ -467,7 +471,7 @@ USART1_Init(115200);          /* 再串口 */
 ```
 
 - **做什么**：只决定顺序，不直接写寄存器。
-- **为什么这个顺序**：`USART1_Init` 内部要读 `SystemCoreClock` 算 `USART1->BRR`。时钟没定就先开串口，波特率是按错的频率算的。
+- **为什么这个顺序**：`USART_Init()` 内部会调 `RCC_GetClocksFreq()`，从 `RCC->CFGR` 现场算出 PCLK2 再写 `USART1->BRR`。先配时钟、再开串口，算出来的 BRR 才对应 72MHz；反过来写，串口会按当时的旧时钟（8MHz）算 BRR，之后切到 72MHz 又不会自动重算，结果全是乱码。
 - **写错会怎样**：反过来调用 → 能打印但全是乱码；而且改了时钟后串口也不会自动重算 `BRR`。
 
 ### `USART1_Init()`

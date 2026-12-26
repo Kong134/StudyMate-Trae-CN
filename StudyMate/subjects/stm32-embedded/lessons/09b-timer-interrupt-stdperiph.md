@@ -20,7 +20,7 @@ duration: 90
 - 程序烧进去，LED 一动不动——中断根本没进去。
 - 一上电 LED 就闪了一下，然后正常——使能前没清标志，白进了一次。
 - 中断进了一次，主程序就再也不跑了——中断服务函数里没清标志，一直重复进。
-- LED 闪得飞快，跟算的 1 秒差十倍——`PSC`/`ARR` 少写或多写一位（比如 720 写成 72）；只是"忘了减 1"几乎看不出差别（约 0.014%）。
+- LED 闪得飞快，跟算的 1 秒差十倍——`PSC`/`ARR` 少写或多写一位（比如 720 写成 72）；只是"忘了减 1"几乎看不出差别（PSC 或 ARR 忘减 1 约 0.01%~0.014%）。
 
 ---
 
@@ -47,8 +47,8 @@ $$\text{中断周期} = \frac{PSC+1}{72\,000\,000}\times(ARR+1)$$
         │
         ├─ AHB 预分频 = 1 ──→ HCLK = 72MHz
         │        │
-        │        ├─ APB2 预分频 = 1 ──→ PCLK2 = 72MHz  （GPIOA/B/C、AFIO、TIM1、TIM8）
-        │        └─ APB1 预分频 = 2 ──→ PCLK1 = 36MHz  （TIM2~TIM7、USART2/3、I2C1/2）
+        │        ├─ APB2 预分频 = 1 ──→ PCLK2 = 72MHz  （GPIOA/B/C、AFIO、TIM1；TIM8 仅大容量型号有）
+        │        └─ APB1 预分频 = 2 ──→ PCLK1 = 36MHz  （TIM2~TIM4、USART2/3、I2C1/2；TIM5~7 仅大容量型号有）
 ```
 
 参考手册 RCC 章节的规则是：
@@ -59,15 +59,15 @@ $$\text{中断周期} = \frac{PSC+1}{72\,000\,000}\times(ARR+1)$$
 
 | 定时器 | 挂在 | 总线时钟 PCLK | 计数时钟的来源 |
 | --- | --- | --- | --- |
-| TIM2/3/4/5/6/7 | APB1 | 36MHz | **72MHz**（PCLK1 × 2） |
-| TIM1/TIM8 | APB2 | 72MHz | 72MHz（APB2 不分频，×1） |
+| TIM2/3/4（TIM5~7 仅大容量型号有） | APB1 | 36MHz | **72MHz**（PCLK1 × 2） |
+| TIM1（TIM8 仅大容量型号有） | APB2 | 72MHz | 72MHz（APB2 不分频，×1） |
 
 **为什么要 ×2**：定时器要把时间数得很细，如果跟着 36MHz 走，分辨率直接砍一半。ST 干脆给 APB1 上的定时器单独配了个倍频器，让它们在 36MHz 的总线上仍按 72MHz 计数。
 
 **这不是猜的，工程里能验证**：按 72MHz 算出 `PSC = 7199`，示波器量翻转周期正好 1 秒；若按 36MHz 算成 `PSC = 3599`，量出来就是 0.5 秒。
 
 ::: warn 换个工程，这个 72MHz 可能不成立
-`system_stm32f10x.c` 里 `RCC_CFGR` 的 `PPRE1` 决定 APB1 分频，本课工程是 `DIV2`（72MHz 主频的标准配置）。如果有人把主频改成 36MHz、或把 APB1 分频改成 1，**同样的 `PSC` 会得到不同的周期**——这是"代码一模一样、板子上时间不对"的隐形原因。用调试器看 `RCC->CFGR` 的 `PPRE1` 位，或调 `RCC_GetClocksFreq()` 确认。
+`system_stm32f10x.c` 里 `RCC_CFGR` 的 `PPRE1` 决定 APB1 分频，本课工程是 `DIV2`（72MHz 主频的标准配置）。如果有人把主频改成 36MHz（HCLK 变了），**同样的 `PSC` 会得到不同的周期**——这是"代码一模一样、板子上时间不对"的隐形原因。注意：只把 APB1 从 /2 改成 /1，在 72MHz 主频下 PCLK1=72MHz、不再 ×2，定时器时钟仍是 72MHz，周期不变（但 PCLK1 超了 36MHz 上限）。用调试器看 `RCC->CFGR` 的 `PPRE1` 位，或调 `RCC_GetClocksFreq()` 确认。
 :::
 
 ### 1.2 PSC / CNT / ARR 三个寄存器怎么配合
@@ -214,8 +214,12 @@ NVIC->ISER[0] = (1 << 29);     /* 使能 TIM3 中断（ISER[0] 管 IRQ 0~31） *
 | `led.c/.h` | `Hardware\` | s3b 的驱动，本课要用 |
 | `main.c` | `User\` | 只做初始化，主循环空转 |
 
-::: warn 中断服务函数必须放在 `User\stm32f10x_it.c`
-`TIM3_IRQHandler` 这个名字在启动文件 `startup_stm32f10x_md.s` 里已经注册好了。你自己在 `timer.c` 里再定义一个同名函数，编译会报 **multiply defined**；名字写错一个字母，就永远进不去（而且不报错）。
+::: warn 本课新用到的库文件：`stm32f10x_tim.c`
+s2b 的 `Library` 组只有 `gpio.c`、`rcc.c`、`misc.c`。本课用到的 `TIM_TimeBaseInit`、`TIM_ITConfig`、`TIM_Cmd` 都在 `stm32f10x_tim.c` 里，右键 `Library` 组 → `Add Existing Files` 把它挂进去；不挂的话编译能过、链接报 `Undefined symbol TIM_TimeBaseInit`。
+:::
+
+::: warn 中断服务函数建议统一放在 `User\stm32f10x_it.c`
+`TIM3_IRQHandler` 这个名字在启动文件 `startup_stm32f10x_md.s` 里是弱定义。只在一个 `.c` 里定义它（放 `stm32f10x_it.c` 或 `timer.c` 都行）都能覆盖弱定义；如果两个文件各写一份，链接才会报 **multiply defined**。统一放 `stm32f10x_it.c` 是工程惯例，方便查找。名字写错一个字母，就永远进不去（而且不报错）。
 :::
 
 ---
@@ -407,7 +411,7 @@ int main(void)
 | `TIM_TimeBaseInit(TIM3, &结构体)` | 写 `PSC`、`ARR`、`CR1`（方向/分频），末尾写 `EGR = UG` | `TIM3->PSC / ARR / CR1 / EGR` |
 | `TIM_ClearFlag(TIM3, TIM_FLAG_Update)` | 把 `SR` 的 `UIF` 写 0 | `TIM3->SR` |
 | `TIM_ITConfig(TIM3, TIM_IT_Update, ENABLE)` | 把 `DIER` 的 `UIE` 置 1 | `TIM3->DIER` |
-| `NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2)` | `SCB->AIRCR` 的 `PRIGROUP` 写 2 | `SCB->AIRCR`（`0xE000ED0C`） |
+| `NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2)` | `SCB->AIRCR` 的 `PRIGROUP` 写 5（`NVIC_PriorityGroup_2` 的值是 `0x500`） | `SCB->AIRCR`（`0xE000ED0C`） |
 | `NVIC_Init(&结构体)` | 写 `NVIC->IP[29]`、`NVIC->ISER[0]` | `0xE000E400` / `0xE000E100` |
 | `TIM_Cmd(TIM3, ENABLE)` | 把 `CR1` 的 `CEN` 置 1 | `TIM3->CR1` |
 | `TIM_GetITStatus(TIM3, TIM_IT_Update)` | 读 `SR` 的 `UIF`，并核对 `DIER` 的 `UIE` | `TIM3->SR` / `TIM3->DIER` |
@@ -454,9 +458,9 @@ TIM_TimeBaseInit(TIM3, &TIM_TimeBaseInitStructure);
 
 几个"为什么"：
 
-- **`TIM_RepetitionCounter` 填 0 是无害的**：重复计数器 `RCR` 只有 TIM1/TIM8 有，TIM3 根本没有这个寄存器，写了也不会生效。
+- **`TIM_RepetitionCounter` 填 0 是无害的**：重复计数器 `RCR` 只有高级定时器（TIM1，以及大容量型号的 TIM8）有，TIM3 根本没有这个寄存器，写了也不会生效。
 - **`TIM_ClockDivision = DIV1` 是给输入滤波和死区用的**，跟计数频率**没关系**。很多人以为填 `DIV2` 会让时间减半，其实是把 `PSC` 和它搞混了。
-- **`EGR = UG` 这一句带来了两个副作用**：① 让刚写的 `PSC` 立即装入影子寄存器（否则要等第一个更新事件才生效）；② 把 `CNT` 清 0；③ **顺带把 `SR` 的 `UIF` 置 1**。第 ③ 条就是下一句 `TIM_ClearFlag` 存在的理由。
+- **`EGR = UG` 这一句带来了三个副作用**：① 让刚写的 `PSC` 立即装入影子寄存器（否则要等第一个更新事件才生效）；② 把 `CNT` 清 0；③ **顺带把 `SR` 的 `UIF` 置 1**。第 ③ 条就是下一句 `TIM_ClearFlag` 存在的理由。
 
 ### 第 6 句：`TIM_ClearFlag(TIM3, TIM_FLAG_Update)`
 
@@ -481,7 +485,7 @@ TIM3->DIER |= TIM_IT_Update;   /* UIE = bit0 = 1 */
 ### 第 8 句：`NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2)`
 
 ```c
-SCB->AIRCR = 0x05FA0000 | (2 << 8);   /* 高 16 位 0x05FA 是"写钥匙"，不带它这次写被忽略 */
+SCB->AIRCR = 0x05FA0000 | (5 << 8);   /* PRIGROUP=5（NVIC_PriorityGroup_2 = 0x500）；高 16 位 0x05FA 是"写钥匙" */
 ```
 
 - 它改的是**内核**的 `SCB->AIRCR`（`PRIGROUP` 位，bit10~8），不是 NVIC 也不是定时器。整个芯片只有一个优先级分组，所以**全工程只该调一次**。
@@ -557,10 +561,10 @@ if (sec % 2 == 0) LED_On(); else LED_Off();
 | 现象 | 最可能的原因 | 怎么确认 |
 | --- | --- | --- |
 | 完全不进中断 | `NVIC_Init` 没配；或 `TIM_ITConfig` 没开；或 `TIM_Cmd` 没使能 | 在中断函数第一行加断点，看能不能停住 |
-| 一上电多进一次 | 使能前没 `TIM_ClearFlag` | 在 `TIM_Cmd` 前补一句 |
+| 一上电多进一次 | 使能前没 `TIM_ClearFlag` | 在 `TIM_ITConfig` / `NVIC_Init` 之前、紧跟 `TIM_TimeBaseInit` 补 `TIM_ClearFlag` |
 | 进一次就再不出来，主程序卡死 | 中断里没清标志，CPU 一直重进 | 检查 `TIM_ClearITPendingBit` |
 | 周期差 10 倍 | `PSC`/`ARR` 少写或多写一位，或单位算错 | 用公式重算一遍，注意 72MHz |
-| 编译报 `multiply defined` | 中断函数在 `timer.c` 里也写了一份 | 只保留 `stm32f10x_it.c` 里那份 |
+| 编译报 `multiply defined` | 中断函数在 `stm32f10x_it.c` 和 `timer.c` 里各写了一份（只写一份不会报） | 只保留 `stm32f10x_it.c` 里那份 |
 | 编译通过但进不去中断 | 函数名拼错（比如 `TIM3_IRQhandler`） | 对照启动文件里的名字逐字母核 |
 | 主程序明显变卡 | 中断里做了耗时操作（延时、打印） | 把耗时逻辑挪回主循环，用标志位通知 |
 

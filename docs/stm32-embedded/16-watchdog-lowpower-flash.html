@@ -652,7 +652,7 @@ IWDG-&gt;KR  = 0xCCCC;        /* 启动：LSI 被强制打开，此后只有复�
 </thead>
 <tbody><tr>
 <td><code>HAL_IWDG_Init(&amp;hiwdg)</code></td>
-<td><code>KR=0x5555</code> → 写 <code>PR</code> → 写 <code>RLR</code> → 等 <code>SR</code> → <code>KR=0xAAAA</code> → <code>KR=0xCCCC</code></td>
+<td><code>KR=0xCCCC</code>（先启动）→ <code>KR=0x5555</code>（解锁）→ 写 <code>PR</code> → 写 <code>RLR</code> → 等 <code>SR</code> → <code>KR=0xAAAA</code>（重装）</td>
 </tr>
 <tr>
 <td><code>HAL_IWDG_Refresh(&amp;hiwdg)</code></td>
@@ -1529,7 +1529,7 @@ void Error_Handler(void)
 <p><strong>为什么看门狗用&quot;三任务标志&quot;而不是简单刷新</strong>：<code>App_TaskKey</code>/<code>Display</code>/<code>Sensor</code> 任意一个卡住（比如串口阻塞、ADC 死等），标志就凑不齐，狗不喂、2 秒后复位。这比&quot;主循环随便喂一下&quot;多一层保护。</p>
 <p><strong>为什么不用别的方案</strong>：不用 WWDG（由 PCLK1 驱动，Stop 后时钟停，且要算窗口）；不用 <code>HAL_Delay</code> 里顺手喂（阻塞任务就永远喂不到）；不在 <code>HAL_UART_RxCpltCallback</code> 里喂（中断还活着不代表主循环活着）。</p>
 <p><strong>哪些没写、默认值是多少</strong>：<code>gpio.c</code>/<code>adc.c</code>/<code>usart.c</code> 全是 CubeMX 生成——KEY1 配成 <code>GPIO_MODE_IT_FALLING</code>、上拉，NVIC 优先级默认 4；ADC1_IN0 独立模式、12 位、采样时间 55.5 周期；USART1 115200-8-N-1、开启 RXNE 中断。这些默认值直接影响行为：EXTI 忘了配就无法从 Stop 唤醒；USART1 没开中断就收不到命令。启动文件、链接脚本、<code>Drivers/</code> 也不用手写。</p>
-<p><strong>做验收 4/5 之前</strong>：IWDG 在 Stop 里仍在计数，2 秒内不按键就会被复位。要么把唤醒周期压到 1 秒以内、醒来立刻喂狗；要么把 IWDG 预分频改成 128、重装值改成 2500（约 8 秒）留出按键时间。F103 没有 <code>IWDG_STOP</code> 选项字节，Stop 模式下不能靠它冻结看门狗。</p>
+<p><strong>做验收 4/5 之前</strong>：IWDG 在 Stop 里仍在计数，2 秒内不按键就会被复位。要么改用 RTC 周期唤醒（&lt;1s 醒一次喂狗再睡），要么把 IWDG 预分频改成 128、重装值改成 2500（约 8 秒）给按键留时间。F103 没有 <code>IWDG_STOP</code> 选项字节，Stop 模式下不能靠它冻结看门狗。</p>
 </section>
 <hr>
 <h2 id="sec-6">代码逐行讲：每个函数改了哪个寄存器</h2>
@@ -1549,7 +1549,7 @@ void Error_Handler(void)
 </tr>
 <tr>
 <td><code>MX_IWDG_Init()</code> → <code>HAL_IWDG_Init()</code></td>
-<td><code>KR=0x5555</code> → <code>PR</code> → <code>RLR</code> → 等 <code>SR</code> → <code>KR=0xAAAA</code> → <code>KR=0xCCCC</code></td>
+<td><code>KR=0xCCCC</code> → <code>KR=0x5555</code> → <code>PR</code> → <code>RLR</code> → 等 <code>SR</code> → <code>KR=0xAAAA</code></td>
 <td><code>IWDG-&gt;KR/PR/RLR/SR</code></td>
 </tr>
 <tr>
@@ -1619,12 +1619,12 @@ void Error_Handler(void)
 </tr>
 </tbody></table>
 <h3>第 1 句：<code>HAL_Init()</code> 里的 SysTick</h3>
-<pre><code class="language-c">HAL_InitTick(TICK_INT_PRIORITY);   /* 内部：SysTick-&gt;LOAD = 72000-1; CTRL = 0x7 */
+<pre><code class="language-c">HAL_InitTick(TICK_INT_PRIORITY);   /* HAL_Init 里按 8MHz 配 LOAD=7999；SystemClock_Config 末尾再调一次按 72MHz 配 LOAD=71999 */
 </code></pre>
 <ul>
 <li>做什么：把 SysTick 配成 1ms 一次，<code>HAL_Delay</code>/<code>HAL_GetTick</code> 全靠它。</li>
-<li>寄存器：<code>SysTick-&gt;LOAD</code>（72MHz/1000 - 1 = 71999）、<code>SysTick-&gt;VAL</code>、<code>SysTick-&gt;CTRL</code>（<code>CLKSOURCE=1</code>、<code>TICKINT=1</code>、<code>ENABLE=1</code>）。</li>
-<li>写错会怎样：<code>SystemCoreClock</code> 不是 72000 时，<code>HAL_Delay(1000)</code> 就不是 1 秒——本课 <code>HAL_Delay(10)</code> 的一圈节奏会整体偏移。</li>
+<li>寄存器：<code>SysTick-&gt;LOAD</code>（72MHz/1000 - 1 = 71999；<code>HAL_Init()</code> 时还是 8MHz，先配成 7999）、<code>SysTick-&gt;VAL</code>、<code>SysTick-&gt;CTRL</code>（<code>CLKSOURCE=1</code>、<code>TICKINT=1</code>、<code>ENABLE=1</code>）。</li>
+<li>写错会怎样：<code>SystemCoreClock</code> 不是 72000000 时，<code>HAL_Delay(1000)</code> 就不是 1 秒——本课 <code>HAL_Delay(10)</code> 的一圈节奏会整体偏移。</li>
 </ul>
 <h3>第 2 句：<code>MX_IWDG_Init()</code> 的两个参数</h3>
 <pre><code class="language-c">hiwdg.Instance        = IWDG;                  /* 只决定往 0x40003000 写 */

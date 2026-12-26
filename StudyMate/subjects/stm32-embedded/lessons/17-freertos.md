@@ -402,12 +402,13 @@ static void DrawSensor(const SensorMsg_t *m, uint8_t show_volt)
 {
     char buf[20];
 
-    BSP_OledClear();
+    BSP_OledShowStr(2, 0, "                ");   /* 只清第 2 页（16 字符宽），不擦掉标题行 */
     if (show_volt) {
         (void)snprintf(buf, sizeof(buf), "U=%uMV", (unsigned)m->voltage_mv);
     } else {
         int16_t t = m->temp_c10;
-        (void)snprintf(buf, sizeof(buf), "T=%d.%dC", (int)(t / 10), (int)(t % 10));
+        int16_t a = (t < 0) ? (int16_t)(-t) : t;
+        (void)snprintf(buf, sizeof(buf), "T=%s%d.%dC", (t < 0) ? "-" : "", (int)(a / 10), (int)(a % 10));
     }
     BSP_OledShowStr(2, 16, buf);
     BSP_OledRefresh();
@@ -419,6 +420,7 @@ void vTaskDisplay(void *p)
     AppKeyMsg_t key;
     uint8_t  show_volt = 0;
     uint32_t last_log  = 0;
+    int16_t  t, a;
 
     (void)p;
     BSP_OledShowStr(0, 8, "ENV MONITOR");
@@ -440,9 +442,11 @@ void vTaskDisplay(void *p)
 
             if ((HAL_GetTick() - last_log) >= LOG_INTERVAL_MS) {
                 last_log = HAL_GetTick();
-                BSP_UartPrintf("mv=%u t=%d.%d\r\n",
+                t = msg.temp_c10;
+                a = (t < 0) ? (int16_t)(-t) : t;
+                BSP_UartPrintf("mv=%u t=%s%d.%d\r\n",
                                (unsigned)msg.voltage_mv,
-                               (int)(msg.temp_c10 / 10), (int)(msg.temp_c10 % 10));
+                               (t < 0) ? "-" : "", (int)(a / 10), (int)(a % 10));
             }
         }
     }
@@ -535,7 +539,7 @@ void EXTI1_IRQHandler(void)
 /* 未用到的中断向量走弱定义的 Default_Handler，不用在这里写 */
 ```
 
-**为什么写在 `HAL_GPIO_EXTI_Callback` 而不是 `EXTI0_IRQHandler`**：CubeMX 生成的 `EXTI0_IRQHandler` 已经调用 `HAL_GPIO_EXTI_IRQHandler(KEY1_Pin)`，后者清标志再调这个弱回调。你覆盖回调就行，不用碰中断入口，多根 EXTI 线也不会互相覆盖。**为什么必须 FromISR + `portYIELD_FROM_ISR`**：普通 `xSemaphoreGive` 内部可能阻塞或触发断言；`woken = pdTRUE` 表示有个更高优先级任务被解锁，但中断上下文不能直接切，得靠 `portYIELD_FROM_ISR` 挂起 PendSV，等 ISR 返回再切。**哪些没写**：向量名、NVIC 使能、GPIO 的 EXTI 映射都在 CubeMX 生成的 `gpio.c`/启动文件里；`configASSERT` 在 `FreeRTOSConfig.h` 里，优先级检查就靠它。
+**为什么写在 `HAL_GPIO_EXTI_Callback` 而不是 `EXTI0_IRQHandler`**：CubeMX 生成的 `EXTI0_IRQHandler` 已经调用 `HAL_GPIO_EXTI_IRQHandler(KEY1_Pin)`，后者清标志再调这个弱回调。你覆盖回调就行，不用碰中断入口，多根 EXTI 线也不会互相覆盖。**为什么必须 FromISR + `portYIELD_FROM_ISR`**：普通 `xSemaphoreGive` 等价于超时为 0 的发送、永不阻塞，但它内部用任务级临界区（`BASEPRI`），在 ISR 里调用会触发断言或破坏 `uxCriticalNesting`；`woken = pdTRUE` 表示有个更高优先级任务被解锁，但中断上下文不能直接切，得靠 `portYIELD_FROM_ISR` 挂起 PendSV，等 ISR 返回再切。**哪些没写**：向量名、NVIC 使能、GPIO 的 EXTI 映射都在 CubeMX 生成的 `gpio.c`/启动文件里；`configASSERT` 在 `FreeRTOSConfig.h` 里，优先级检查就靠它。
 
 ::: warn 在中断里用错 API 会直接卡死
 在 ISR 里调用 `xQueueSend`（非 FromISR 版本），FreeRTOS 会触发 `configASSERT` 死循环，或者更隐蔽地破坏调度器状态。
@@ -650,7 +654,7 @@ Cortex-M3 有两个栈指针，同一个时刻只有一个在用：
 | **MSP**（主栈） | 复位后默认、所有中断服务函数 | CPU 进异常时硬件自动切到 MSP |
 | **PSP**（进程栈） | FreeRTOS 的每个任务 | `CONTROL` 寄存器 bit1 `SPSEL = 1` 后线程模式用 PSP |
 
-`vTaskStartScheduler()` 干的事：从 `heap_4` 里给空闲任务和每个任务各分一块栈，把 R4~R11、LR、PC、xPSR 按"看起来像刚被中断过"的样子压进任务栈，然后写 `SCB->ICSR` 的 bit28 `PENDSVSET`，再把 `CONTROL` 的 `SPSEL` 置 1 并触发一次 `SVC`——从此刻起线程模式跑在 PSP 上，主栈留给中断。
+`vTaskStartScheduler()` 干的事：从 `heap_4` 里给空闲任务和每个任务各分一块栈，把 R4~R11、LR、PC、xPSR 按"看起来像刚被中断过"的样子压进任务栈；然后把 PendSV/SysTick 设成最低优先级，调用 `vPortStartFirstTask()` 把 PSP 设成第一个任务的栈顶并执行 `svc 0`；`vPortSVCHandler` 里用 `EXC_RETURN = 0xFFFFFFFD` 返回，硬件自动把线程模式切到 PSP 并弹出首任务上下文——主栈留给中断。
 
 一次切换的完整链路：
 
@@ -686,7 +690,7 @@ SysTick 到期 → SysTick_Handler → xPortSysTickHandler → xTaskIncrementTic
 
 | 步骤 | 做什么 |
 | --- | --- |
-| 首次调用 | 把整块 `ucHeap` 初始化成"一个空闲块 + 结尾标记 `pxEnd`"，块头是 `BlockLink_t`（`pxNextFreeBlock` + `xBlockSize`，最低位当"已分配"标志） |
+| 首次调用 | 把整块 `ucHeap` 初始化成"一个空闲块 + 结尾标记 `pxEnd`"，块头是 `BlockLink_t`（`pxNextFreeBlock` + `xBlockSize`，`xBlockSize` 的最高位 bit31 当"已分配"标志） |
 | 申请 | 从空闲链表头开始**首次适配（first-fit）**：找到第一个够大的块，切一块出去，剩下的仍挂在链表 |
 | 释放 | `vPortFree` 把块插回链表，并**与前后相邻的空闲块合并**（这正是它比 heap_1/2/3 强的地方） |
 | 查看 | `xPortGetFreeHeapSize()` 返回剩余总量，`xPortGetMinimumEverFreeHeapSize()` 返回历史最低 |
@@ -697,7 +701,7 @@ SysTick 到期 → SysTick_Handler → xPortSysTickHandler → xTaskIncrementTic
 
 | 对象 | 内部结构 | 临界区靠什么 |
 | --- | --- | --- |
-| **队列** | `Queue_t`：环形缓冲区 + 两个等待链表（`xTasksWaitingToSend`、`xTasksWaitingToReceive`） | `taskENTER_CRITICAL()` → `vPortEnterCritical()`：`CPSID i`（`PRIMASK=1`）关掉全部中断，再 `uxCriticalNesting++` |
+| **队列** | `Queue_t`：环形缓冲区 + 两个等待链表（`xTasksWaitingToSend`、`xTasksWaitingToReceive`） | `taskENTER_CRITICAL()` → `vPortEnterCritical()`：`vPortRaiseBASEPRI()` 把 `BASEPRI` 设为 `configMAX_SYSCALL_INTERRUPT_PRIORITY`（=5），只屏蔽优先级数值 ≥5 的中断，再 `uxCriticalNesting++` |
 | **二值信号量** | 本质是"长度为 1、初始为空的队列"，只用一个计数值 | 同上 |
 | **互斥量** | 带 `uxMutexHolder`（谁拿的）和优先级继承的队列 | 同上；`xSemaphoreTake` 发现被低优先级持有会让对方临时提优先级（`xTaskPriorityInherit`） |
 | **FromISR 版本** | `xQueueSendFromISR` / `xSemaphoreGiveFromISR` | `portSET_INTERRUPT_MASK_FROM_ISR()`：只把 `BASEPRI` 设成 `configMAX_SYSCALL_INTERRUPT_PRIORITY`（=5），**不关全部中断** |
@@ -1379,12 +1383,13 @@ static void DrawSensor(const SensorMsg_t *m, uint8_t show_volt)
 {
     char buf[20];
 
-    BSP_OledClear();
+    BSP_OledShowStr(2, 0, "                ");   /* 只清第 2 页（16 字符宽），不擦掉标题行 */
     if (show_volt) {
         (void)snprintf(buf, sizeof(buf), "U=%uMV", (unsigned)m->voltage_mv);
     } else {
         int16_t t = m->temp_c10;
-        (void)snprintf(buf, sizeof(buf), "T=%d.%dC", (int)(t / 10), (int)(t % 10));
+        int16_t a = (t < 0) ? (int16_t)(-t) : t;
+        (void)snprintf(buf, sizeof(buf), "T=%s%d.%dC", (t < 0) ? "-" : "", (int)(a / 10), (int)(a % 10));
     }
     BSP_OledShowStr(2, 16, buf);
     BSP_OledRefresh();
@@ -1396,6 +1401,7 @@ void vTaskDisplay(void *p)
     AppKeyMsg_t key;
     uint8_t  show_volt = 0;
     uint32_t last_log  = 0;
+    int16_t  t, a;
 
     (void)p;
     BSP_OledClear();
@@ -1417,9 +1423,11 @@ void vTaskDisplay(void *p)
 
             if ((HAL_GetTick() - last_log) >= LOG_INTERVAL_MS) {
                 last_log = HAL_GetTick();
-                BSP_UartPrintf("mv=%u t=%d.%d\r\n",
+                t = msg.temp_c10;
+                a = (t < 0) ? (int16_t)(-t) : t;
+                BSP_UartPrintf("mv=%u t=%s%d.%d\r\n",
                                (unsigned)msg.voltage_mv,
-                               (int)(msg.temp_c10 / 10), (int)(msg.temp_c10 % 10));
+                               (t < 0) ? "-" : "", (int)(a / 10), (int)(a % 10));
             }
         }
     }
@@ -1631,8 +1639,8 @@ void Error_Handler(void)
 | `xSemaphoreCreateBinary()` | 本质是"长度 1、计数 0"的队列 | `ucHeap[]` |
 | `xTaskCreate()` | 申请 TCB + 栈，伪造一份"被中断过"的栈帧，挂进就绪链表 | `ucHeap[]`、`pxCurrentTCB` |
 | `vTaskStartScheduler()` | 建空闲任务、设 PendSV/SVC 优先级、切到 PSP 起第一个任务 | `NVIC->IP[14/15]`、`SCB->ICSR`、`CONTROL` |
-| `xQueueSend()` / `xQueueReceive()` | 进临界区 → 拷数据/改链表 → 出临界区（可能触发切换） | `PRIMASK`、内核链表 |
-| `xSemaphoreTake()` | 计数值减 1；为 0 时把当前任务挂到等待链表 | `PRIMASK`、内核链表 |
+| `xQueueSend()` / `xQueueReceive()` | 进临界区 → 拷数据/改链表 → 出临界区（可能触发切换） | `BASEPRI`、内核链表 |
+| `xSemaphoreTake()` | 计数值减 1；为 0 时把当前任务挂到等待链表 | `BASEPRI`、内核链表 |
 | `xSemaphoreGiveFromISR()` | 用 `BASEPRI` 只屏蔽 ≥5 的中断，置 `*pxHigherPriorityTaskWoken` | `BASEPRI` |
 | `portYIELD_FROM_ISR()` | 置 PendSV 挂起位，等退出中断时切换 | `SCB->ICSR` bit28 |
 | `vTaskDelay()` | 把当前任务挂进延时链表，触发一次切换 | 内核链表、`SCB->ICSR` |
@@ -1657,7 +1665,7 @@ HAL_NVIC_EnableIRQ(TIM2_IRQn);          /* → NVIC->ISER[0] bit28 */
 - 做什么：把 HAL 的 1ms 时基从 SysTick 搬到 TIM2。
 - 寄存器：`TIM2->PSC=71`、`ARR=999`、`DIER.UIE`、`CR1.CEN`、`NVIC->IP[28]`、`NVIC->ISER[0]`。
 - 为什么 PSC 是 71：TIM2 挂 APB1，`PCLK1 = 36MHz`，但 APB1 分频不为 1 时定时器时钟自动 ×2 = 72MHz。
-- 写错会怎样：还让 `SysTick_Handler` 调 `HAL_IncTick()` → `HAL_Delay` 一个 tick 被加两次，延时缩短一半；TIM2 的优先级配成 5 以上 → 内核 tick 可能被它压住，系统节拍丢。
+- 写错会怎样：还让 `SysTick_Handler` 调 `HAL_IncTick()` → `HAL_Delay` 一个 tick 被加两次，延时缩短一半；TIM2 只服务 HAL 时基、不调用 FreeRTOS API，它的 NVIC 优先级不影响内核节拍。
 
 ### 第 2 句：`xQueueCreate(5, sizeof(SensorMsg_t))`
 
@@ -1698,14 +1706,15 @@ xTaskCreate(vTaskKey, "KEY", 256, NULL, 4, NULL);
 ### 第 5 句：`vTaskStartScheduler()`
 
 ```c
-/* port.c 内部关键三步 */
+/* port.c 内部关键步骤 */
 NVIC->IP[14] = 0xFF;    /* PendSV 优先级最低：等所有中断处理完才切任务 */
 NVIC->IP[15] = 0xFF;    /* SysTick 同样设成最低 */
-CONTROL |= 0x2;         /* SPSEL = 1：线程模式改用 PSP */
+/* 然后 vPortStartFirstTask()：设 PSP = 首任务栈顶，执行 svc 0 */
+/* vPortSVCHandler：用 EXC_RETURN = 0xFFFFFFFD 返回，硬件置 SPSEL=1 并弹出首任务上下文 */
 ```
 
 - 做什么：建空闲任务（优先级 0）+ 定时器任务，设好两个内核异常的优先级，然后启动第一个任务，`main` 的 `while(1)` 再也不执行。
-- 寄存器：`NVIC->IP[14]`/`IP[15]`、`SCB->ICSR`（`PENDSVSET`）、`CONTROL` 的 bit1、`SysTick->LOAD/CTRL`。
+- 寄存器：`NVIC->IP[14]`/`IP[15]`、`SCB->ICSR`（`PENDSVSET`）、`PSP`、`CONTROL` 的 bit1（由异常返回自动置位）、`SysTick->LOAD/CTRL`。
 - 为什么 PendSV 必须最低：它负责切上下文，若它比某个中断优先级高，就会打断正在跑的 ISR，把 ISR 的现场和任务的现场混在一起。
 - 写错会怎样：堆不够 → `xTaskCreate` 失败但你没检查返回值，调度器一起来就一个任务都没有，直接进 `vApplicationMallocFailedHook` 死循环。
 
@@ -1717,7 +1726,7 @@ if (xQueueReceive(xSensorQueue, &msg, pdMS_TO_TICKS(10)) == pdTRUE) { ... }
 ```
 
 - 做什么：进临界区 → 判断满/空 → 拷贝数据、移动读写指针 → 唤醒对端等待任务 → 出临界区。
-- 寄存器：`PRIMASK`（`CPSID i` / `CPSIE i`）；其余全是 RAM。
+- 寄存器：`BASEPRI`（任务级临界区，只屏蔽优先级数值 ≥5 的中断）；其余全是 RAM。
 - 为什么超时参数是 0/10ms：0 表示"队列满就立刻返回 `errQUEUE_FULL`"，采集任务不能因为显示慢而卡住；10ms 是显示任务的轮询节奏。
 - 写错会怎样：在中断里直接调 `xQueueSend`（不带 FromISR）→ `configASSERT` 死循环或悄悄改坏链表，现象是"一按键就死机"。
 
@@ -1728,7 +1737,7 @@ if (xSemaphoreTake(xKeySem, portMAX_DELAY) == pdTRUE) { ... }
 ```
 
 - 做什么：计数值为 1 就减成 0 并返回；为 0 就把当前任务从就绪链表摘下来挂到 `xTasksWaitingToReceive`，等 EXTI give 时被唤醒。
-- 寄存器：`PRIMASK`；阻塞期间**不占 CPU**（这正是 RTOS 的价值）。
+- 寄存器：`BASEPRI`（临界区）；阻塞期间**不占 CPU**（这正是 RTOS 的价值）。
 - 为什么用 `portMAX_DELAY`：按键任务除了等信号量没事可做，永远等下去最省。
 - 写错会怎样：超时写成 0 → 变成"非阻塞轮询"，任务空转烧 CPU，低优先级任务被饿死。
 
