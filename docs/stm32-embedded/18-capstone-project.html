@@ -328,7 +328,7 @@
 <h3>底层原理（HAL 视角）</h3>
 <p>这一节把&quot;框图上每根线、代码里每个模块&quot;落到寄存器层。看懂这张表，你就知道每个 HAL 调用到底动了什么。</p>
 <p><strong>① 引脚 → GPIO 寄存器</strong></p>
-<p>每个脚占 <code>CRL</code>/<code>CRH</code> 里的 4 位（<code>CNF[1:0]</code> + <code>MODE[1:0]</code>），脚号 0<del>7 在 <code>CRL</code>、8</del>15 在 <code>CRH</code>，位移 = <code>(脚号 % 8) × 4</code>：</p>
+<p>每个脚占 <code>CRL</code>/<code>CRH</code> 里的 4 位（<code>CNF[1:0]</code> + <code>MODE[1:0]</code>），脚号 0～7 在 <code>CRL</code>、8～15 在 <code>CRH</code>，位移 = <code>(脚号 % 8) × 4</code>：</p>
 <table>
 <thead>
 <tr>
@@ -458,7 +458,7 @@
 <tr>
 <td>结果</td>
 <td><code>ADC1-&gt;DR</code> bit11:0</td>
-<td>0~4095</td>
+<td>0～4095</td>
 <td>12 位右对齐</td>
 </tr>
 </tbody></table>
@@ -603,7 +603,7 @@ USART1 RXNE → 环形缓冲 → 一整行 ────────┤
 <td>存参数</td>
 <td><code>dirty</code> 标志</td>
 <td>事件驱动</td>
-<td><strong>页擦 20~40ms（会卡住别人）</strong></td>
+<td><strong>页擦 20～40ms（会卡住别人）</strong></td>
 </tr>
 <tr>
 <td>显示</td>
@@ -952,10 +952,10 @@ void App_TestCmd(const char *cmd)
 <h2 id="sec-9">9. 动手项目</h2>
 
 <section class="callout project"><h3 class="callout-title">动手项目</h3><p><strong>按上面的需求，独立完成&quot;环境监测小站&quot;</strong></p>
-<p>分七个里程碑推进（M1~M7 见第 6 节），<strong>每个里程碑都要能独立演示</strong>，不要等全做完再测。</p>
+<p>分七个里程碑推进（M1～M7 见第 6 节），<strong>每个里程碑都要能独立演示</strong>，不要等全做完再测。</p>
 <p><strong>验收标准（全部满足才算完成）</strong>：</p>
 <ol>
-<li>M1~M7 每个阶段都有截图或串口日志留证。</li>
+<li>M1～M7 每个阶段都有截图或串口日志留证。</li>
 <li>三个功能需求（采集/显示/报警）同时工作，互不阻塞。</li>
 <li>按键响应 &lt; 50ms，温度变化后 ≤ 1 秒内显示到屏幕（与 F2 的&quot;每秒刷新&quot;一致）。</li>
 <li>断电重上电，阈值和亮度保持不变。</li>
@@ -2258,7 +2258,7 @@ while (ADC1-&gt;CR2 &amp; ADC_CR2_CAL) { }
 <li>做什么：上电校准一次 ADC，消掉内部采样电容的偏差。</li>
 <li>寄存器：<code>ADC1-&gt;CR2</code> 的 bit3 <code>RSTCAL</code>、bit2 <code>CAL</code>。</li>
 <li>为什么必须在校准前 <code>ADON=1</code>：ADC 没上电时校准位无效，HAL 里已经先做了 <code>ADON</code>。</li>
-<li>写错会怎样：不校准 → 读数整体偏 10~30 个码值，温度看着总是差一两度，很难查。</li>
+<li>写错会怎样：不校准 → 读数整体偏 10～30 个码值，温度看着总是差一两度，很难查。</li>
 </ul>
 <h3>第 4 句：<code>HAL_ADC_Start</code> / <code>PollForConversion</code> / <code>GetValue</code></h3>
 <pre><code class="language-c">ADC1-&gt;CR2 |= ADC_CR2_SWSTART;              /* bit22：软件启动一次转换 */
@@ -2327,7 +2327,7 @@ HAL_FLASH_Lock();                                       /* CR.LOCK=1 */
 <ul>
 <li>做什么：读是普通内存读；写要&quot;解锁 → 擦整页 → 按半字写 → 上锁&quot;。</li>
 <li>寄存器：<code>FLASH-&gt;KEYR</code>、<code>CR</code>（<code>PER</code>/<code>PG</code>/<code>STRT</code>/<code>LOCK</code>）、<code>AR</code>、<code>SR</code>（<code>BSY</code>/<code>PGERR</code>）。</li>
-<li>为什么只在 <code>dirty</code> 时写：页擦 20~40ms 会卡住整个循环；没有 <code>dirty</code> 标志就会每圈都擦写一次。注意当前实现按键连加时仍会每按一次写一次（见 9.6 末尾说明），要合并成&quot;停手后只写最后一次&quot;得再等 500ms 无新按键。</li>
+<li>为什么只在 <code>dirty</code> 时写：页擦 20～40ms 会卡住整个循环；没有 <code>dirty</code> 标志就会每圈都擦写一次。注意当前实现按键连加时仍会每按一次写一次（见 9.6 末尾说明），要合并成&quot;停手后只写最后一次&quot;得再等 500ms 无新按键。</li>
 <li>写错会怎样：忘了擦除 → 新值按位与旧值，读出来是乱码；<code>PageAddress</code> 不是 1KB 对齐 → 擦错页，把代码擦掉。</li>
 </ul>
 <h3>第 10 句：<code>BSP_UartPrintf()</code> / <code>BSP_UartSendFrame()</code></h3>
@@ -2373,7 +2373,7 @@ HAL_Delay(10);                                                /* 阻塞，只用
 </ul>
 
 <section class="callout selfcheck"><h3 class="callout-title">自检</h3><ul>
-<li><input disabled="" type="checkbox"> 我能把一个模糊想法拆成 5~6 条可验收的功能需求</li>
+<li><input disabled="" type="checkbox"> 我能把一个模糊想法拆成 5～6 条可验收的功能需求</li>
 <li><input disabled="" type="checkbox"> 我能说出至少两条非功能需求及其影响</li>
 <li><input disabled="" type="checkbox"> 我能在动手前画出系统框图和引脚分配表</li>
 <li><input disabled="" type="checkbox"> 我能解释 Core/Hardware/App 三层各放什么</li>

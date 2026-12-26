@@ -70,7 +70,7 @@
 <td>外部已有上拉/下拉时才用</td>
 </tr>
 </tbody></table>
-<p>芯片内部上拉电阻约 <strong>30~50kΩ</strong>（典型 40kΩ），点灯、按键完全够用，所以本课<strong>不接外部电阻</strong>。</p>
+<p>芯片内部上拉电阻约 <strong>30～50kΩ</strong>（典型 40kΩ），点灯、按键完全够用，所以本课<strong>不接外部电阻</strong>。</p>
 <p>输入模式下，代码里要填对的四个地方：</p>
 <table>
 <thead>
@@ -107,7 +107,7 @@
 </tr>
 </tbody></table>
 <h3>1.1 IDR：读的永远是引脚上的真实电平</h3>
-<p><code>IDR</code>（Input Data Register）是 32 位只读寄存器，但只有低 16 位有效：第 n 位（n = 0<del>15）就是第 n 号引脚此刻的电压，高 16 位保留、读出来是 0。3.3V 供电时，手册保证高于约 <strong>2.0V</strong> 一定读成 1、低于约 <strong>0.8V</strong> 一定读成 0，中间 0.8</del>2.0V 是不确定区（输入脚内部带施密特触发器，有迟滞，会把缓变的电压整成干净的 0/1）。</p>
+<p><code>IDR</code>（Input Data Register）是 32 位只读寄存器，但只有低 16 位有效：第 n 位（n = 0～15）就是第 n 号引脚此刻的电压，高 16 位保留、读出来是 0。3.3V 供电时，手册保证高于约 <strong>2.0V</strong> 一定读成 1、低于约 <strong>0.8V</strong> 一定读成 0，中间 0.8～2.0V 是不确定区（输入脚内部带施密特触发器，有迟滞，会把缓变的电压整成干净的 0/1）。</p>
 <table>
 <thead>
 <tr>
@@ -133,7 +133,7 @@
 <li><strong>输入模式下 <code>ODR</code> 换了工作</strong>：它不再表示&quot;输出什么&quot;，而是表示&quot;上拉还是下拉&quot;（见 1.3）。所以这时读 <code>ODR</code> 得到的不是引脚电平。</li>
 </ul>
 <h3>1.2 CRL/CRH 里，输入模式的 4 位编码</h3>
-<p>每个引脚在 <code>CRL</code>（脚 0<del>7）或 <code>CRH</code>（脚 8</del>15）里占 <strong>4 位</strong>：高 2 位 <code>CNF[1:0]</code>、低 2 位 <code>MODE[1:0]</code>。</p>
+<p>每个引脚在 <code>CRL</code>（脚 0～7）或 <code>CRH</code>（脚 8～15）里占 <strong>4 位</strong>：高 2 位 <code>CNF[1:0]</code>、低 2 位 <code>MODE[1:0]</code>。</p>
 <p><strong><code>MODE = 00</code> 就表示&quot;这是输入脚&quot;</strong>，此时 <code>CNF</code> 决定是哪种输入：</p>
 <table>
 <thead>
@@ -224,14 +224,14 @@ uint8_t level = (GPIOB-&gt;IDR &gt;&gt; 1) &amp; 0x1;   /* 读电平：1 松开�
 </code></pre>
 <p>三点解释：</p>
 <ol>
-<li><strong>位移怎么算</strong>：脚号 0<del>7 用 <code>CRL</code>、8</del>15 用 <code>CRH</code>，每脚 4 位，所以位移 = <code>(脚号 % 8) * 4</code>。PB1 → <code>(1 % 8) * 4 = 4</code>。</li>
+<li><strong>位移怎么算</strong>：脚号 0～7 用 <code>CRL</code>、8～15 用 <code>CRH</code>，每脚 4 位，所以位移 = <code>(脚号 % 8) * 4</code>。PB1 → <code>(1 % 8) * 4 = 4</code>。</li>
 <li><strong>为什么先 <code>&amp;=</code> 再 <code>|=</code></strong>：一个寄存器装着 8 个脚的配置，直接 <code>=</code> 会把另外 7 个脚一起改掉。</li>
 <li><strong>顺序建议&quot;先 ODR、后 CRL&quot;</strong>：反过来会有一小段时间&quot;上下拉已生效、方向还没切&quot;，引脚状态不确定；有外部上拉时可能多耗一点电。肉眼看不出来，但手册上就是这么推荐的。</li>
 </ol>
 <h3>1.5 为什么按键一定要上拉或下拉</h3>
 <p>按键只是一片金属弹片，它<strong>只会&quot;接通&quot;和&quot;断开&quot;，不会产生电压</strong>。松开时它把引脚和任何东西都断开——引脚就是<strong>悬空</strong>的。</p>
 <p>悬空意味着输入阻抗高达 MΩ 级，此时引脚电平由<strong>漏电流、空气里的电磁干扰、你手指的感应电荷、电源纹波</strong>共同决定，读数在 0/1 之间随机跳。更糟的是悬空输入会让引脚内部的输入缓冲器长期停在&quot;半高&quot;状态，两只管子同时微导通，白白多耗几十 µA。</p>
-<p>给一个 30~50kΩ 的电阻把引脚&quot;默认&quot;接到 3.3V（上拉）或 GND（下拉），悬空就变成了确定的默认电平：</p>
+<p>给一个 30～50kΩ 的电阻把引脚&quot;默认&quot;接到 3.3V（上拉）或 GND（下拉），悬空就变成了确定的默认电平：</p>
 <table>
 <thead>
 <tr>
@@ -299,7 +299,7 @@ uint8_t level = (GPIOB-&gt;IDR &gt;&gt; 1) &amp; 0x1;   /* 读电平：1 松开�
 </section>
 <hr>
 <h2 id="sec-3">3. 抖动：为什么按一次会触发三次</h2>
-<p>按键是金属弹片，按下和松开的瞬间会&quot;弹跳&quot;<strong>5~20ms</strong>，中间电平快速跳变好几次。程序如果在跳变期间就读，会把它当成按了好几次。</p>
+<p>按键是金属弹片，按下和松开的瞬间会&quot;弹跳&quot;<strong>5～20ms</strong>，中间电平快速跳变好几次。程序如果在跳变期间就读，会把它当成按了好几次。</p>
 <p>两种解决办法：</p>
 <table>
 <thead>
@@ -324,12 +324,12 @@ uint8_t level = (GPIOB-&gt;IDR &gt;&gt; 1) &amp; 0x1;   /* 读电平：1 松开�
 <h3>3.1 抖动在电气上到底是什么</h3>
 <p>轻触按键内部是金属弹片压在两个触点上。按下的一瞬间，弹片不是&quot;啪&quot;一下贴住，而是<strong>弹跳着接触若干次</strong>才稳定，松开时同理。电气上表现为：</p>
 <ul>
-<li>引脚在 <strong>1 ↔ 0 之间快速来回跳变若干次</strong>，整个过程持续 <strong>0.5~20ms</strong>；</li>
+<li>引脚在 <strong>1 ↔ 0 之间快速来回跳变若干次</strong>，整个过程持续 <strong>0.5～20ms</strong>；</li>
 <li>每次接触的<strong>接触电阻都不一样</strong>（几十 Ω 到几 kΩ），所以波形上有毛刺、有台阶；</li>
 <li>弹片和导线的<strong>寄生电容</strong>会把跳变变成带尖峰的波形。</li>
 </ul>
 <p>关键在于速度差：STM32 主频 72MHz，<code>KEY_Read()</code> 一条指令几十纳秒就能读完一次电平，主循环空转时<strong>一秒内能把这段抖动采样上万次</strong>，于是&quot;按一次&quot;被读成&quot;按了很多次&quot;。注意引脚内部的施密特触发器只能把&quot;缓变的电压&quot;整成干净的 0/1，它<strong>不会</strong>帮你消除&quot;快速地反复跨过阈值&quot;这件事。</p>
-<p>为什么软件延时 10~20ms 有效：</p>
+<p>为什么软件延时 10～20ms 有效：</p>
 <ol>
 <li>抖动总时长通常 <strong>≤ 10ms</strong>，等 10ms 后弹片已经稳定贴住（或完全分开）；</li>
 <li>第二次读到的就是<strong>稳定的、可信的电平</strong>；</li>
@@ -566,7 +566,7 @@ int main(void)
 <hr>
 
 <section class="callout note"><h3 class="callout-title">为什么这样写（四个你可能想问的地方）</h3><ul>
-<li><strong>为什么用内部上拉，不接外部电阻？</strong> 内部上拉 30~50kΩ 已经够按键用，少一个元件、少一处焊点；只有需要更强上拉或长线时才外接。</li>
+<li><strong>为什么用内部上拉，不接外部电阻？</strong> 内部上拉 30～50kΩ 已经够按键用，少一个元件、少一处焊点；只有需要更强上拉或长线时才外接。</li>
 <li><strong>为什么用延时消抖，不用状态机？</strong> 你现在只有一个按键、主循环没有别的事，阻塞 10ms 无所谓；等有了定时器节拍（s9）再换成 10ms 采样一次的非阻塞写法。</li>
 <li><strong>为什么 <code>key_up</code> 要写 <code>static</code>？</strong> 函数返回后局部变量就没了，<code>static</code> 让它在两次调用之间记住&quot;上次是松开还是已经处理过&quot;，这样才能做到按住不连发。</li>
 <li><strong>为什么 <code>KEY_Read</code> 单独封一层？</strong> 以后换引脚、换成读寄存器位，只改这一处，调用它的地方不动。</li>
@@ -679,7 +679,7 @@ if (key_up &amp;&amp; KEY_Read() == 0)      /* ② 只在&quot;松开→按下&q
 </tr>
 <tr>
 <td>③ <code>Delay_ms(10)</code></td>
-<td>跳过 5~20ms 的弹跳</td>
+<td>跳过 5～20ms 的弹跳</td>
 <td>一次按键被读成好几次</td>
 </tr>
 <tr>
@@ -779,7 +779,7 @@ while (1) Key_App_Task();
 <li><strong>1ms</strong>：抖动还没结束，仍可能一次按键触发多次。</li>
 <li><strong>100ms</strong>：抖动没了，但按键反应明显变迟钝，快速连按会丢键。</li>
 </ul>
-<p>10<del>20ms 是常用区间，能覆盖绝大多数轻触键 5</del>10ms 的抖动；手感特别差的按键可以加长到 30ms。</p>
+<p>10～20ms 是常用区间，能覆盖绝大多数轻触键 5～10ms 的抖动；手感特别差的按键可以加长到 30ms。</p>
 </div></details>
 
 <section class="callout exercise"><h3 class="callout-title">练习 3：为什么浮空会乱跳</h3><p>把模式改成 <code>GPIO_Mode_IN_FLOATING</code>，按键仍接 GND，会出现什么？为什么？</p>

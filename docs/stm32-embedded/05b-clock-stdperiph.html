@@ -191,31 +191,31 @@
 </tr>
 </thead>
 <tbody><tr>
-<td>bit1~0</td>
+<td>bit1～0</td>
 <td><code>SW</code></td>
 <td><code>00</code>=HSI、<code>01</code>=HSE、<code>10</code>=PLL</td>
 <td><code>10</code>（用 PLL 当系统时钟）</td>
 </tr>
 <tr>
-<td>bit3~2</td>
+<td>bit3～2</td>
 <td><code>SWS</code></td>
 <td><strong>只读</strong>，当前真正生效的源</td>
 <td>切换成功后硬件写成 <code>10</code></td>
 </tr>
 <tr>
-<td>bit7~4</td>
+<td>bit7～4</td>
 <td><code>HPRE</code></td>
 <td>AHB 分频，<code>0xxx</code> = 不分频</td>
 <td><code>0000</code>（/1 = 72MHz）</td>
 </tr>
 <tr>
-<td>bit10~8</td>
+<td>bit10～8</td>
 <td><code>PPRE1</code></td>
 <td>APB1 分频，<code>0xx</code>=/1、<code>100</code>=/2、<code>101</code>=/4…</td>
 <td><code>100</code>（/2 = 36MHz）</td>
 </tr>
 <tr>
-<td>bit13~11</td>
+<td>bit13～11</td>
 <td><code>PPRE2</code></td>
 <td>APB2 分频，编码同上</td>
 <td><code>000</code>（/1 = 72MHz）</td>
@@ -233,13 +233,13 @@
 <td><code>0</code>（8MHz 直接进 PLL）</td>
 </tr>
 <tr>
-<td>bit21~18</td>
+<td>bit21～18</td>
 <td><code>PLLMUL</code></td>
 <td>倍频系数，见下表</td>
 <td><code>0111</code>（×9）</td>
 </tr>
 <tr>
-<td>bit26~24</td>
+<td>bit26～24</td>
 <td><code>MCO</code></td>
 <td>MCO 引脚（PA8）输出哪个时钟</td>
 <td>本课不管</td>
@@ -306,7 +306,7 @@ SW=10, HPRE=0000, PPRE1=100, PPRE2=000
 <td>APB1</td>
 <td><strong>36MHz</strong></td>
 <td>36MHz</td>
-<td>TIM2~4、USART2、I2C、PWR</td>
+<td>TIM2～4、USART2、I2C、PWR</td>
 </tr>
 </tbody></table>
 <p>而定时器实际拿到的时钟，按这条规则决定：</p>
@@ -336,7 +336,7 @@ SW=10, HPRE=0000, PPRE1=100, PPRE2=000
 <td><strong>36 × 2 = 72MHz</strong></td>
 </tr>
 </tbody></table>
-<p>规则不是&quot;贴心&quot;，是硬件补偿：设计者知道 APB1 必须降频，但又不想让定时器的分辨率和 APB1 一起变差，所以干脆给它补一个 ×2。<strong>算 PSC 时一律按 72MHz 算</strong>（TIM1~TIM4 都是），这就是&quot;忘了 ×2 会差一倍&quot;的根源。</p>
+<p>规则不是&quot;贴心&quot;，是硬件补偿：设计者知道 APB1 必须降频，但又不想让定时器的分辨率和 APB1 一起变差，所以干脆给它补一个 ×2。<strong>算 PSC 时一律按 72MHz 算</strong>（TIM1～TIM4 都是），这就是&quot;忘了 ×2 会差一倍&quot;的根源。</p>
 <h3>2.4 切换时钟源为什么要等 <code>SWS</code> 确认</h3>
 <p><code>SW</code> 只是&quot;我请求用 PLL&quot;，真正切换要等：当前时钟周期走完、目标时钟稳定。这段时间里芯片还跑在旧时钟上。</p>
 <p><code>SWS</code> 是<strong>只读的实际状态位</strong>，所以流程必须是：</p>
@@ -811,13 +811,13 @@ USART1_Init(115200);          /* 再串口 */
 </tr>
 <tr>
 <td>PA9 复用推挽</td>
-<td><code>GPIOA-&gt;CRH</code> bit4~7 = <code>0xB</code></td>
+<td><code>GPIOA-&gt;CRH</code> bit4～7 = <code>0xB</code></td>
 <td>TX 由片上外设驱动</td>
 <td>配普通输出：波形不对，收不到数据</td>
 </tr>
 <tr>
 <td>PA10 上拉输入</td>
-<td><code>GPIOA-&gt;CRH</code> bit8~11 = <code>0x8</code></td>
+<td><code>GPIOA-&gt;CRH</code> bit8～11 = <code>0x8</code></td>
 <td>RX 空闲为高</td>
 <td>悬空：收到乱码</td>
 </tr>
@@ -916,7 +916,7 @@ while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) {}   /* 等 SR.TXE 
 
 <section class="callout exercise"><h3 class="callout-title">练习 2：为什么不能 APB1 不分频</h3><p>把 <code>RCC_PCLK1Config</code> 改成 <code>RCC_HCLK_Div1</code> 会怎样？</p>
 </section>
-<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>APB1 会跑 72MHz，超过 <strong>36MHz</strong> 上限。后果：I2C、USART2、TIM2~4 行为异常，甚至整片死机。</p>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>APB1 会跑 72MHz，超过 <strong>36MHz</strong> 上限。后果：I2C、USART2、TIM2～4 行为异常，甚至整片死机。</p>
 <p>STM32 不会给你报错——它只是&quot;工作在不该工作的频率&quot;。这是新手最容易忽略的坑之一。</p>
 </div></details>
 

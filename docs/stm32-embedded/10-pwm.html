@@ -23,7 +23,7 @@
     <span class="badge ghost">70 分钟</span>
     
   </div>
-  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 从定时器到 PWM：只多了一个比较器</a></li><li><a href="#sec-2">2. PWM 模式 1 和模式 2，到底差在哪</a></li><li><a href="#sec-3">3. 呼吸灯：慢速调占空比</a></li><li><a href="#sec-4">4. CubeMX 配置</a></li><li><a href="#sec-5">5. 驱动舵机：50Hz 和 0.5~2.5ms</a></li><li><a href="#sec-6">6. 驱动直流电机：频率要高得多</a></li><li><a href="#sec-7">7. 动手项目</a></li><li><a href="#sec-8">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-9">附：PPT 原图对照</a></li><li><a href="#sec-10">8. 本课小结</a></li><li><a href="#sec-11">9. 第一阶段的收尾</a></li></ol></nav>
+  <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 从定时器到 PWM：只多了一个比较器</a></li><li><a href="#sec-2">2. PWM 模式 1 和模式 2，到底差在哪</a></li><li><a href="#sec-3">3. 呼吸灯：慢速调占空比</a></li><li><a href="#sec-4">4. CubeMX 配置</a></li><li><a href="#sec-5">5. 驱动舵机：50Hz 和 0.5～2.5ms</a></li><li><a href="#sec-6">6. 驱动直流电机：频率要高得多</a></li><li><a href="#sec-7">7. 动手项目</a></li><li><a href="#sec-8">代码逐行讲：每个函数改了哪个寄存器</a></li><li><a href="#sec-9">附：PPT 原图对照</a></li><li><a href="#sec-10">8. 本课小结</a></li><li><a href="#sec-11">9. 第一阶段的收尾</a></li></ol></nav>
   
 <section class="callout note"><h3 class="callout-title">这一课的文件放哪（动手前先看一眼）</h3><ul>
 <li><code>Core/Src/tim.c</code>（TIM2 PWM 初始化）</li>
@@ -80,7 +80,7 @@
 
 <section class="callout key"><h3 class="callout-title">两个公式（和 s9 的公式一起背）</h3><p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>f</mi><mrow><mi>P</mi><mi>W</mi><mi>M</mi></mrow></msub><mo>=</mo><mfrac><mrow><mn>72</mn><mtext> </mtext><mn>000</mn><mtext> </mtext><mn>000</mn></mrow><mrow><mo stretchy="false">(</mo><mi>P</mi><mi>S</mi><mi>C</mi><mo>+</mo><mn>1</mn><mo stretchy="false">)</mo><mo stretchy="false">(</mo><mi>A</mi><mi>R</mi><mi>R</mi><mo>+</mo><mn>1</mn><mo stretchy="false">)</mo></mrow></mfrac></mrow><annotation encoding="application/x-tex">f_{PWM} = \frac{72\,000\,000}{(PSC+1)(ARR+1)}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.10764em;">f</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.1076em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.13889em;">P</span><span class="mord mathnormal mtight" style="margin-right:0.13889em;">W</span><span class="mord mathnormal mtight" style="margin-right:0.10903em;">M</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.2574em;vertical-align:-0.936em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3214em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.07153em;">PSC</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord">1</span><span class="mclose">)</span><span class="mopen">(</span><span class="mord mathnormal">A</span><span class="mord mathnormal" style="margin-right:0.00773em;">RR</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord">1</span><span class="mclose">)</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">72</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.936em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span></p>
 <p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>占空比</mtext><mo>=</mo><mfrac><mrow><mi>C</mi><mi>C</mi><mi>R</mi></mrow><mrow><mi>A</mi><mi>R</mi><mi>R</mi><mo>+</mo><mn>1</mn></mrow></mfrac></mrow><annotation encoding="application/x-tex">\text{占空比} = \frac{CCR}{ARR+1}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord text"><span class="mord cjk_fallback">占空比</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.1297em;vertical-align:-0.7693em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3603em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal">A</span><span class="mord mathnormal" style="margin-right:0.00773em;">RR</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord">1</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.00773em;">CCR</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.7693em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span></p>
-<p>注意分母是 <strong>ARR+1</strong>，因为一个周期包含 0~ARR 共 ARR+1 个计数值。</p>
+<p>注意分母是 <strong>ARR+1</strong>，因为一个周期包含 0～ARR 共 ARR+1 个计数值。</p>
 <ul>
 <li>CCR = 0 → 占空比 0%（一直无效电平）</li>
 <li>CCR ≥ ARR+1 → 输出恒为有效电平（就是 100%）：因为 CNT 最大只到 ARR，永远追不上 CCR</li>
@@ -447,10 +447,10 @@ void Error_Handler(void)
   while (1) { }
 }
 </code></pre>
-<p>假设 <code>ARR = 999</code>，<code>duty</code> 从 0 到 1000 正好覆盖 0%~100%（分母是 <code>ARR+1 = 1000</code>，所以这里写 1000 而不是 999）。每 5ms 变 8，单程约 625ms，一个完整呼吸周期约 1.25 秒。</p>
+<p>假设 <code>ARR = 999</code>，<code>duty</code> 从 0 到 1000 正好覆盖 0%～100%（分母是 <code>ARR+1 = 1000</code>，所以这里写 1000 而不是 999）。每 5ms 变 8，单程约 625ms，一个完整呼吸周期约 1.25 秒。</p>
 <p><strong>为什么用时间戳而不是 <code>HAL_Delay(5)</code></strong>：<code>HAL_Delay</code> 让主循环 5ms 什么都干不了；用 <code>HAL_GetTick()</code> 只在到点时改一次 CCR，其余时间主循环可以扫按键、收串口（s6 的框架）。视觉上完全一样，但后面加功能不用重写。</p>
 <p><strong>为什么不用定时中断改 CCR</strong>：PWM 本身就是硬件在输出，CPU 只在&quot;改亮度&quot;这一刻介入；若开一个 5ms 定时中断，每秒多 200 次进出，纯属浪费。主循环轮询时间戳已经足够准。</p>
-<p><strong>为什么占空比变量用 0<del>1000 而不是 0</del>999</strong>：CCR 的分母是 ARR+1=1000，这样 1000 恰好是 100%；写成 999 的话永远到不了满亮度，而且&quot;百分比 × 10&quot;的心算也对不上。</p>
+<p><strong>为什么占空比变量用 0～1000 而不是 0～999</strong>：CCR 的分母是 ARR+1=1000，这样 1000 恰好是 100%；写成 999 的话永远到不了满亮度，而且&quot;百分比 × 10&quot;的心算也对不上。</p>
 <p><strong>哪些没写</strong>：<code>htim2</code>、<code>MX_TIM2_Init()</code>、<code>HAL_TIM_PWM_MspInit()</code>（开 TIM2 时钟，在 <code>stm32f1xx_hal_msp.c</code>）、<code>HAL_TIM_MspPostInit()</code>（把 PA0 配成复用推挽）都由 CubeMX 生成，手写只会和生成代码重复定义。</p>
 
 <section class="callout note"><h3 class="callout-title">为什么看着&quot;不线性&quot;</h3><p>人眼对亮度的感知是<strong>非线性</strong>的（近似幂函数）。占空比线性增长时，前 30% 的变化看起来很明显，后 30% 几乎看不出差别。</p>
@@ -563,11 +563,11 @@ __HAL_TIM_SET_COMPARE(&amp;htim2, TIM_CHANNEL_1, ccr);                          
 <p>硬件 PWM 只在你改 <code>CCR</code> 时占用几个周期，其余时间 CPU 完全自由。<strong>能用硬件做的绝不用软件做</strong>，这是嵌入式的第一条效率原则。</p>
 </section>
 <hr>
-<h2 id="sec-5">5. 驱动舵机：50Hz 和 0.5~2.5ms</h2>
+<h2 id="sec-5">5. 驱动舵机：50Hz 和 0.5～2.5ms</h2>
 <p>舵机是最常见的 PWM 负载。它的控制协议很&quot;复古&quot;：</p>
 <ul>
 <li><strong>频率固定 50Hz</strong>（周期 20ms）</li>
-<li><strong>高电平宽度 0.5ms ~ 2.5ms</strong> 对应角度 0° ~ 180°</li>
+<li><strong>高电平宽度 0.5ms ～ 2.5ms</strong> 对应角度 0° ～ 180°</li>
 <li>1.5ms 对应 90°（中位）</li>
 </ul>
 <svg class="diagram" viewBox="0 0 860 220" xmlns="http://www.w3.org/2000/svg">
@@ -667,7 +667,7 @@ __HAL_TIM_SET_COMPARE(&amp;htim2, TIM_CHANNEL_1, ccr);                          
 <tbody><tr>
 <td>PWM 频率</td>
 <td>50 Hz（固定）</td>
-<td><strong>10~20 kHz</strong></td>
+<td><strong>10～20 kHz</strong></td>
 </tr>
 <tr>
 <td>看什么</td>
@@ -680,7 +680,7 @@ __HAL_TIM_SET_COMPARE(&amp;htim2, TIM_CHANNEL_1, ccr);                          
 <td><strong>必须过驱动芯片</strong></td>
 </tr>
 </tbody></table>
-<p><strong>为什么电机要 10kHz 以上</strong>：人耳能听到 20Hz~20kHz。如果 PWM 频率在音频范围内，电机线圈会像扬声器一样&quot;唱歌&quot;，很刺耳。超过 20kHz 就听不见了。</p>
+<p><strong>为什么电机要 10kHz 以上</strong>：人耳能听到 20Hz～20kHz。如果 PWM 频率在音频范围内，电机线圈会像扬声器一样&quot;唱歌&quot;，很刺耳。超过 20kHz 就听不见了。</p>
 <p><strong>为什么必须加驱动芯片</strong>：电机电流几百 mA 到几 A，是 IO 上限（25mA）的几十倍（s3 讲过）。而且电机是感性负载，断电瞬间会产生反向高压，直接接 IO 会击穿 MOS 管。</p>
 <p>常用驱动：</p>
 <ul>
@@ -1231,7 +1231,7 @@ __HAL_TIM_SET_COMPARE(&amp;htim2, TIM_CHANNEL_1, (uint16_t)s_duty);
 <li>PWM 是纯硬件输出，<strong>不需要中断</strong>，用 <code>HAL_TIM_PWM_Start()</code>。</li>
 <li><strong>PC13 不能 PWM</strong>，要用 PA0(TIM2_CH1)、PA6(TIM3_CH1) 这类通道引脚。</li>
 <li>舵机：50Hz、CCR 直接写微秒数（PSC=71 时）；必须独立供电并共地。</li>
-<li>电机：10~20kHz 避开听觉，<strong>必须加驱动芯片</strong>，不能直连 IO。</li>
+<li>电机：10～20kHz 避开听觉，<strong>必须加驱动芯片</strong>，不能直连 IO。</li>
 <li>工程结构：呼吸/模式逻辑放 <code>App/Src/breath.c</code>，按键驱动放 <code>Hardware/Src/key.c</code>，<code>main.c</code> 只调任务。</li>
 </ul>
 
@@ -1282,7 +1282,7 @@ __HAL_TIM_SET_COMPARE(&amp;htim2, TIM_CHANNEL_1, (uint16_t)s_duty);
 </tr>
 </tbody></table>
 <p>这六件事覆盖了<strong>嵌入式岗位面试 60% 的硬件问题</strong>。剩下的通信协议（串口、I2C、SPI）、ADC、RTOS 会在后面展开。</p>
-<p><strong>建议</strong>：在进入 s11 之前，把 s3~s10 的项目都亲手做一遍。特别是 s9 的定时器和 s10 的 PWM——它们的手感（算参数、看波形、调占空比）必须在手上过一遍，光看懂没有用。</p>
+<p><strong>建议</strong>：在进入 s11 之前，把 s3～s10 的项目都亲手做一遍。特别是 s9 的定时器和 s10 的 PWM——它们的手感（算参数、看波形、调占空比）必须在手上过一遍，光看懂没有用。</p>
 <p>下一课 <code>s11 输入捕获与编码器模式</code>：把定时器反过来用——不让它输出，而是<strong>测量外部信号的频率和脉宽</strong>。你会用到这一课学的所有东西，只是方向反过来。</p>
 
   

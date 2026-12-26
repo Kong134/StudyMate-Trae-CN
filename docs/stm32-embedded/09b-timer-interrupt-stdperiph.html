@@ -36,7 +36,7 @@
 <li>程序烧进去，LED 一动不动——中断根本没进去。</li>
 <li>一上电 LED 就闪了一下，然后正常——使能前没清标志，白进了一次。</li>
 <li>中断进了一次，主程序就再也不跑了——中断服务函数里没清标志，一直重复进。</li>
-<li>LED 闪得飞快，跟算的 1 秒差十倍——<code>PSC</code>/<code>ARR</code> 少写或多写一位（比如 720 写成 72）；只是&quot;忘了减 1&quot;几乎看不出差别（PSC 或 ARR 忘减 1 约 0.01%~0.014%）。</li>
+<li>LED 闪得飞快，跟算的 1 秒差十倍——<code>PSC</code>/<code>ARR</code> 少写或多写一位（比如 720 写成 72）；只是&quot;忘了减 1&quot;几乎看不出差别（PSC 或 ARR 忘减 1 约 0.01%～0.014%）。</li>
 </ul>
 <hr>
 <h2 id="sec-1">1. 定时器凭什么能&quot;定时&quot;</h2>
@@ -73,7 +73,7 @@
 </tr>
 </thead>
 <tbody><tr>
-<td>TIM2/3/4（TIM5~7 仅大容量型号有）</td>
+<td>TIM2/3/4（TIM5～7 仅大容量型号有）</td>
 <td>APB1</td>
 <td>36MHz</td>
 <td><strong>72MHz</strong>（PCLK1 × 2）</td>
@@ -238,8 +238,8 @@ NVIC-&gt;ISER[0] = (1 &lt;&lt; 29);     /* 使能 TIM3 中断（ISER[0] 管 IRQ 
 <td><strong>Group 2（本课）</strong></td>
 <td><strong>2</strong></td>
 <td><strong>2</strong></td>
-<td><strong>4（0~3）</strong></td>
-<td><strong>4（0~3）</strong></td>
+<td><strong>4（0～3）</strong></td>
+<td><strong>4（0～3）</strong></td>
 </tr>
 <tr>
 <td>Group 3</td>
@@ -608,7 +608,7 @@ int main(void)
 <pre><code class="language-c">RCC-&gt;APB1ENR |= (1 &lt;&lt; 1);   /* bit1 = TIM3EN */
 </code></pre>
 <ul>
-<li>TIM2~TIM7 全挂在 <strong>APB1</strong>，所以用 <code>APB1ENR</code>（不是 <code>APB2ENR</code>，那是 GPIO 用的）。</li>
+<li>TIM2～TIM7 全挂在 <strong>APB1</strong>，所以用 <code>APB1ENR</code>（不是 <code>APB2ENR</code>，那是 GPIO 用的）。</li>
 <li>用 <code>|=</code> 而不是 <code>=</code>：<code>APB1ENR</code> 里还开着 USART2、I2C 等别的位。</li>
 <li>不开会怎样：后面写 <code>PSC</code>/<code>ARR</code>/<code>CR1</code> 全部无效，定时器永远不动，中断一次都不来。</li>
 </ul>
@@ -619,7 +619,7 @@ int main(void)
 <li>它把从模式控制寄存器 <code>SMCR</code> 的低 3 位清零，等于&quot;用内部时钟，别听外部触发&quot;。</li>
 <li>上电后这本来就是默认值，所以这一句是<strong>保险</strong>：如果你以后配过编码器模式、外部时钟模式，它会帮你复位回来。删掉这行，本课功能不变。</li>
 </ul>
-<h3>第 3~5 句：填时基结构体 + <code>TIM_TimeBaseInit</code></h3>
+<h3>第 3～5 句：填时基结构体 + <code>TIM_TimeBaseInit</code></h3>
 <pre><code class="language-c">TIM_TimeBaseInitStructure.TIM_ClockDivision     = TIM_CKD_DIV1;      /* CR1.CKD = 00 */
 TIM_TimeBaseInitStructure.TIM_CounterMode       = TIM_CounterMode_Up;/* CR1.DIR = 0 */
 TIM_TimeBaseInitStructure.TIM_Period            = 10000 - 1;         /* ARR = 9999 */
@@ -678,11 +678,11 @@ TIM_TimeBaseInit(TIM3, &amp;TIM_TimeBaseInitStructure);
 <pre><code class="language-c">SCB-&gt;AIRCR = 0x05FA0000 | (5 &lt;&lt; 8);   /* PRIGROUP=5（NVIC_PriorityGroup_2 = 0x500）；高 16 位 0x05FA 是&quot;写钥匙&quot; */
 </code></pre>
 <ul>
-<li>它改的是<strong>内核</strong>的 <code>SCB-&gt;AIRCR</code>（<code>PRIGROUP</code> 位，bit10~8），不是 NVIC 也不是定时器。整个芯片只有一个优先级分组，所以<strong>全工程只该调一次</strong>。</li>
+<li>它改的是<strong>内核</strong>的 <code>SCB-&gt;AIRCR</code>（<code>PRIGROUP</code> 位，bit10～8），不是 NVIC 也不是定时器。整个芯片只有一个优先级分组，所以<strong>全工程只该调一次</strong>。</li>
 <li>分组 2 = 2 位抢占 + 2 位子优先级，含义见 2.1 节。</li>
 <li>调两次会怎样：后调的覆盖先调的。A 模块按 4 位抢占算、B 模块以为只有 2 位，优先级数值就对不上，会出现&quot;该被打断的没被打断&quot;。</li>
 </ul>
-<h3>第 9~11 句：填 NVIC 结构体 + <code>NVIC_Init</code></h3>
+<h3>第 9～11 句：填 NVIC 结构体 + <code>NVIC_Init</code></h3>
 <pre><code class="language-c">NVIC_InitStructure.NVIC_IRQChannel                   = TIM3_IRQn;   /* 29 */
 NVIC_InitStructure.NVIC_IRQChannelPreemptionPriority = 1;           /* 抢占 = 1 */
 NVIC_InitStructure.NVIC_IRQChannelSubPriority        = 1;           /* 子优先级 = 1 */

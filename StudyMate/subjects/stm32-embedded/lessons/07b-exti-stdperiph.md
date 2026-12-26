@@ -56,14 +56,14 @@ s4b 的写法是"主循环不停读 PB1"。问题有两个：
 
 ### 2.1 AFIO_EXTICR：把"哪个端口的第 n 脚"接到 EXTI 线 n
 
-EXTI 一共 19 条线（EXTI0~18）：0~15 号对应"某个端口的第 n 脚"，16~18 号给 PVD / RTC / USB 唤醒等内部信号；19 号（Ethernet wakeup）只有互联型才有，C8T6 上没有。问题在于：A、B、C 三个端口**都有**第 1 脚，而 EXTI 只有一条 EXTI1。所以中间必须有选择器，这就是 AFIO 的 `EXTICR`。
+EXTI 一共 19 条线（EXTI0～18）：0～15 号对应"某个端口的第 n 脚"，16～18 号给 PVD / RTC / USB 唤醒等内部信号；19 号（Ethernet wakeup）只有互联型才有，C8T6 上没有。问题在于：A、B、C 三个端口**都有**第 1 脚，而 EXTI 只有一条 EXTI1。所以中间必须有选择器，这就是 AFIO 的 `EXTICR`。
 
 | 寄存器 | 管的线 | 每条线占几位 |
 | --- | --- | --- |
-| `AFIO->EXTICR[0]`（EXTICR1） | EXTI0 ~ EXTI3 | 4 位 |
-| `AFIO->EXTICR[1]`（EXTICR2） | EXTI4 ~ EXTI7 | 4 位 |
-| `AFIO->EXTICR[2]`（EXTICR3） | EXTI8 ~ EXTI11 | 4 位 |
-| `AFIO->EXTICR[3]`（EXTICR4） | EXTI12 ~ EXTI15 | 4 位 |
+| `AFIO->EXTICR[0]`（EXTICR1） | EXTI0 ～ EXTI3 | 4 位 |
+| `AFIO->EXTICR[1]`（EXTICR2） | EXTI4 ～ EXTI7 | 4 位 |
+| `AFIO->EXTICR[2]`（EXTICR3） | EXTI8 ～ EXTI11 | 4 位 |
+| `AFIO->EXTICR[3]`（EXTICR4） | EXTI12 ～ EXTI15 | 4 位 |
 
 每个 4 位字段填的是**端口编号**，不是引脚号：
 
@@ -76,7 +76,7 @@ EXTI 一共 19 条线（EXTI0~18）：0~15 号对应"某个端口的第 n 脚"�
 
 定位公式：线号 n → 第 `n / 4` 个 EXTICR，位偏移 `(n % 4) * 4`。
 
-PB1 举例：n=1，落在 `EXTICR[0]`（EXTICR1）的 bit4~bit7：
+PB1 举例：n=1，落在 `EXTICR[0]`（EXTICR1）的 bit4～bit7：
 
 ```c
 /* 等价于 GPIO_EXTILineConfig(GPIO_PortSourceGPIOB, GPIO_PinSource1) */
@@ -151,8 +151,8 @@ EXTI1_IRQHandler
 | 线 | 中断函数 | 说明 |
 | --- | --- | --- |
 | EXTI0 / 1 / 2 / 3 / 4 | `EXTI0_IRQHandler` … `EXTI4_IRQHandler` | 每根线独占一个 |
-| EXTI5 ~ EXTI9 | `EXTI9_5_IRQHandler` | **5 条线共用一个**，里面要逐条判断 |
-| EXTI10 ~ EXTI15 | `EXTI15_10_IRQHandler` | **6 条线共用一个** |
+| EXTI5 ～ EXTI9 | `EXTI9_5_IRQHandler` | **5 条线共用一个**，里面要逐条判断 |
+| EXTI10 ～ EXTI15 | `EXTI15_10_IRQHandler` | **6 条线共用一个** |
 
 ### 2.5 为什么中断里只置标志，处理放主循环
 
@@ -188,12 +188,12 @@ GPIO_InitStructure.GPIO_Mode = GPIO_Mode_IPU;
 GPIO_InitStructure.GPIO_Pin  = GPIO_Pin_1;
 GPIO_Init(GPIOB, &GPIO_InitStructure);
 ```
-把 `GPIOB->CRL` 的 bit4~bit7 写成 `CNF=10, MODE=00`（即 `0x8`）：上拉输入。上拉让空闲电平确定为高，按键接地时才产生干净的 1→0。
+把 `GPIOB->CRL` 的 bit4～bit7 写成 `CNF=10, MODE=00`（即 `0x8`）：上拉输入。上拉让空闲电平确定为高，按键接地时才产生干净的 1→0。
 
 ```c
 GPIO_EXTILineConfig(GPIO_PortSourceGPIOB, GPIO_PinSource1);
 ```
-写 `AFIO->EXTICR[0]` 的 bit4~bit7 = `0b0001`（GPIOB），把 EXTI1 接到 PB1。
+写 `AFIO->EXTICR[0]` 的 bit4～bit7 = `0b0001`（GPIOB），把 EXTI1 接到 PB1。
 
 ```c
 EXTI_InitStructure.EXTI_Line    = EXTI_Line1;
@@ -239,7 +239,7 @@ if (EXTI_GetITStatus(EXTI_Line1) != RESET)     /* 读 IMR & PR，确认是这条
 | --- | --- | --- |
 | 1 | 按键一脚 → **PB1** | 用哪一脚都行，轻触键同侧两脚是通的，插**对角**两脚 |
 | 2 | 按键另一脚 → **GND** | 按下时把 PB1 拉到 0 |
-| 3 | 不用接电阻 | PB1 用芯片内部上拉（30~50kΩ） |
+| 3 | 不用接电阻 | PB1 用芯片内部上拉（30～50kΩ） |
 
 LED 沿用 s3b 的 PB0 外接 LED（PB0 → 470Ω → LED → GND），本课不新增接线。
 
@@ -568,8 +568,8 @@ int main(void)
 
 | 函数 | 一句话职责 | 真正动到的硬件 | 写错最先出现的现象 |
 | --- | --- | --- | --- |
-| `LED_Init()` | PB0 推挽输出 | `RCC->APB2ENR` bit3、`GPIOB->CRL` bit0~3 | 灯不亮 |
-| `Key_Init()` | PB1 上拉输入 | `GPIOB->CRL` bit4~7 | 空闲读数乱跳 |
+| `LED_Init()` | PB0 推挽输出 | `RCC->APB2ENR` bit3、`GPIOB->CRL` bit0～3 | 灯不亮 |
+| `Key_Init()` | PB1 上拉输入 | `GPIOB->CRL` bit4～7 | 空闲读数乱跳 |
 | `EXTI_Key_Init()` | PB1 挂到 EXTI1，并开 NVIC | `APB2ENR` bit0/3、`AFIO->EXTICR[0]`、`EXTI->IMR/FTSR/RTSR/PR`、`NVIC->ISER[0]`/`NVIC->IP[7]` | 完全不触发 |
 | `LED_Toggle()` | 翻转 PB0 | 读 `GPIOB->ODR`，写 `GPIOB->BSRR` | 灯不翻 |
 | `Key_OnExti()` | 中断里置标志 | 只读写 RAM，**不碰寄存器** | 主循环收不到事件 |
@@ -581,8 +581,8 @@ int main(void)
 | 做什么 | 对应寄存器 | 为什么 | 写错会怎样 |
 | --- | --- | --- | --- |
 | 开 GPIOB + AFIO 时钟 | `RCC->APB2ENR` bit3 / bit0 | 外设默认没有时钟 | 只开 GPIOB：`EXTICR` 写不进去，永不触发 |
-| PB1 配 IPU | `GPIOB->CRL` bit4~7 = `0x8` | 空闲为高，按下才产生 1→0 | 配浮空：悬空乱触发；配输出：按键直接短地 |
-| 选线 | `AFIO->EXTICR[0]` bit4~7 = `0x1` | 决定 EXTI1 听 PA1 还是 PB1 | 填 `0`（GPIOA）：按 PB1 永远没反应 |
+| PB1 配 IPU | `GPIOB->CRL` bit4～7 = `0x8` | 空闲为高，按下才产生 1→0 | 配浮空：悬空乱触发；配输出：按键直接短地 |
+| 选线 | `AFIO->EXTICR[0]` bit4～7 = `0x1` | 决定 EXTI1 听 PA1 还是 PB1 | 填 `0`（GPIOA）：按 PB1 永远没反应 |
 | 选边沿 + 屏蔽 | `EXTI->IMR` bit1、`FTSR` bit1、`RTSR` bit1=0 | 下降沿进中断 | 忘了 IMR：PR 有值但函数不进 |
 | 清挂起 | `EXTI->PR` bit1 写 1 | 去掉初始化期间残留事件 | 上电就误进一次 |
 | 开 NVIC 通道 | `NVIC->ISER[0]` bit7、`NVIC->IP[7]` | 内核侧放行 | 外设侧全对，CPU 也不响应 |
@@ -614,7 +614,7 @@ void Key_OnExti(void) { s_key_pressed = 1; }
 | 步骤 | 动到的东西 | 为什么 | 写错会怎样 |
 | --- | --- | --- | --- |
 | 查 `s_key_pressed` | RAM | 没事件就直接返回，省时间 | 无脑 `Delay_ms(20)`：主循环节奏被拖死 |
-| `Delay_ms(20)` | 空循环，不碰寄存器 | 等机械抖动平息（5~20ms） | 延时太短：一次按下算两次 |
+| `Delay_ms(20)` | 空循环，不碰寄存器 | 等机械抖动平息（5～20ms） | 延时太短：一次按下算两次 |
 | `KEY_Read()` | 读 `GPIOB->IDR` bit1 | 20ms 后仍为 0 才算真按下 | 不看电平：长按抖动也算一次 |
 | `LED_Toggle()` | 读 `ODR`、写 `BSRR` | 业务动作放主循环 | —— |
 | 清 `s_key_pressed = 0` | RAM | 丢弃窗口内的重复触发 | 清得太早：一次按下翻两次 |

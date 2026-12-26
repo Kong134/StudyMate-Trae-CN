@@ -108,17 +108,17 @@
 <tbody><tr>
 <td>GPIOA</td>
 <td><code>0x4001_0800</code></td>
-<td>PA0 ~ PA15</td>
+<td>PA0 ～ PA15</td>
 </tr>
 <tr>
 <td>GPIOB</td>
 <td><code>0x4001_0C00</code></td>
-<td>PB0 ~ PB15（外接 LED 用 PB0）</td>
+<td>PB0 ～ PB15（外接 LED 用 PB0）</td>
 </tr>
 <tr>
 <td>GPIOC</td>
 <td><code>0x4001_1000</code></td>
-<td>PC13 ~ PC15（C8T6 只引出这 3 个，板载 LED 在 PC13）</td>
+<td>PC13 ～ PC15（C8T6 只引出这 3 个，板载 LED 在 PC13）</td>
 </tr>
 </tbody></table>
 <p>&quot;操作引脚&quot;不是一句魔法，就是<strong>往这几个地址写数</strong>。标准库函数只是把&quot;算地址 + 置位&quot;包成了函数名。</p>
@@ -175,13 +175,13 @@
 <tbody><tr>
 <td><code>CRL</code></td>
 <td>端口配置低</td>
-<td>PA0~PA7 每脚 4 位：模式 + 输出类型</td>
+<td>PA0～PA7 每脚 4 位：模式 + 输出类型</td>
 <td><strong>低 8 个脚怎么工作</strong></td>
 </tr>
 <tr>
 <td><code>CRH</code></td>
 <td>端口配置高</td>
-<td>PA8~PA15 每脚 4 位</td>
+<td>PA8～PA15 每脚 4 位</td>
 <td><strong>高 8 个脚怎么工作</strong></td>
 </tr>
 <tr>
@@ -232,7 +232,7 @@
 <td><code>0b1000</code> = <code>0x8</code></td>
 </tr>
 </tbody></table>
-<p>PC13 在 <strong>CRH</strong> 里（第 13 号脚落在高 8 位那组）：它占 CRH 的 bit 20~23。</p>
+<p>PC13 在 <strong>CRH</strong> 里（第 13 号脚落在高 8 位那组）：它占 CRH 的 bit 20～23。</p>
 <h3>1.4 推挽和开漏，电路上差在哪</h3>
 <p>引脚内部是两只 MOS 管，<strong>串联</strong>在 3.3V 和 GND 之间，中间那个点就是引脚：</p>
 <pre><code>        3.3V
@@ -545,7 +545,7 @@ int main(void)
 <li>为什么用 <code>|=</code> 而不是 <code>=</code>：APB2ENR 里还有别的外设使能位，直接赋值会把它们全关掉。</li>
 <li>为什么必须先做：时钟没开，后面写 CRL 无效、读 IDR 恒为 0。</li>
 </ul>
-<h3>第 2~4 句：填结构体</h3>
+<h3>第 2～4 句：填结构体</h3>
 <pre><code class="language-c">GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_Out_PP;    /* 推挽输出 */
 GPIO_InitStructure.GPIO_Pin   = LED_PIN;             /* 哪几个脚 */
 GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;    /* 输出速度档 */
@@ -566,7 +566,7 @@ GPIOB-&gt;CRL = tmp;          /* 写回 */
 <p>三个要点：</p>
 <ol>
 <li><strong>必须先读再改</strong>：CRL 一个寄存器装了 8 个脚的配置，直接 <code>=</code> 会把其他 7 个脚一起改掉。</li>
-<li><strong>算位置</strong>：脚号 0<del>7 在 CRL，8</del>15 在 CRH；每脚占 4 位，所以位移是 <code>(脚号 % 8) * 4</code>。</li>
+<li><strong>算位置</strong>：脚号 0～7 在 CRL，8～15 在 CRH；每脚占 4 位，所以位移是 <code>(脚号 % 8) * 4</code>。</li>
 <li>只配一个脚时，其余位保持原样——这就是&quot;改一个脚不影响别人&quot;。</li>
 </ol>
 <h3>第 6 句：<code>GPIO_ResetBits(LED_PORT, LED_PIN)</code></h3>
@@ -614,7 +614,7 @@ GPIO_WriteBit(LED_PORT, LED_PIN, (BitAction)(1 - level));
 <li>写回去。</li>
 </ol>
 <p><code>(BitAction)</code> 是强制类型转换，因为 <code>GPIO_WriteBit</code> 的第三个参数是枚举类型 <code>BitAction</code>（<code>Bit_RESET</code>/<code>Bit_SET</code>），直接传 <code>int</code> 会报警告。</p>
-<h3>第 9~10 句：<code>Delay_ms</code> 里的 <code>__NOP()</code></h3>
+<h3>第 9～10 句：<code>Delay_ms</code> 里的 <code>__NOP()</code></h3>
 <pre><code class="language-c">for (i = 0; i &lt; 7200; i++) { __NOP(); }
 </code></pre>
 <ul>

@@ -146,7 +146,7 @@ G 和 S 之间的电压达到条件，D 和 S 之间就导通；撤掉就断开�
 
 上面讲了"开关"，这一节讲**你在代码里到底写了哪几位**。看完这节，HAL 里那些 `GPIO_MODE_OUTPUT_PP`、`GPIO_SPEED_FREQ_LOW` 就都有了具体数值。
 
-**① 一个引脚占 4 位：CRL 管 0~7，CRH 管 8~15**
+**① 一个引脚占 4 位：CRL 管 0～7，CRH 管 8～15**
 
 每个 GPIO 端口有两个配置寄存器，`CRL` 管低 8 个脚、`CRH` 管高 8 个脚，每个脚占 **4 位**：高 2 位叫 `CNF`（怎么用），低 2 位叫 `MODE`（多快 / 是输入还是输出）。
 
@@ -689,7 +689,7 @@ PA0 仍然配成开漏输出。
 $$I = \frac{V_{DD} - V_F - V_{OL}}{R}$$
 
 - $V_{DD} = 3.3\text{ V}$：供电
-- $V_F$：LED 正向压降。红色约 1.8~2.0V，蓝/白/绿约 2.8~3.2V
+- $V_F$：LED 正向压降。红色约 1.8～2.0V，蓝/白/绿约 2.8～3.2V
 - $V_{OL}$：GPIO 输出低时的电压，8mA 下约 0.4V，可以近似当 0
 - $R$：限流电阻
 
@@ -726,11 +726,11 @@ $$R = \frac{3.3 - 2.0 - 0.4}{0.005} = \frac{0.9}{0.005} = 180\ \Omega$$
 | D7 | 3.3V | PA6 |
 | D8 | 3.3V | PA7 |
 
-每个串 470Ω。手头 LED 不够也没关系，用 2~3 个也能验证逻辑，把代码里的 `LED_NUM` 改小即可。
+每个串 470Ω。手头 LED 不够也没关系，用 2～3 个也能验证逻辑，把代码里的 `LED_NUM` 改小即可。
 
 ### 4.2 CubeMX 配置
 
-把 PA0~PA7 全部点成 `GPIO_Output`，参数照课 2 的设置：
+把 PA0～PA7 全部点成 `GPIO_Output`，参数照课 2 的设置：
 
 | 配置项 | 值 | 理由 |
 | --- | --- | --- |
@@ -978,7 +978,7 @@ RCC->APB2ENR |= (1U << 2);   /* 宏展开后就是这一句 */
 HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0 | GPIO_PIN_1 | ... | GPIO_PIN_7, GPIO_PIN_SET);
 ```
 
-- **做什么**：把 PA0~PA7 一次全部置高（共阳极接法 = 全灭），避免初始化过程中闪一串。
+- **做什么**：把 PA0～PA7 一次全部置高（共阳极接法 = 全灭），避免初始化过程中闪一串。
 - **对应寄存器**：`GPIOA->BSRR = 0x00FF`。`GPIO_PIN_n` 这些宏本身就是 `1 << n`，按位或起来正好是一个 8 位掩码。
 - **为什么这么写**：`WritePin` 支持一次写多个脚，一次 BSRR 写完；分成 8 次调用也能达到同样效果，只是多 7 次函数调用。
 - **写错会怎样**：把 `GPIO_PIN_SET` 写成 `GPIO_PIN_RESET`，8 个灯会在初始化瞬间全亮一下再灭——不致命，但上电有"闪光"，产品上会被当成 bug。
@@ -990,8 +990,8 @@ HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0 | GPIO_PIN_1 | ... | GPIO_PIN_7, GPIO_PIN_SE
 GPIOA->CRL = 0x22222222U;   /* 每个脚 4 位都是 0b0010：CNF=00 推挽，MODE=10 2MHz */
 ```
 
-- **做什么**：把 PA0~PA7 逐个配成"通用推挽输出、2MHz"。
-- **对应寄存器**：`GPIOA->CRL`（`0x4001_0800`）。8 个脚刚好全在 CRL 里，所以是**一次写整个寄存器**；如果换成 PA8~PA15 就落到 CRH。
+- **做什么**：把 PA0～PA7 逐个配成"通用推挽输出、2MHz"。
+- **对应寄存器**：`GPIOA->CRL`（`0x4001_0800`）。8 个脚刚好全在 CRL 里，所以是**一次写整个寄存器**；如果换成 PA8～PA15 就落到 CRH。
 - **为什么这么写**：`GPIO_SPEED_FREQ_LOW` 在 F1 的 HAL 里数值是 2，对应 `MODE=10`（2MHz）；`GPIO_MODE_OUTPUT_PP` 对应 `CNF=00`。HAL 内部对每个脚做"清 4 位 → 写入"的循环。
 - **写错会怎样**：`Speed` 改成 `HIGH`（50MHz），4 位变 `0b0011` = `0x3`，功能一样、边沿更陡，跑马灯看不出来；`Mode` 改成 `GPIO_MODE_OUTPUT_OD`，4 位变 `0b0111` = `0x7`，共阳极接法仍能亮（它只需要拉低），但换成"LED 接 GND"的接法就不亮了；`Pull` 在输出模式下**不起作用**（F1 的输出结构里没有内部上下拉），选了也不报错。
 
@@ -1070,7 +1070,7 @@ void HAL_GPIO_WritePin(GPIO_TypeDef *GPIOx, uint16_t GPIO_Pin, GPIO_PinState Pin
 
 调用 `HAL_GPIO_WritePin` 要经过函数调用、参数检查、分支判断，在 72MHz 下大约几十个时钟周期。
 
-如果直接写 `GPIOA->BSRR = GPIO_PIN_0;`，编译出来是一条 `STR` 指令，**1~2 个周期**。
+如果直接写 `GPIOA->BSRR = GPIO_PIN_0;`，编译出来是一条 `STR` 指令，**1～2 个周期**。
 
 在 8 个灯、120ms 间隔的场景里，这个差别毫秒级，完全无感。但在高速场景（比如软件模拟高速时序，要翻转引脚到 MHz 级），HAL 函数就太慢了，必须直接写寄存器或者用硬件外设。
 
@@ -1103,7 +1103,7 @@ void HAL_GPIO_WritePin(GPIO_TypeDef *GPIOx, uint16_t GPIO_Pin, GPIO_PinState Pin
 | 文件 | 文件夹 | 作用 |
 | --- | --- | --- |
 | `main.h` | `Core/Inc/` | CubeMX 总头文件 |
-| `gpio.h` / `gpio.c` | `Core/Inc/` / `Core/Src/` | PA0~PA7 推挽输出初始化（CubeMX 生成） |
+| `gpio.h` / `gpio.c` | `Core/Inc/` / `Core/Src/` | PA0～PA7 推挽输出初始化（CubeMX 生成） |
 | `app_marquee.h` | `App/Inc/` | 往返跑马灯接口：宏、函数声明 |
 | `app_marquee.c` | `App/Src/` | 往返逻辑：正向 0→7、反向 6→1 |
 | `main.c` | `Core/Src/` | 只做初始化 + 调用 `App_Marquee_Task()` |
@@ -1338,7 +1338,7 @@ void Error_Handler(void)
 
 **哪些没写**：8 个脚的初始化由 CubeMX 生成（`gpio.c`），`main.c` 里没有一行点灯代码；这些都换到 `App/` 和 `Core/` 各自的文件里，重新生成代码也不会丢。
 
-**验收对照**：调试器里把 `GPIOA->ODR` 加进 Live Expressions，暂停时低 8 位应只有一个 0（其余为 1），例如 `0x007F` 表示 PA7 正亮着（PA8~PA15 未配置，ODR 高 8 位为 0）。
+**验收对照**：调试器里把 `GPIOA->ODR` 加进 Live Expressions，暂停时低 8 位应只有一个 0（其余为 1），例如 `0x007F` 表示 PA7 正亮着（PA8～PA15 未配置，ODR 高 8 位为 0）。
 :::
 
 ::: exercise 练习 3：算电阻和电流

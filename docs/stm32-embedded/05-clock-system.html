@@ -64,7 +64,7 @@
 <tr>
 <td><strong>HSE</strong></td>
 <td>High Speed External</td>
-<td>4~16MHz（板上是 8MHz）</td>
+<td>4～16MHz（板上是 8MHz）</td>
 <td>外部晶振</td>
 <td><strong>系统主时钟的首选来源</strong></td>
 </tr>
@@ -94,8 +94,8 @@
 <li><strong>HSI（RC 振荡器）</strong>：靠电阻电容充放电产生频率，成本低、启动快（微秒级），但精度只有 <strong>±1%</strong>，而且随温度和电压漂移。</li>
 <li><strong>HSE（石英晶振）</strong>：靠石英的机械谐振，精度可达 <strong>±20ppm</strong>（即 0.002%），温漂极小。代价是要外部元件，启动慢（毫秒级）。</li>
 </ul>
-<p>±1% 是什么概念？串口每收一个字节都靠起始位下降沿重新对齐，误差<strong>不会跨字节累积</strong>；10 位帧在 16 倍过采样下大约能容忍 ±4% 的时钟偏差，所以常温下 ±1% 往往还能通信。但 HSI 在全温范围的漂移可达约 −2%~+2.5%，已经接近甚至超过帧容限，长期精度也差。做可靠通信、宽温产品必须用 HSE。</p>
-<p>另一个实际影响：HSI 在 −40~85℃ 范围内漂移可能超过 2%，用它做 RTC 一天能差几分钟。</p>
+<p>±1% 是什么概念？串口每收一个字节都靠起始位下降沿重新对齐，误差<strong>不会跨字节累积</strong>；10 位帧在 16 倍过采样下大约能容忍 ±4% 的时钟偏差，所以常温下 ±1% 往往还能通信。但 HSI 在全温范围的漂移可达约 −2%～+2.5%，已经接近甚至超过帧容限，长期精度也差。做可靠通信、宽温产品必须用 HSE。</p>
+<p>另一个实际影响：HSI 在 −40～85℃ 范围内漂移可能超过 2%，用它做 RTC 一天能差几分钟。</p>
 </section>
 
 <section class="callout warn"><h3 class="callout-title">蓝板上的两个晶振别搞混</h3><ul>
@@ -168,7 +168,7 @@
 
   <rect class="box" x="580" y="228" width="306" height="96" rx="8"/>
   <text class="label" x="596" y="250" font-size="11.5">APB2 上的外设（高速）</text>
-  <text class="sub" x="596" y="270" font-size="10">GPIOA~E · USART1 · SPI1 · ADC1/2</text>
+  <text class="sub" x="596" y="270" font-size="10">GPIOA～E · USART1 · SPI1 · ADC1/2</text>
   <text class="sub" x="596" y="290" font-size="10">PCLK2 = 72MHz（上限 72MHz）</text>
   <text class="sub" x="596" y="310" font-size="10">TIM1 挂这里</text>
 
@@ -519,7 +519,7 @@ void Error_Handler(void)
 <tr>
 <td><code>HSEPredivValue = DIV1</code></td>
 <td>HSE 不分频</td>
-<td>8MHz 已经在 PLL 输入范围（4~16MHz）内，分频会白白降低频率</td>
+<td>8MHz 已经在 PLL 输入范围（4～16MHz）内，分频会白白降低频率</td>
 </tr>
 <tr>
 <td><code>PLLMUL = MUL9</code></td>
@@ -627,7 +627,7 @@ RCC_OscInitStruct.HSEState       = RCC_HSE_ON;
 <h3>第 4 句：<code>PLL.PLLSource</code> 与 <code>PLL.PLLMUL = MUL9</code></h3>
 <ul>
 <li><strong>做什么</strong>：选 HSE 作 PLL 输入、倍频 9 倍，得到 72MHz。</li>
-<li><strong>对应寄存器</strong>：<code>RCC-&gt;CFGR</code> 的 PLLSRC(bit16) = 1、PLLMUL<a href="bit21~18">3:0</a> = <code>0b0111</code>。</li>
+<li><strong>对应寄存器</strong>：<code>RCC-&gt;CFGR</code> 的 PLLSRC(bit16) = 1、PLLMUL<a href="bit21%EF%BD%9E18">3:0</a> = <code>0b0111</code>。</li>
 <li><strong>为什么这么写</strong>：8×9=72 正好是 F103 的额定上限；<code>0b0111</code> 是 ×9 的编码，不是&quot;第 7 档&quot;。</li>
 <li><strong>写错会怎样</strong>：多写一位变成 <code>0b1111</code>（×16），PLL 输出 128MHz 超规格，可能&quot;看起来能跑&quot;，温度一高就随机死机；写成 ×8 则是 64MHz，一切时间慢 12%。</li>
 </ul>
@@ -638,11 +638,11 @@ RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
 </code></pre>
 <ul>
 <li><strong>做什么</strong>：<code>ClockType</code> 是&quot;只改这四项&quot;，<code>SYSCLKSource</code> 是&quot;把内核时钟切到 PLL&quot;。</li>
-<li><strong>对应寄存器</strong>：<code>RCC-&gt;CFGR</code> 的 SW<a href="bit1~0">1:0</a> = <code>10</code>，然后等 SWS<a href="bit3~2">1:0</a> 也变成 <code>10</code>。</li>
+<li><strong>对应寄存器</strong>：<code>RCC-&gt;CFGR</code> 的 SW<a href="bit1%EF%BD%9E0">1:0</a> = <code>10</code>，然后等 SWS<a href="bit3%EF%BD%9E2">1:0</a> 也变成 <code>10</code>。</li>
 <li><strong>为什么这么写</strong>：<code>ClockType</code> 漏写某一项，HAL 就不动那条总线的分频，它会保留 CubeMX 上次的旧值——改了时钟树却&quot;少了一项&quot;，现象是某条总线频率和你想的不一样。</li>
 <li><strong>写错会怎样</strong>：<code>SYSCLKSource</code> 填 <code>RCC_SYSCLKSOURCE_HSE</code>，系统跑在 8MHz 直连（PLL 白配了），所有定时慢 9 倍。</li>
 </ul>
-<h3>第 6~8 句：<code>AHBCLKDivider</code> / <code>APB1CLKDivider</code> / <code>APB2CLKDivider</code></h3>
+<h3>第 6～8 句：<code>AHBCLKDivider</code> / <code>APB1CLKDivider</code> / <code>APB2CLKDivider</code></h3>
 <table>
 <thead>
 <tr>
@@ -680,7 +680,7 @@ RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
 </code></pre>
 <ul>
 <li><strong>做什么</strong>：告诉 Flash 接口&quot;CPU 跑 72MHz 了，读你的时候要等 2 个周期&quot;。</li>
-<li><strong>对应寄存器</strong>：<code>FLASH-&gt;ACR</code> 的 LATENCY<a href="bit2~0">2:0</a> = <code>0b010</code>；预取缓冲位 PRFTBE 已由 <code>HAL_Init()</code> 打开，这里不动它。</li>
+<li><strong>对应寄存器</strong>：<code>FLASH-&gt;ACR</code> 的 LATENCY<a href="bit2%EF%BD%9E0">2:0</a> = <code>0b010</code>；预取缓冲位 PRFTBE 已由 <code>HAL_Init()</code> 打开，这里不动它。</li>
 <li><strong>为什么这么写</strong>：72MHz 下一个周期 13.9ns，而 Flash 读出数据要几十 ns。搭配预取缓冲，等 2 周期几乎不影响性能。</li>
 <li><strong>写错会怎样</strong>：填 <code>FLASH_LATENCY_0</code>，CPU 在等待周期没到时就读 Flash，取到错误指令——上电就 HardFault 或跑飞；填 <code>3</code> 只是稍慢，不报错。这个值是<strong>按主频算出来的</strong>，手改时钟树后必须回头看它。</li>
 </ul>
@@ -812,7 +812,7 @@ void Error_Handler(void)
 
 <details class="answer"><summary>参考答案</summary><div class="answer-body"><p><strong>芯片根本不会按 128MHz 跑，而且可能损坏。</strong></p>
 <ol>
-<li><strong>F103 的 PLL 倍频范围是 ×2~×16，包含 ×16</strong>；×16 是给 4MHz HSE 用的（4×16=64MHz）。用它配 8MHz 输入，输出 128MHz，超出了 72MHz 的上限。</li>
+<li><strong>F103 的 PLL 倍频范围是 ×2～×16，包含 ×16</strong>；×16 是给 4MHz HSE 用的（4×16=64MHz）。用它配 8MHz 输入，输出 128MHz，超出了 72MHz 的上限。</li>
 <li><strong>超频后果</strong>：内核时序不满足，取指出错、程序跑飞；Flash 等待周期不够；ADC、USB 等外设时钟超范围直接不工作。</li>
 <li><strong>不是&quot;更快&quot;而是&quot;随机崩溃&quot;</strong>。温度低的时候可能能跑，温度一高就死机，是最难查的一类问题。</li>
 </ol>

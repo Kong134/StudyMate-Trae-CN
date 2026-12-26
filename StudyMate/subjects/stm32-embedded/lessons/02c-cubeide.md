@@ -155,7 +155,7 @@ stm32_led\
 | 生成的调用 | 实际动作 | 对应寄存器 |
 | --- | --- | --- |
 | `__HAL_RCC_GPIOC_CLK_ENABLE()` | GPIOC 时钟位置 1 | `RCC->APB2ENR` bit4 |
-| `HAL_GPIO_Init(GPIOC, &GPIO_InitStruct)` | 算出 PC13 在 CRH 的 bit20~23，写入模式 | `GPIOC->CRH` |
+| `HAL_GPIO_Init(GPIOC, &GPIO_InitStruct)` | 算出 PC13 在 CRH 的 bit20～23，写入模式 | `GPIOC->CRH` |
 | `HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET)` | 置位或复位 | `GPIOC->BSRR` / `BRR` |
 
 `GPIO_InitStruct` 四个字段，和寄存器是硬对应：

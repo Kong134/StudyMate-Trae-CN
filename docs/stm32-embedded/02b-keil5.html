@@ -317,8 +317,8 @@ Heap_Size   EQU  0x00000200    ; 512B 堆
 <p>原因：Keil 编译的是<strong>工程组里的文件清单</strong>，不是你磁盘上的目录。放文件 ≠ 编译它。新建或拷入 <code>.c</code> 之后，必须右键对应 Group → <code>Add Existing Files</code> 挂进去（3.3 会做）。</p>
 </section>
 
-<section class="callout note"><h3 class="callout-title">文件名里的 md 是什么意思</h3><p><code>startup_stm32f10x_**md**.s</code> 的 <code>md</code> = medium density（中容量），对应 Flash 64~128KB。F103C8T6 是 64KB，正属于中容量。</p>
-<p>选错成 <code>hd</code>（大容量 256KB 以上）或 <code>ld</code>（小容量 16~32KB）的后果：启动文件只决定<strong>中断向量表有多少条</strong>（<code>hd</code> 是 <code>md</code> 的超集，多出的表项不会被触发）。用 <code>hd</code> 给 C8T6 一般照样能跑；用 <code>ld</code> 且用到表里没有的中断时，向量表缺项会跳到错误地址。真正要配套的是 <code>STM32F10X_MD</code> 宏和 <code>startup_stm32f10x_md.s</code>，不要混用。</p>
+<section class="callout note"><h3 class="callout-title">文件名里的 md 是什么意思</h3><p><code>startup_stm32f10x_**md**.s</code> 的 <code>md</code> = medium density（中容量），对应 Flash 64～128KB。F103C8T6 是 64KB，正属于中容量。</p>
+<p>选错成 <code>hd</code>（大容量 256KB 以上）或 <code>ld</code>（小容量 16～32KB）的后果：启动文件只决定<strong>中断向量表有多少条</strong>（<code>hd</code> 是 <code>md</code> 的超集，多出的表项不会被触发）。用 <code>hd</code> 给 C8T6 一般照样能跑；用 <code>ld</code> 且用到表里没有的中断时，向量表缺项会跳到错误地址。真正要配套的是 <code>STM32F10X_MD</code> 宏和 <code>startup_stm32f10x_md.s</code>，不要混用。</p>
 </section>
 <h3>3.2 新建工程（工程文件放 <code>Project\</code>）</h3>
 <ol>

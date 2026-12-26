@@ -48,7 +48,7 @@
 <p>本课的代码按真实工程分开：CubeMX 生成的 <code>gpio.c</code>、<code>stm32f1xx_it.c</code> 不动；按键的消抖、计数、长按判定属于驱动，放 <code>Hardware/</code>；LED 该闪几下属于业务，放 <code>App/</code>；<code>main.c</code> 只留初始化和主循环。</p>
 <hr>
 <h2 id="sec-1">1. EXTI 的编号规则：为什么是 16 条线</h2>
-<p>STM32F103C8T6 有 37 个 GPIO，但 <strong>EXTI 只有 16 条线</strong>（EXTI0~EXTI15）。</p>
+<p>STM32F103C8T6 有 37 个 GPIO，但 <strong>EXTI 只有 16 条线</strong>（EXTI0～EXTI15）。</p>
 <p>规则很简单，但也最容易踩坑：</p>
 <blockquote>
 <p><strong>第 n 条线，接的是每个端口的第 n 号引脚。</strong>
@@ -145,7 +145,7 @@ void HAL_GPIO_EXTI_IRQHandler(uint16_t GPIO_Pin)
   }
 }
 </code></pre>
-<p><strong>为什么不用自己写 <code>EXTI-&gt;PR = GPIO_PIN_0;</code></strong>：只写这一句的话，多条线共用一个处理函数时（比如 EXTI5~9 都进 <code>EXTI9_5_IRQHandler</code>）你分不清是谁触发的，也容易漏掉&quot;先判断再清&quot;的顺序。HAL 这两行已经处理好了，代价只是一次函数调用。</p>
+<p><strong>为什么不用自己写 <code>EXTI-&gt;PR = GPIO_PIN_0;</code></strong>：只写这一句的话，多条线共用一个处理函数时（比如 EXTI5～9 都进 <code>EXTI9_5_IRQHandler</code>）你分不清是谁触发的，也容易漏掉&quot;先判断再清&quot;的顺序。HAL 这两行已经处理好了，代价只是一次函数调用。</p>
 
 <section class="callout key"><h3 class="callout-title">为什么要清标志位</h3><p>EXTI 的挂起位（<code>PR</code> 寄存器）置 1 后<strong>不会自动清零</strong>。不清的话，中断返回后 CPU 立刻又看到挂起位是 1，再次进入中断——<strong>无限中断风暴</strong>，主程序完全跑不起来。</p>
 <p>现象：程序&quot;卡死&quot;，但用调试器暂停会发现 PC 在 ISR 里打转。</p>
@@ -229,22 +229,22 @@ void HAL_GPIO_EXTI_IRQHandler(uint16_t GPIO_Pin)
 </thead>
 <tbody><tr>
 <td><code>EXTICR[0]</code></td>
-<td>EXTI0~EXTI3</td>
+<td>EXTI0～EXTI3</td>
 <td>bit3:0 → 线 0，bit7:4 → 线 1，bit11:8 → 线 2，bit15:12 → 线 3</td>
 </tr>
 <tr>
 <td><code>EXTICR[1]</code></td>
-<td>EXTI4~EXTI7</td>
+<td>EXTI4～EXTI7</td>
 <td>同上，从 bit3:0 开始</td>
 </tr>
 <tr>
 <td><code>EXTICR[2]</code></td>
-<td>EXTI8~EXTI11</td>
+<td>EXTI8～EXTI11</td>
 <td>同上</td>
 </tr>
 <tr>
 <td><code>EXTICR[3]</code></td>
-<td>EXTI12~EXTI15</td>
+<td>EXTI12～EXTI15</td>
 <td>同上</td>
 </tr>
 </tbody></table>
@@ -978,7 +978,7 @@ EXTI-&gt;RTSR &amp;= ~(1 &lt;&lt; 0);                   /* 上升沿关掉 */
 <li>为什么上拉要靠 <code>ODR</code>：F103 没有独立的上拉控制位，&quot;输入 + 上拉&quot;就是&quot;输入模式 + ODR 写 1&quot;，硬件把那两只电阻接上去。</li>
 <li>写错会怎样：把模式选成 <code>GPIO_MODE_INPUT</code>（不带 IT）→ <code>EXTI</code> 那三条全没写，中断永不触发，而你还在回调里找 bug。</li>
 </ul>
-<h3>第 3~4 句：<code>HAL_NVIC_SetPriority()</code> / <code>HAL_NVIC_EnableIRQ()</code></h3>
+<h3>第 3～4 句：<code>HAL_NVIC_SetPriority()</code> / <code>HAL_NVIC_EnableIRQ()</code></h3>
 <pre><code class="language-c">NVIC-&gt;IP[6]   = (uint8_t)(2U &lt;&lt; 4);   /* EXTI0_IRQn = 6，抢占级 2 */
 NVIC-&gt;ISER[0] = (1UL &lt;&lt; 6);           /* 使能 EXTI0 中断线 */
 </code></pre>

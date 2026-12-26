@@ -238,21 +238,21 @@
 <td>0：100 个数全挤在 <code>buf[0]</code></td>
 </tr>
 <tr>
-<td>bit8~9</td>
+<td>bit8～9</td>
 <td><code>PSIZE</code></td>
 <td><code>01</code></td>
 <td>外设数据宽度：00=8 位、01=16 位、10=32 位</td>
 <td>与 ADC 宽度不符：值被截断或越界</td>
 </tr>
 <tr>
-<td>bit10~11</td>
+<td>bit10～11</td>
 <td><code>MSIZE</code></td>
 <td><code>01</code></td>
 <td>内存数据宽度，同上</td>
 <td>同上</td>
 </tr>
 <tr>
-<td>bit12~13</td>
+<td>bit12～13</td>
 <td><code>PL</code></td>
 <td><code>01</code></td>
 <td>优先级：低/中/高/最高</td>
@@ -893,7 +893,7 @@ int main(void)
 </tr>
 <tr>
 <td>PA0 模拟输入</td>
-<td><code>GPIOA-&gt;CRL</code> bit0~3 = <code>0x0</code></td>
+<td><code>GPIOA-&gt;CRL</code> bit0～3 = <code>0x0</code></td>
 <td>模拟模式断开数字输入</td>
 <td>配成浮空/上拉：读数带偏</td>
 </tr>
@@ -948,7 +948,7 @@ return (uint16_t)(raw * 3300 / 4096);   /* 12 位满量程 = 4096 */
 <ul>
 <li><strong>做什么</strong>：纯软件运算，一个寄存器都不碰。</li>
 <li><strong>为什么 <code>sum</code> 用 <code>uint32_t</code></strong>：100 个最大 4095 累加是 409500，超过 <code>uint16_t</code> 的 65535，用 16 位会溢出。</li>
-<li><strong>为什么除 4096 而不是 4095</strong>：参考电压对应的码值范围是 0~4095 共 4096 档，按 4096 除才让 4095 对应接近 3300mV。</li>
+<li><strong>为什么除 4096 而不是 4095</strong>：参考电压对应的码值范围是 0～4095 共 4096 档，按 4096 除才让 4095 对应接近 3300mV。</li>
 <li><strong>写错会怎样</strong>：<code>sum</code> 用 <code>uint16_t</code> → 累加超过 65535 后按模 65536 回绕，平均值乱跳。至于 <code>raw * 3300</code> 这一步：<code>uint16_t</code> 会先整型提升成 <code>int</code>（32 位），4095 × 3300 只到 1351 万，其实不会溢出、也不会变成负数——这里把 <code>raw</code> 声明成 <code>uint32_t</code> 是为了让中间结果明确是 32 位，不依赖隐含的提升规则。</li>
 </ul>
 <h3><code>USART1_Init()</code> / <code>Delay_ms()</code></h3>

@@ -38,7 +38,7 @@ STM32F103 内部有四个时钟源，分两组：
 | 名称 | 全称 | 频率 | 位置 | 用途 |
 | --- | --- | --- | --- | --- |
 | **HSI** | High Speed Internal | 8 MHz | 芯片内部 RC | 开机默认时钟，HSE 坏了的备份 |
-| **HSE** | High Speed External | 4~16MHz（板上是 8MHz） | 外部晶振 | **系统主时钟的首选来源** |
+| **HSE** | High Speed External | 4～16MHz（板上是 8MHz） | 外部晶振 | **系统主时钟的首选来源** |
 | **LSI** | Low Speed Internal | 约 40 kHz | 内部 RC | 独立看门狗、RTC 备选 |
 | **LSE** | Low Speed External | 32.768 kHz | 外部晶振 | RTC 实时时钟 |
 
@@ -53,9 +53,9 @@ STM32F103 内部有四个时钟源，分两组：
 - **HSI（RC 振荡器）**：靠电阻电容充放电产生频率，成本低、启动快（微秒级），但精度只有 **±1%**，而且随温度和电压漂移。
 - **HSE（石英晶振）**：靠石英的机械谐振，精度可达 **±20ppm**（即 0.002%），温漂极小。代价是要外部元件，启动慢（毫秒级）。
 
-±1% 是什么概念？串口每收一个字节都靠起始位下降沿重新对齐，误差**不会跨字节累积**；10 位帧在 16 倍过采样下大约能容忍 ±4% 的时钟偏差，所以常温下 ±1% 往往还能通信。但 HSI 在全温范围的漂移可达约 −2%~+2.5%，已经接近甚至超过帧容限，长期精度也差。做可靠通信、宽温产品必须用 HSE。
+±1% 是什么概念？串口每收一个字节都靠起始位下降沿重新对齐，误差**不会跨字节累积**；10 位帧在 16 倍过采样下大约能容忍 ±4% 的时钟偏差，所以常温下 ±1% 往往还能通信。但 HSI 在全温范围的漂移可达约 −2%～+2.5%，已经接近甚至超过帧容限，长期精度也差。做可靠通信、宽温产品必须用 HSE。
 
-另一个实际影响：HSI 在 −40~85℃ 范围内漂移可能超过 2%，用它做 RTC 一天能差几分钟。
+另一个实际影响：HSI 在 −40～85℃ 范围内漂移可能超过 2%，用它做 RTC 一天能差几分钟。
 :::
 
 ::: warn 蓝板上的两个晶振别搞混
@@ -133,7 +133,7 @@ STM32F103 内部有四个时钟源，分两组：
 
   <rect class="box" x="580" y="228" width="306" height="96" rx="8"/>
   <text class="label" x="596" y="250" font-size="11.5">APB2 上的外设（高速）</text>
-  <text class="sub" x="596" y="270" font-size="10">GPIOA~E · USART1 · SPI1 · ADC1/2</text>
+  <text class="sub" x="596" y="270" font-size="10">GPIOA～E · USART1 · SPI1 · ADC1/2</text>
   <text class="sub" x="596" y="290" font-size="10">PCLK2 = 72MHz（上限 72MHz）</text>
   <text class="sub" x="596" y="310" font-size="10">TIM1 挂这里</text>
 
@@ -368,7 +368,7 @@ void Error_Handler(void)
 | 配置项 | 选的值 | 为什么不选别的 |
 | --- | --- | --- |
 | `OscillatorType = HSE` | 只用外部晶振 | 也可选 HSI，但精度差；选两者则要多配一路，没必要 |
-| `HSEPredivValue = DIV1` | HSE 不分频 | 8MHz 已经在 PLL 输入范围（4~16MHz）内，分频会白白降低频率 |
+| `HSEPredivValue = DIV1` | HSE 不分频 | 8MHz 已经在 PLL 输入范围（4～16MHz）内，分频会白白降低频率 |
 | `PLLMUL = MUL9` | 8×9=72 | 这是唯一能到 72 的组合（×16 会到 128，超频烧片） |
 | `SYSCLKSource = PLLCLK` | 用 PLL 输出 | 也可选 HSE 直连（只有 8MHz）或 HSI（8MHz） |
 | `AHBCLKDivider = DIV1` | 72MHz | AHB 降频会让内核和内存一起变慢，除非要省电 |
@@ -436,7 +436,7 @@ RCC_OscInitStruct.HSEState       = RCC_HSE_ON;
 ### 第 4 句：`PLL.PLLSource` 与 `PLL.PLLMUL = MUL9`
 
 - **做什么**：选 HSE 作 PLL 输入、倍频 9 倍，得到 72MHz。
-- **对应寄存器**：`RCC->CFGR` 的 PLLSRC(bit16) = 1、PLLMUL[3:0](bit21~18) = `0b0111`。
+- **对应寄存器**：`RCC->CFGR` 的 PLLSRC(bit16) = 1、PLLMUL[3:0](bit21～18) = `0b0111`。
 - **为什么这么写**：8×9=72 正好是 F103 的额定上限；`0b0111` 是 ×9 的编码，不是"第 7 档"。
 - **写错会怎样**：多写一位变成 `0b1111`（×16），PLL 输出 128MHz 超规格，可能"看起来能跑"，温度一高就随机死机；写成 ×8 则是 64MHz，一切时间慢 12%。
 
@@ -449,11 +449,11 @@ RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
 ```
 
 - **做什么**：`ClockType` 是"只改这四项"，`SYSCLKSource` 是"把内核时钟切到 PLL"。
-- **对应寄存器**：`RCC->CFGR` 的 SW[1:0](bit1~0) = `10`，然后等 SWS[1:0](bit3~2) 也变成 `10`。
+- **对应寄存器**：`RCC->CFGR` 的 SW[1:0](bit1～0) = `10`，然后等 SWS[1:0](bit3～2) 也变成 `10`。
 - **为什么这么写**：`ClockType` 漏写某一项，HAL 就不动那条总线的分频，它会保留 CubeMX 上次的旧值——改了时钟树却"少了一项"，现象是某条总线频率和你想的不一样。
 - **写错会怎样**：`SYSCLKSource` 填 `RCC_SYSCLKSOURCE_HSE`，系统跑在 8MHz 直连（PLL 白配了），所有定时慢 9 倍。
 
-### 第 6~8 句：`AHBCLKDivider` / `APB1CLKDivider` / `APB2CLKDivider`
+### 第 6～8 句：`AHBCLKDivider` / `APB1CLKDivider` / `APB2CLKDivider`
 
 | 字段 | 寄存器位 | 本课值 | 写错的后果 |
 | --- | --- | --- | --- |
@@ -471,7 +471,7 @@ HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_2);
 ```
 
 - **做什么**：告诉 Flash 接口"CPU 跑 72MHz 了，读你的时候要等 2 个周期"。
-- **对应寄存器**：`FLASH->ACR` 的 LATENCY[2:0](bit2~0) = `0b010`；预取缓冲位 PRFTBE 已由 `HAL_Init()` 打开，这里不动它。
+- **对应寄存器**：`FLASH->ACR` 的 LATENCY[2:0](bit2～0) = `0b010`；预取缓冲位 PRFTBE 已由 `HAL_Init()` 打开，这里不动它。
 - **为什么这么写**：72MHz 下一个周期 13.9ns，而 Flash 读出数据要几十 ns。搭配预取缓冲，等 2 周期几乎不影响性能。
 - **写错会怎样**：填 `FLASH_LATENCY_0`，CPU 在等待周期没到时就读 Flash，取到错误指令——上电就 HardFault 或跑飞；填 `3` 只是稍慢，不报错。这个值是**按主频算出来的**，手改时钟树后必须回头看它。
 
@@ -565,7 +565,7 @@ USB 全速协议要求 48MHz ±0.25% 的时钟，F103 内部用 PLL 分频得到
 ::: answer
 **芯片根本不会按 128MHz 跑，而且可能损坏。**
 
-1. **F103 的 PLL 倍频范围是 ×2~×16，包含 ×16**；×16 是给 4MHz HSE 用的（4×16=64MHz）。用它配 8MHz 输入，输出 128MHz，超出了 72MHz 的上限。
+1. **F103 的 PLL 倍频范围是 ×2～×16，包含 ×16**；×16 是给 4MHz HSE 用的（4×16=64MHz）。用它配 8MHz 输入，输出 128MHz，超出了 72MHz 的上限。
 2. **超频后果**：内核时序不满足，取指出错、程序跑飞；Flash 等待周期不够；ADC、USB 等外设时钟超范围直接不工作。
 3. **不是"更快"而是"随机崩溃"**。温度低的时候可能能跑，温度一高就死机，是最难查的一类问题。
 

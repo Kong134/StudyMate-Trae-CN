@@ -66,7 +66,7 @@
 <tr>
 <td><strong>难点</strong></td>
 <td>40s</td>
-<td>1~2 个真实问题 + 怎么定位 + 怎么取舍</td>
+<td>1～2 个真实问题 + 怎么定位 + 怎么取舍</td>
 <td>别说&quot;没遇到困难&quot;</td>
 </tr>
 <tr>
@@ -336,7 +336,7 @@ void hardfault_report(uint32_t *sp)
 <h3>底层原理（HAL 视角）</h3>
 <p>面试里&quot;寄存器级&quot;的追问几乎都落在这六处。每条都给到&quot;哪个寄存器、哪一位、写错会怎样&quot;。</p>
 <p><strong>① GPIO 模式：4 位编码决定一个脚的一生</strong></p>
-<p>每个脚占 <code>CRL</code>（脚 0<del>7）或 <code>CRH</code>（脚 8</del>15）的 4 位：高 2 位 <code>CNF[1:0]</code>、低 2 位 <code>MODE[1:0]</code>。</p>
+<p>每个脚占 <code>CRL</code>（脚 0～7）或 <code>CRH</code>（脚 8～15）的 4 位：高 2 位 <code>CNF[1:0]</code>、低 2 位 <code>MODE[1:0]</code>。</p>
 <table>
 <thead>
 <tr>
@@ -429,7 +429,7 @@ void hardfault_report(uint32_t *sp)
 </tr>
 </tbody></table>
 <ul>
-<li><strong>数值越小优先级越高</strong>（和 FreeRTOS 的任务优先级正好相反）。F1 的 <code>IPR</code> 只有 4 位有效，所以优先级只有 0~15。</li>
+<li><strong>数值越小优先级越高</strong>（和 FreeRTOS 的任务优先级正好相反）。F1 的 <code>IPR</code> 只有 4 位有效，所以优先级只有 0～15。</li>
 <li>抢占优先级决定&quot;能不能打断正在执行的 ISR&quot;，子优先级只在&quot;同时挂起&quot;时决定谁先跑，<strong>不能抢占</strong>。</li>
 <li><code>PRIMASK</code>（<code>CPSID i</code>）关掉除 NMI/HardFault 外的<strong>所有</strong>中断；<code>BASEPRI</code> 只关&quot;优先级数值 ≥ 设定值&quot;的中断——FreeRTOS 的临界区用的就是 <code>BASEPRI</code>。</li>
 </ul>
@@ -494,7 +494,7 @@ LED_BSRR = (1U &lt;&lt; 13);     /* 没有 volatile，-O2 可能把两次相同�
 <td>同上</td>
 </tr>
 </tbody></table>
-<p><code>Reset_Handler</code> 干四件事：<code>SystemInit()</code>（设 <code>SCB-&gt;VTOR</code>、复位 RCC；标准库模板还会把主频配到 72MHz，HAL 工程则由 <code>main()</code> 里的 <code>SystemClock_Config()</code> 配）→ 把 <code>.data</code> 的初值从 Flash（<code>_sidata</code>）拷到 RAM（<code>_sdata</code><del><code>_edata</code>）→ 把 <code>.bss</code>（<code>_sbss</code></del><code>_ebss</code>）清零 → <code>__libc_init_array()</code> → <code>main()</code>。</p>
+<p><code>Reset_Handler</code> 干四件事：<code>SystemInit()</code>（设 <code>SCB-&gt;VTOR</code>、复位 RCC；标准库模板还会把主频配到 72MHz，HAL 工程则由 <code>main()</code> 里的 <code>SystemClock_Config()</code> 配）→ 把 <code>.data</code> 的初值从 Flash（<code>_sidata</code>）拷到 RAM（<code>_sdata</code>～<code>_edata</code>）→ 把 <code>.bss</code>（<code>_sbss</code>～<code>_ebss</code>）清零 → <code>__libc_init_array()</code> → <code>main()</code>。</p>
 <p>F1 上 <code>0x00000000</code> 是被<strong>别名</strong>到启动区域的：<code>BOOT0=0</code> 时别名到 Flash，所以&quot;从 0x08000000 启动&quot;和&quot;从 0 启动&quot;其实是同一块存储。</p>
 <hr>
 <h2 id="sec-4">4. 通信与外设：一张对比表打天下</h2>
@@ -527,9 +527,9 @@ LED_BSRR = (1U &lt;&lt; 13);     /* 没有 volatile，-O2 可能把两次相同�
 </tr>
 <tr>
 <td>速度</td>
-<td>~几 Mbps</td>
-<td>100k~400k（F103）</td>
-<td>几 M~几十 M</td>
+<td>～几 Mbps</td>
+<td>100k～400k（F103）</td>
+<td>几 M～几十 M</td>
 </tr>
 <tr>
 <td>多设备</td>
@@ -554,7 +554,7 @@ LED_BSRR = (1U &lt;&lt; 13);     /* 没有 volatile，-O2 可能把两次相同�
 <ul>
 <li><strong>I2C 为什么开漏</strong>：多设备线与，避免推挽冲突短路；上拉提供高电平。</li>
 <li><strong>SPI 四种模式</strong>：CPOL 定空闲电平，CPHA 定第几个沿采样；数据在采样沿对侧变化。</li>
-<li><strong>UART 波特率误差</strong>：一帧 10 位，累计误差不能超过半个位宽，容忍约 2%~3%。</li>
+<li><strong>UART 波特率误差</strong>：一帧 10 位，累计误差不能超过半个位宽，容忍约 2%～3%。</li>
 <li><strong>DMA 有什么用</strong>：外设和内存之间独立搬运，不占 CPU；配置注意地址递增和循环模式。</li>
 <li><strong>PWM 频率与分辨率</strong>：<code>f = 72M/((PSC+1)(ARR+1))</code>，两者乘积受时钟限制，不可兼得。</li>
 </ul>
@@ -741,7 +741,7 @@ volatile uint32_t lr = sp[5];
 
 <details class="answer"><summary>参考答案</summary><div class="answer-body"><p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mn>1024</mn><mi mathvariant="normal">/</mi><mn>4096</mn><mo>×</mo><mn>3.3</mn><mo>=</mo><mn>0.825</mn><mi>V</mi></mrow><annotation encoding="application/x-tex">1024 / 4096 \times 3.3 = 0.825V</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">1024/4096</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">3.3</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">0.825</span><span class="mord mathnormal" style="margin-right:0.22222em;">V</span></span></span></span></span></p>
 <p>1 LSB = <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>3.3</mn><mi mathvariant="normal">/</mi><mn>4096</mn><mo>≈</mo><mn>0.806</mn><mi>m</mi><mi>V</mi></mrow><annotation encoding="application/x-tex">3.3/4096 \approx 0.806mV</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">3.3/4096</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">0.806</span><span class="mord mathnormal" style="margin-right:0.22222em;">mV</span></span></span></span>。</p>
-<p><strong>能分辨 1mV，但不准</strong>。因为 1 LSB 是 0.806mV，1mV 的变化大约对应 1.24 个码值，会出现&quot;跳 1 或跳 2&quot;的量化噪声。再叠加 ADC 本身的 ±1~2 LSB 误差和参考电压误差，<strong>单次读数无法可靠分辨 1mV</strong>。</p>
+<p><strong>能分辨 1mV，但不准</strong>。因为 1 LSB 是 0.806mV，1mV 的变化大约对应 1.24 个码值，会出现&quot;跳 1 或跳 2&quot;的量化噪声。再叠加 ADC 本身的 ±1～2 LSB 误差和参考电压误差，<strong>单次读数无法可靠分辨 1mV</strong>。</p>
 <p>要测 1mV 需要：过采样 + 平均（分辨率换精度）、更高位 ADC、或校准参考电压。</p>
 </div></details></section>
 

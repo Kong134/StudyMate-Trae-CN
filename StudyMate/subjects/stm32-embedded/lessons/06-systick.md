@@ -224,7 +224,7 @@ void HAL_Delay(uint32_t Delay)
 逐句看：
 
 - `tickstart = HAL_GetTick()`：把"开始等"的时刻存下来，后面只比较差值，不关心绝对时间。
-- `wait += uwTickFreq`：`uwTickFreq` 是 tick 的步长，默认 1。这句保证 `HAL_Delay(0)` 也至少等到下一个 tick（0~1ms），而不是立刻返回；`HAL_Delay(n)` 因此实际等 n+1 个 tick。把它去掉，`HAL_Delay(0)` 就变成"不等"，一般看不出问题，但库作者的防御就没了。
+- `wait += uwTickFreq`：`uwTickFreq` 是 tick 的步长，默认 1。这句保证 `HAL_Delay(0)` 也至少等到下一个 tick（0～1ms），而不是立刻返回；`HAL_Delay(n)` 因此实际等 n+1 个 tick。把它去掉，`HAL_Delay(0)` 就变成"不等"，一般看不出问题，但库作者的防御就没了。
 - `while ((HAL_GetTick() - tickstart) < wait)`：**忙等**。CPU 在这里反复读 `uwTick`，一直读到差值够为止。
 
 **为什么不用 `for (i = 0; i < 100000; i++);` 这种软件延时**：一是编译器开着优化会直接把空循环删掉，时间变成 0；二是循环次数和主频、编译优化等级强绑定，换块板或改 `-O2` 就完全不准。
@@ -1052,7 +1052,7 @@ void Error_Handler(void)
 
 **哪些没写**：`SysTick_Handler()` 在 `Core/Src/stm32f1xx_it.c`（内容只有 `HAL_IncTick()`），`HAL_Init()` 里的 1ms 配置也都由 CubeMX 生成；`APP_SCHED_MAX` 之外的动态增删、优先级、栈隔离都没有——那是 FreeRTOS 的活。
 
-**验收对照**：Live Expressions 里同时放 `g_beat`、`uwTick`、`GPIOA->IDR` 的第 0 位；按住按键时第 0 位变 0，按下约 10~20ms（两次采样确认）后 `g_beat` 被清零，随后从 0 继续按 100ms 累加（按住期间只有 IDR 第 0 位保持 0，`g_beat` 不会一直停 0），而闪灯节奏完全不受影响。
+**验收对照**：Live Expressions 里同时放 `g_beat`、`uwTick`、`GPIOA->IDR` 的第 0 位；按住按键时第 0 位变 0，按下约 10～20ms（两次采样确认）后 `g_beat` 被清零，随后从 0 继续按 100ms 累加（按住期间只有 IDR 第 0 位保持 0，`g_beat` 不会一直停 0），而闪灯节奏完全不受影响。
 :::
 
 ## 代码逐行讲：每个函数改了哪个寄存器
@@ -1147,7 +1147,7 @@ void HAL_IncTick(void)     { uwTick += (uint32_t)uwTickFreq; }
 - 为什么 `APB1 = DIV2` 不影响定时器：`PCLK1 = 36MHz`，但 APB1 分频 ≠ 1 时定时器时钟会 ×2，TIM2/3/4 仍是 72MHz（s9 细讲）。SysTick 用的是 `HCLK`，和 APB1 无关，始终 72MHz。
 - 写错会怎样：`FLASH_LATENCY` 给少了 → 高频下取指出错，表现为随机 HardFault；把顺序写成先切 `SW` 再开 PLL → 切换失败，`HAL_RCC_ClockConfig` 返回错误，进 `Error_Handler()` 死循环。
 
-### 第 7~8 句：`MX_GPIO_Init()` 里那几条
+### 第 7～8 句：`MX_GPIO_Init()` 里那几条
 
 ```c
 __HAL_RCC_GPIOA_CLK_ENABLE();       /* RCC->APB2ENR |= (1<<2) */

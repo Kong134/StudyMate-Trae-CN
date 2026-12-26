@@ -870,7 +870,7 @@ GPIOB-&gt;CRL = tmp;
 </code></pre>
 <ul>
 <li>开漏的 4 位编码是 <code>0b0111</code> = <code>0x7</code>（<code>CNF=01</code> 开漏、<code>MODE=11</code> 高速），和点灯用的 <code>0x3</code>（推挽）只差 <code>CNF</code> 那一位；</li>
-<li>PB6、PB7 都在 <code>CRL</code> 里（低 8 个脚），PB6 占 bit24<del>27、PB7 占 bit28</del>31——<strong>一个 <code>CRL</code> 装了 8 个脚，所以必须先读再改</strong>；</li>
+<li>PB6、PB7 都在 <code>CRL</code> 里（低 8 个脚），PB6 占 bit24～27、PB7 占 bit28～31——<strong>一个 <code>CRL</code> 装了 8 个脚，所以必须先读再改</strong>；</li>
 <li>最后 <code>SCL_H(); SDA_H();</code> 在开漏下等于&quot;松手&quot;，两根线被模块上的 4.7kΩ 拉到 3.3V，总线进入空闲态。</li>
 </ul>
 <h3><code>SCL_H()</code> / <code>SCL_L()</code>：为什么是 BSRR/BRR，不是 <code>ODR |=</code></h3>
@@ -900,7 +900,7 @@ SDA_H();   /* ★ SCL 高电平期间 SDA 由低变高 = 停止条件 */
 I2C_Delay();
 </code></pre>
 <p>顺序反过来（先抬 SDA 再抬 SCL）就会得到一次&quot;起始&quot;，屏幕会一直等后续字节，现象是&quot;卡住不动&quot;。</p>
-<p>补充一句：标准模式要求 STOP 之后总线空闲时间 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>t</mi><mrow><mi>B</mi><mi>U</mi><mi>F</mi></mrow></msub><mo>≥</mo><mn>4.7</mn><mtext> </mtext><mi>μ</mi><mi>s</mi></mrow><annotation encoding="application/x-tex">t_{BUF} \ge 4.7\,\mu s</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.786em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal">t</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.05017em;">B</span><span class="mord mathnormal mtight" style="margin-right:0.10903em;">U</span><span class="mord mathnormal mtight" style="margin-right:0.13889em;">F</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≥</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8389em;vertical-align:-0.1944em;"></span><span class="mord">4.7</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">μ</span><span class="mord mathnormal">s</span></span></span></span> 才能发下一次 START。本课 <code>I2C_Stop()</code> 末尾延时 2µs，紧接着的 <code>I2C_Start()</code> 开头还会把两根线释放并再延时 2µs，实际间隔约 4~6µs，SSD1306 能接受。想更稳，可以在 <code>I2C_Stop()</code> 最后再加一次 <code>I2C_Delay()</code>。</p>
+<p>补充一句：标准模式要求 STOP 之后总线空闲时间 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>t</mi><mrow><mi>B</mi><mi>U</mi><mi>F</mi></mrow></msub><mo>≥</mo><mn>4.7</mn><mtext> </mtext><mi>μ</mi><mi>s</mi></mrow><annotation encoding="application/x-tex">t_{BUF} \ge 4.7\,\mu s</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.786em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal">t</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.05017em;">B</span><span class="mord mathnormal mtight" style="margin-right:0.10903em;">U</span><span class="mord mathnormal mtight" style="margin-right:0.13889em;">F</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≥</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8389em;vertical-align:-0.1944em;"></span><span class="mord">4.7</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">μ</span><span class="mord mathnormal">s</span></span></span></span> 才能发下一次 START。本课 <code>I2C_Stop()</code> 末尾延时 2µs，紧接着的 <code>I2C_Start()</code> 开头还会把两根线释放并再延时 2µs，实际间隔约 4～6µs，SSD1306 能接受。想更稳，可以在 <code>I2C_Stop()</code> 最后再加一次 <code>I2C_Delay()</code>。</p>
 <h3><code>I2C_WriteByte</code>：8 位 + 第 9 拍</h3>
 <pre><code class="language-c">for (i = 0; i &lt; 8; i++)
 {
@@ -942,9 +942,9 @@ OLED_WriteCmd(col &amp; 0x0F);                  /* 列地址低 4 位（0x00~0x0
 OLED_WriteCmd(0x10 | ((col &gt;&gt; 4) &amp; 0x0F));  /* 列地址高 4 位（0x10~0x17） */
 </code></pre>
 <ul>
-<li>列地址在 SSD1306 里是 <strong>8 位（0~127）</strong>，但命令被拆成&quot;低 4 位&quot;和&quot;高 4 位&quot;两条（<code>0x00~0x0F</code> 与 <code>0x10~0x17</code>，高 4 位里只用低 3 位），这是芯片的历史设计；</li>
-<li>128 列的屏只用得到高 4 位里的低 3 位（0~7），所以 <code>col</code> 超过 127 是无效的；</li>
-<li><code>page &amp; 0x07</code> 保证 <code>page</code> 落在 0~7，防止越界写到不存在的页——&quot;只有半屏有内容&quot;往往就是页号算错。</li>
+<li>列地址在 SSD1306 里是 <strong>8 位（0～127）</strong>，但命令被拆成&quot;低 4 位&quot;和&quot;高 4 位&quot;两条（<code>0x00~0x0F</code> 与 <code>0x10~0x17</code>，高 4 位里只用低 3 位），这是芯片的历史设计；</li>
+<li>128 列的屏只用得到高 4 位里的低 3 位（0～7），所以 <code>col</code> 超过 127 是无效的；</li>
+<li><code>page &amp; 0x07</code> 保证 <code>page</code> 落在 0～7，防止越界写到不存在的页——&quot;只有半屏有内容&quot;往往就是页号算错。</li>
 </ul>
 <h3><code>OLED_FillPage</code> / <code>OLED_ProgressBar</code>：一次 START 连写 128 字节</h3>
 <pre><code class="language-c">OLED_SetPos(page, 0);
@@ -993,7 +993,7 @@ I2C_Stop();
 <tr>
 <td>只有半屏有内容</td>
 <td>页地址越界，或只刷新了部分页</td>
-<td>检查 <code>page</code> 是否 0~7</td>
+<td>检查 <code>page</code> 是否 0～7</td>
 </tr>
 <tr>
 <td>显示很淡几乎看不见</td>

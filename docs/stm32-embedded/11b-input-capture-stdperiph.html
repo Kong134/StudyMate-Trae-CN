@@ -65,19 +65,19 @@
 </tr>
 </thead>
 <tbody><tr>
-<td>bit1~0</td>
+<td>bit1～0</td>
 <td><code>CC1S[1:0]</code></td>
 <td><code>01</code></td>
 <td><code>01</code> = IC1 接到 <strong>TI1</strong>（PA6）；<code>10</code> = 接 TI2（PA7）；<code>00</code> = 输出模式</td>
 </tr>
 <tr>
-<td>bit3~2</td>
+<td>bit3～2</td>
 <td><code>IC1PSC[1:0]</code></td>
 <td><code>00</code></td>
 <td>捕获预分频：<code>00</code> 每个边沿都捕获，<code>01</code> 每 2 个，<code>10</code> 每 4 个，<code>11</code> 每 8 个</td>
 </tr>
 <tr>
-<td>bit7~4</td>
+<td>bit7～4</td>
 <td><code>IC1F[3:0]</code></td>
 <td><code>1111</code></td>
 <td>输入数字滤波，<code>0x0F</code> = 以 fDTS/32 采样、连续 8 个点一致才认这个边沿</td>
@@ -789,7 +789,7 @@ int main(void)
 </tr>
 <tr>
 <td>PA6 上拉输入</td>
-<td><code>GPIOA-&gt;CRL</code> bit24~27 = <code>0x8</code></td>
+<td><code>GPIOA-&gt;CRL</code> bit24～27 = <code>0x8</code></td>
 <td>空闲为高，边沿干净</td>
 <td>浮空：噪声造出假边沿，频率乱跳</td>
 </tr>
@@ -925,7 +925,7 @@ return 1000000UL / period;      /* 1MHz 计数 → 每个计数 1µs */
 </tr>
 <tr>
 <td>PA0 复用推挽</td>
-<td><code>GPIOA-&gt;CRL</code> bit0~3 = <code>0xB</code></td>
+<td><code>GPIOA-&gt;CRL</code> bit0～3 = <code>0xB</code></td>
 <td>引脚交给片上外设驱动</td>
 <td>配普通推挽：引脚不听定时器，恒定电平</td>
 </tr>

@@ -38,7 +38,7 @@ duration: 70
 
 ## 1. EXTI 的编号规则：为什么是 16 条线
 
-STM32F103C8T6 有 37 个 GPIO，但 **EXTI 只有 16 条线**（EXTI0~EXTI15）。
+STM32F103C8T6 有 37 个 GPIO，但 **EXTI 只有 16 条线**（EXTI0～EXTI15）。
 
 规则很简单，但也最容易踩坑：
 
@@ -155,7 +155,7 @@ void HAL_GPIO_EXTI_IRQHandler(uint16_t GPIO_Pin)
 }
 ```
 
-**为什么不用自己写 `EXTI->PR = GPIO_PIN_0;`**：只写这一句的话，多条线共用一个处理函数时（比如 EXTI5~9 都进 `EXTI9_5_IRQHandler`）你分不清是谁触发的，也容易漏掉"先判断再清"的顺序。HAL 这两行已经处理好了，代价只是一次函数调用。
+**为什么不用自己写 `EXTI->PR = GPIO_PIN_0;`**：只写这一句的话，多条线共用一个处理函数时（比如 EXTI5～9 都进 `EXTI9_5_IRQHandler`）你分不清是谁触发的，也容易漏掉"先判断再清"的顺序。HAL 这两行已经处理好了，代价只是一次函数调用。
 
 ::: key 为什么要清标志位
 EXTI 的挂起位（`PR` 寄存器）置 1 后**不会自动清零**。不清的话，中断返回后 CPU 立刻又看到挂起位是 1，再次进入中断——**无限中断风暴**，主程序完全跑不起来。
@@ -210,10 +210,10 @@ PA0 电平 1→0
 
 | 寄存器 | 管哪几条线 | 字段位置 |
 | --- | --- | --- |
-| `EXTICR[0]` | EXTI0~EXTI3 | bit3:0 → 线 0，bit7:4 → 线 1，bit11:8 → 线 2，bit15:12 → 线 3 |
-| `EXTICR[1]` | EXTI4~EXTI7 | 同上，从 bit3:0 开始 |
-| `EXTICR[2]` | EXTI8~EXTI11 | 同上 |
-| `EXTICR[3]` | EXTI12~EXTI15 | 同上 |
+| `EXTICR[0]` | EXTI0～EXTI3 | bit3:0 → 线 0，bit7:4 → 线 1，bit11:8 → 线 2，bit15:12 → 线 3 |
+| `EXTICR[1]` | EXTI4～EXTI7 | 同上，从 bit3:0 开始 |
+| `EXTICR[2]` | EXTI8～EXTI11 | 同上 |
+| `EXTICR[3]` | EXTI12～EXTI15 | 同上 |
 
 字段值：`0` = PA，`1` = PB，`2` = PC，`3` = PD …。所以"让 EXTI0 听 PA0、下降沿触发"的寄存器写法就是：
 
@@ -824,7 +824,7 @@ EXTI->RTSR &= ~(1 << 0);                   /* 上升沿关掉 */
 - 为什么上拉要靠 `ODR`：F103 没有独立的上拉控制位，"输入 + 上拉"就是"输入模式 + ODR 写 1"，硬件把那两只电阻接上去。
 - 写错会怎样：把模式选成 `GPIO_MODE_INPUT`（不带 IT）→ `EXTI` 那三条全没写，中断永不触发，而你还在回调里找 bug。
 
-### 第 3~4 句：`HAL_NVIC_SetPriority()` / `HAL_NVIC_EnableIRQ()`
+### 第 3～4 句：`HAL_NVIC_SetPriority()` / `HAL_NVIC_EnableIRQ()`
 
 ```c
 NVIC->IP[6]   = (uint8_t)(2U << 4);   /* EXTI0_IRQn = 6，抢占级 2 */

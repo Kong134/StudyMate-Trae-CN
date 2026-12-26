@@ -63,9 +63,9 @@
 <h3>1.1 独立看门狗 IWDG 的时间怎么算</h3>
 <p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>超时时间</mtext><mo>=</mo><mfrac><mrow><mtext>预分频</mtext><mo>×</mo><mtext>重装值</mtext></mrow><msub><mi>f</mi><mrow><mi>L</mi><mi>S</mi><mi>I</mi></mrow></msub></mfrac></mrow><annotation encoding="application/x-tex">\text{超时时间} = \frac{\text{预分频} \times \text{重装值}}{f_{LSI}}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord text"><span class="mord cjk_fallback">超时时间</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.2408em;vertical-align:-0.8804em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3603em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal" style="margin-right:0.10764em;">f</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.1076em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">L</span><span class="mord mathnormal mtight" style="margin-right:0.05764em;">S</span><span class="mord mathnormal mtight" style="margin-right:0.07847em;">I</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord text"><span class="mord cjk_fallback">预分频</span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord text"><span class="mord cjk_fallback">重装值</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.8804em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span></p>
 <ul>
-<li><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mrow><mi>L</mi><mi>S</mi><mi>I</mi></mrow></msub><mo>≈</mo><mn>40</mn><mi>k</mi><mi>H</mi><mi>z</mi></mrow><annotation encoding="application/x-tex">f_{LSI} \approx 40kHz</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.10764em;">f</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.1076em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">L</span><span class="mord mathnormal mtight" style="margin-right:0.05764em;">S</span><span class="mord mathnormal mtight" style="margin-right:0.07847em;">I</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6944em;"></span><span class="mord">40</span><span class="mord mathnormal" style="margin-right:0.03148em;">k</span><span class="mord mathnormal" style="margin-right:0.04398em;">Hz</span></span></span></span>（注意：RC 振荡器，<strong>误差约 -25%/+50%</strong>，实际可能 30~60kHz）</li>
+<li><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mrow><mi>L</mi><mi>S</mi><mi>I</mi></mrow></msub><mo>≈</mo><mn>40</mn><mi>k</mi><mi>H</mi><mi>z</mi></mrow><annotation encoding="application/x-tex">f_{LSI} \approx 40kHz</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.10764em;">f</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.1076em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">L</span><span class="mord mathnormal mtight" style="margin-right:0.05764em;">S</span><span class="mord mathnormal mtight" style="margin-right:0.07847em;">I</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6944em;"></span><span class="mord">40</span><span class="mord mathnormal" style="margin-right:0.03148em;">k</span><span class="mord mathnormal" style="margin-right:0.04398em;">Hz</span></span></span></span>（注意：RC 振荡器，<strong>误差约 -25%/+50%</strong>，实际可能 30～60kHz）</li>
 <li>预分频可选 4 / 8 / 16 / 32 / 64 / 128 / 256</li>
-<li>重装值是 12 位，0~4095</li>
+<li>重装值是 12 位，0～4095</li>
 </ul>
 <p>例：要 1 秒超时。</p>
 <p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mn>1</mn><mi>s</mi><mo>=</mo><mfrac><mrow><mtext>预分频</mtext><mo>×</mo><mtext>重装值</mtext></mrow><mn>40000</mn></mfrac></mrow><annotation encoding="application/x-tex">1s = \frac{\text{预分频} \times \text{重装值}}{40000}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">1</span><span class="mord mathnormal">s</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.0463em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3603em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">40000</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord text"><span class="mord cjk_fallback">预分频</span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord text"><span class="mord cjk_fallback">重装值</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span></p>
@@ -293,14 +293,14 @@ void Error_Handler(void)
 <tr>
 <td><strong>停机 Stop</strong></td>
 <td>所有时钟（含 HSE/PLL）</td>
-<td>~20μA</td>
+<td>～20μA</td>
 <td><strong>EXTI 线</strong></td>
 <td>继续执行（时钟恢复）</td>
 </tr>
 <tr>
 <td><strong>待机 Standby</strong></td>
 <td>1.8V 域也断电，SRAM 丢失</td>
-<td>~2μA</td>
+<td>～2μA</td>
 <td><strong>WKUP 引脚 / RTC / IWDG</strong></td>
 <td><strong>相当于复位</strong>，从头跑</td>
 </tr>
@@ -407,7 +407,7 @@ void BSP_PowerEnterStopOnce(void)
 
 <section class="callout note"><h3 class="callout-title">三种模式怎么选：看&quot;多久醒一次&quot;</h3><ul>
 <li>醒来频繁（几十 ms 一次，比如键盘扫描）：<strong>Sleep</strong>。省得不多，但恢复快，代码不用改。</li>
-<li>醒来较慢（几百 ms ~ 几秒，比如无线收发间隙）：<strong>Stop</strong>。省 100 倍电流，代价是重配时钟。</li>
+<li>醒来较慢（几百 ms ～ 几秒，比如无线收发间隙）：<strong>Stop</strong>。省 100 倍电流，代价是重配时钟。</li>
 <li>醒来很慢（分钟级以上，比如水表上报）：<strong>Standby</strong>。省到极致，代价是状态要持久化。</li>
 </ul>
 <p><strong>别为了省几微安把系统搞得极复杂</strong>——先算清楚电池容量和平均电流，再决定值不值得。</p>
@@ -429,7 +429,7 @@ void BSP_PowerEnterStopOnce(void)
 </tr>
 <tr>
 <td>容量</td>
-<td>64KB（0x08000000 ~ 0x0800FFFF）</td>
+<td>64KB（0x08000000 ～ 0x0800FFFF）</td>
 </tr>
 <tr>
 <td>页大小</td>
@@ -454,7 +454,7 @@ void BSP_PowerEnterStopOnce(void)
 </tbody></table>
 <p>和外部 Flash 的规律一样：<strong>只能 1→0，擦除才能变回 1</strong>。</p>
 <h3>3.1 选哪一页存参数</h3>
-<p>程序从 0x08000000 开始放，编译出来可能占 10~20KB。<strong>参数要放在最后一页</strong>，避开程序：</p>
+<p>程序从 0x08000000 开始放，编译出来可能占 10～20KB。<strong>参数要放在最后一页</strong>，避开程序：</p>
 <pre><code>参数页地址 = 0x08000000 + 64KB - 1KB = 0x0800FC00
 </code></pre>
 
@@ -623,7 +623,7 @@ void Param_Save(const Param_t *p)
 <td><code>RLR</code></td>
 <td><code>0x08</code></td>
 <td><code>RLR[11:0]</code> 重装值</td>
-<td>0~4095，喂狗时计数器重装成这个值</td>
+<td>0～4095，喂狗时计数器重装成这个值</td>
 </tr>
 <tr>
 <td><code>SR</code></td>
@@ -668,7 +668,7 @@ IWDG-&gt;KR  = 0xCCCC;        /* 启动：LSI 被强制打开，此后只有复�
 </tbody></table>
 <p>两个容易忽略的点：</p>
 <ul>
-<li><strong>LSI 是 RC 振荡器</strong>，标称 40kHz，实测 30<del>60kHz，所以你算的 2 秒可能是 1.33</del>2.67 秒。它和主时钟无关，HSE/PLL 全挂它也照跑——这正是&quot;独立&quot;二字的意思。</li>
+<li><strong>LSI 是 RC 振荡器</strong>，标称 40kHz，实测 30～60kHz，所以你算的 2 秒可能是 1.33～2.67 秒。它和主时钟无关，HSE/PLL 全挂它也照跑——这正是&quot;独立&quot;二字的意思。</li>
 <li><strong>启动后 <code>KR</code> 又自动上锁</strong>，想再改 <code>PR</code>/<code>RLR</code> 必须重新写 <code>0x5555</code>。所以&quot;运行中改超时&quot;要按&quot;解锁 → 改 → 等 <code>SR</code> → 喂狗&quot;重来一遍。</li>
 </ul>
 <p><strong>② WWDG：递减计数器 + 一个窗口</strong></p>
@@ -825,7 +825,7 @@ FLASH-&gt;CR &amp;= ~FLASH_CR_PG;
 <details class="answer"><summary>参考答案</summary><div class="answer-body"><p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mn>2</mn><mi>s</mi><mo>=</mo><mfrac><mrow><mtext>预分频</mtext><mo>×</mo><mtext>重装值</mtext></mrow><mn>40000</mn></mfrac></mrow><annotation encoding="application/x-tex">2s = \frac{\text{预分频} \times \text{重装值}}{40000}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">2</span><span class="mord mathnormal">s</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.0463em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3603em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">40000</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord text"><span class="mord cjk_fallback">预分频</span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord text"><span class="mord cjk_fallback">重装值</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span></p>
 <p>取预分频 64 → <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>40000</mn><mi mathvariant="normal">/</mi><mn>64</mn><mo>=</mo><mn>625</mn><mi>H</mi><mi>z</mi></mrow><annotation encoding="application/x-tex">40000/64 = 625Hz</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">40000/64</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">625</span><span class="mord mathnormal" style="margin-right:0.04398em;">Hz</span></span></span></span>，重装值 = <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>625</mn><mo>×</mo><mn>2</mn><mo>=</mo><mn>1250</mn></mrow><annotation encoding="application/x-tex">625 \times 2 = 1250</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">625</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">2</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">1250</span></span></span></span>（12 位最大 4095，合法）。</p>
 <p>验证：<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>64</mn><mo>×</mo><mn>1250</mn><mi mathvariant="normal">/</mi><mn>40000</mn><mo>=</mo><mn>2.0</mn><mi>s</mi></mrow><annotation encoding="application/x-tex">64 \times 1250 / 40000 = 2.0s</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">64</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">1250/40000</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">2.0</span><span class="mord mathnormal">s</span></span></span></span> ✓。</p>
-<p>但 LSI 有 -25%/+50% 误差，实际超时可能是 <strong>1.33s ~ 2.67s</strong>。按最坏情况（1.33s），喂狗周期必须小于它的一半：</p>
+<p>但 LSI 有 -25%/+50% 误差，实际超时可能是 <strong>1.33s ～ 2.67s</strong>。按最坏情况（1.33s），喂狗周期必须小于它的一半：</p>
 <p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>喂狗周期</mtext><mo>≤</mo><mn>1.33</mn><mi mathvariant="normal">/</mi><mn>2</mn><mo>≈</mo><mn>0.66</mn><mi>s</mi></mrow><annotation encoding="application/x-tex">\text{喂狗周期} \leq 1.33 / 2 \approx 0.66s</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8193em;vertical-align:-0.136em;"></span><span class="mord text"><span class="mord cjk_fallback">喂狗周期</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≤</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">1.33/2</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">0.66</span><span class="mord mathnormal">s</span></span></span></span></span></p>
 <p>所以主循环<strong>每 500ms 喂一次</strong>是安全的。如果主循环一圈要 800ms，就说明任务太重，该拆分或换更大的超时。</p>
 <p><strong>结论：理论超时 × 0.5 是喂狗上限，再叠加 LSI 误差的余量。</strong></p>
@@ -1719,7 +1719,7 @@ HAL_ResumeTick();       /* SysTick-&gt;CTRL |= TICKINT */
 <li>为什么不能省：Stop 醒来硬件只把时钟切回 HSI 8MHz，串口波特率按 8MHz 算会差 9 倍。</li>
 <li>写错会怎样：不重配 → 串口满屏乱码、定时全慢 9 倍；顺序颠倒（先开外设再配时钟）→ 前几个字节仍是乱码。</li>
 </ul>
-<h3>第 10~12 句：<code>HAL_FLASH_Unlock</code> / <code>HAL_FLASHEx_Erase</code> / <code>HAL_FLASH_Program</code></h3>
+<h3>第 10～12 句：<code>HAL_FLASH_Unlock</code> / <code>HAL_FLASHEx_Erase</code> / <code>HAL_FLASH_Program</code></h3>
 <pre><code class="language-c">HAL_FLASH_Unlock();                    /* FLASH-&gt;KEYR = 0x45670123 → 0xCDEF89AB */
 
 er.TypeErase   = FLASH_TYPEERASE_PAGES;

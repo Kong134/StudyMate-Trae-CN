@@ -90,7 +90,7 @@
 <ol>
 <li><strong>没有地址</strong>。靠 CS 一根线一根线地选，所以每多一个从机就多一根 CS（N 个从机 = 3 + N 根线）。</li>
 <li><strong>全双工</strong>。MOSI 和 MISO 是两根独立的线，发的同时就能收。</li>
-<li><strong>推挽输出</strong>。SPI 不需要线与，所以可以是推挽，速度快得多（常见 10~50MHz）。</li>
+<li><strong>推挽输出</strong>。SPI 不需要线与，所以可以是推挽，速度快得多（常见 10～50MHz）。</li>
 </ol>
 
 <section class="callout note"><h3 class="callout-title">全双工是怎么做到的：两个移位寄存器转圈</h3><p>SPI 的内部模型特别简单：主机和从机各有一个 8 位<strong>移位寄存器</strong>，首尾通过 MOSI/MISO 连成一个环。</p>
@@ -635,7 +635,7 @@ void App_FlashSelfTest(void)
 </section>
 
 <section class="callout note"><h3 class="callout-title">为什么这里全用阻塞收发，不用 DMA</h3><p>9MHz SPI 一次页写 256 字节约 0.23ms，阻塞一会儿没人感觉得到；写一次 Flash 之前还有 45ms 的擦除在等。DMA 的优势要到&quot;连续读几 MB&quot;才体现，那时候用 <code>HAL_SPI_Receive_DMA</code> 一次搬完，CPU 才有活干。</p>
-<p>同理，<strong>软件模拟 SPI</strong>（GPIO 翻转 SCK）也能跑通 W25Q64，但每个 bit 都要几条指令，最高几十~几百 kHz，读 8MB 要几分钟。硬件 SPI 的代价只是&quot;占用 3 个固定复用引脚&quot;，换来 10 倍以上的速度和零 CPU 占用——<strong>能用硬件就用硬件</strong>。</p>
+<p>同理，<strong>软件模拟 SPI</strong>（GPIO 翻转 SCK）也能跑通 W25Q64，但每个 bit 都要几条指令，最高几十～几百 kHz，读 8MB 要几分钟。硬件 SPI 的代价只是&quot;占用 3 个固定复用引脚&quot;，换来 10 倍以上的速度和零 CPU 占用——<strong>能用硬件就用硬件</strong>。</p>
 </section>
 
 <section class="callout note"><h3 class="callout-title">为什么一次最多写 256 字节（一页）</h3><p>W25Q64 内部按 <strong>256 字节一页</strong>组织。页编程命令只给一个起始地址，然后连续收数据，<strong>地址在页内自动递增，到页尾会自动回卷到本页开头</strong>。</p>
@@ -660,7 +660,7 @@ void App_FlashSelfTest(void)
 <tr>
 <td>速度</td>
 <td>100k / 400k / 1M</td>
-<td><strong>几 MHz ~ 几十 MHz</strong></td>
+<td><strong>几 MHz ～ 几十 MHz</strong></td>
 </tr>
 <tr>
 <td>双工</td>

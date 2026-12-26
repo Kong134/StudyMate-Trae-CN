@@ -658,9 +658,9 @@ RCC->APB2ENR |= (1 << 2) | (1 << 12);   /* bit2 = GPIOA，bit12 = SPI1 */
 - 为什么用 `|=`：`APB2ENR` 里还挂着 AFIO、USART1、TIM1、ADC1 等使能位，直接赋值会把别的外设一起关掉。
 - 漏掉 `RCC_APB2Periph_SPI1` 会怎样：GPIO 配好了、CS 也能拉低，但 `SPE` 写不进有效值，`SPI1_SwapByte` 的**第二个** `while`（等 `RXNE`）会永远转下去——因为 `SR` 复位值是 `TXE = 1`，第一个 `while` 直接通过，写进 `DR` 的数据却没人搬走。
 
-### 第 2~4 句：三个 `GPIO_Init`，写的是 `GPIOA->CRL` 的不同 4 位
+### 第 2～4 句：三个 `GPIO_Init`，写的是 `GPIOA->CRL` 的不同 4 位
 
-`CRL` 管 PA0~PA7，每脚 4 位：高 2 位 `CNF`、低 2 位 `MODE`，位置 = `脚号 × 4`。
+`CRL` 管 PA0～PA7，每脚 4 位：高 2 位 `CNF`、低 2 位 `MODE`，位置 = `脚号 × 4`。
 
 | 引脚 | 角色 | `GPIO_Mode` | CNF MODE | 4 位值 | 落在 `CRL` 的哪几位 |
 | --- | --- | --- | --- | --- | --- |
@@ -730,7 +730,7 @@ return (uint8_t)SPI_I2S_ReceiveData(SPI1);                           /* 读 DR  
 #define CS_HIGH()  GPIO_SetBits(GPIOA, GPIO_Pin_4)     /* GPIOA->BSRR = 0x0010 */
 ```
 
-- 用 `BRR`/`BSRR` 而不是读改写 `ODR`：一条写指令完成，天然原子，且顺手改不到 PA0~PA3、PA5~PA7。
+- 用 `BRR`/`BSRR` 而不是读改写 `ODR`：一条写指令完成，天然原子，且顺手改不到 PA0～PA3、PA5～PA7。
 - 时序规则：**一条完整命令从 `CS_LOW()` 开始，到 `CS_HIGH()` 结束，中间绝不能拉高**。W25Q64 在 CS 的上升沿"结账"：这时才把收到的命令、地址、数据真正执行。中途拉高，芯片判定命令被截断，整条丢弃。
 
 ### 第 8 句：`W25Q64_ReadID`

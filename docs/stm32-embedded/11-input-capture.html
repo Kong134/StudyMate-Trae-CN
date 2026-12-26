@@ -214,11 +214,11 @@
 </svg></p>
 
 <section class="callout key"><h3 class="callout-title">一句话记住分工</h3><p><strong>测频法</strong>：低频时数得太少，误差大；<strong>测周法</strong>：高频时数得太多，还会溢出。</p>
-<p>所以：<strong>低频用测周，高频用测频</strong>，中间范围两种都能用。实用分界线大约在几百 Hz ~ 几十 kHz，看你要求的精度。</p>
+<p>所以：<strong>低频用测周，高频用测频</strong>，中间范围两种都能用。实用分界线大约在几百 Hz ～ 几十 kHz，看你要求的精度。</p>
 <p>本课的输入捕获天然是<strong>测周法</strong>（量两个边沿之间的时间），所以最适合测按键、红外、低频传感器这类慢信号。要测 MHz 级的信号，才切回测频法。</p>
 </section>
 
-<section class="callout warn"><h3 class="callout-title">测周法有个必须解决的坑：溢出</h3><p>CNT 是 16 位（F103C8T6 上 TIM1~TIM4 都是 16 位），最大 65535。PSC = 71 时一个格子 1μs，那么最多只能量 <strong>65.5ms</strong> 的周期——也就是最低约 15Hz。</p>
+<section class="callout warn"><h3 class="callout-title">测周法有个必须解决的坑：溢出</h3><p>CNT 是 16 位（F103C8T6 上 TIM1～TIM4 都是 16 位），最大 65535。PSC = 71 时一个格子 1μs，那么最多只能量 <strong>65.5ms</strong> 的周期——也就是最低约 15Hz。</p>
 <p>低于 15Hz 的信号，CNT 会在两次捕获之间绕回不止一圈，你读到的差值就错了。</p>
 <p><strong>两种解法</strong>：</p>
 <ol>
@@ -300,7 +300,7 @@
 <li><strong>配成 0（不滤波）</strong>：按键、长导线、电机旁边的信号会读到一串乱七八糟的捕获值，算出来的频率忽大忽小。示波器看信号很干净，单片机却读不准。</li>
 <li><strong>配得太大</strong>：窄脉冲直接被滤掉，完全捕获不到。现象是&quot;中断一次都不进&quot;。</li>
 </ul>
-<p>经验：机械按键、长线用 0x8<del>0xF；干净的信号源（信号发生器、另一个单片机输出的方波）用 0</del>0x3 就行。</p>
+<p>经验：机械按键、长线用 0x8～0xF；干净的信号源（信号发生器、另一个单片机输出的方波）用 0～0x3 就行。</p>
 </section>
 <hr>
 <h2 id="sec-4">4. HAL 代码：量一个周期</h2>
@@ -917,7 +917,7 @@ void Error_Handler(void)
 <p>A/B 接反只会让正反转方向相反，不会烧；方向不对就交换 A/B。</p>
 <p>要实现：</p>
 <ol>
-<li>编码器每转一格，LED 占空比变化 5%（范围 0~100%）。</li>
+<li>编码器每转一格，LED 占空比变化 5%（范围 0～100%）。</li>
 <li>每 200ms 通过串口打印一次 <code>cnt / 占空比</code>（串口在 s12 才正式讲，这里先用 <code>printf</code> + 重定向，或先只做前两步）。</li>
 <li>长按编码器自带的按键（接 PB0）：复位到 50%。</li>
 </ol>
@@ -990,7 +990,7 @@ void Error_Handler(void)
 <tr>
 <td><code>dimmer.c</code></td>
 <td><code>App/Src/</code></td>
-<td>5%/格、限幅 0~100%、200ms 打印</td>
+<td>5%/格、限幅 0～100%、200ms 打印</td>
 </tr>
 <tr>
 <td><code>main.c</code></td>

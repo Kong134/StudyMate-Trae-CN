@@ -466,7 +466,7 @@ void Error_Handler(void)
 </tr>
 <tr>
 <td><code>PLL.PLLMUL = MUL9</code></td>
-<td><code>RCC-&gt;CFGR</code> 的 PLLMUL<a href="bit21~18">3:0</a></td>
+<td><code>RCC-&gt;CFGR</code> 的 PLLMUL<a href="bit21%EF%BD%9E18">3:0</a></td>
 <td><code>0b0111</code> = ×9</td>
 </tr>
 <tr>
@@ -476,27 +476,27 @@ void Error_Handler(void)
 </tr>
 <tr>
 <td><code>SYSCLKSource = PLLCLK</code></td>
-<td><code>RCC-&gt;CFGR</code> 的 SW<a href="bit1~0">1:0</a>，然后等 SWS<a href="bit3~2">1:0</a></td>
+<td><code>RCC-&gt;CFGR</code> 的 SW<a href="bit1%EF%BD%9E0">1:0</a>，然后等 SWS<a href="bit3%EF%BD%9E2">1:0</a></td>
 <td><code>0b10</code></td>
 </tr>
 <tr>
 <td><code>AHBCLKDivider = DIV1</code></td>
-<td><code>RCC-&gt;CFGR</code> 的 HPRE<a href="bit7~4">3:0</a></td>
+<td><code>RCC-&gt;CFGR</code> 的 HPRE<a href="bit7%EF%BD%9E4">3:0</a></td>
 <td><code>0b0000</code></td>
 </tr>
 <tr>
 <td><code>APB1CLKDivider = DIV2</code></td>
-<td><code>RCC-&gt;CFGR</code> 的 PPRE1<a href="bit10~8">2:0</a></td>
+<td><code>RCC-&gt;CFGR</code> 的 PPRE1<a href="bit10%EF%BD%9E8">2:0</a></td>
 <td><code>0b100</code></td>
 </tr>
 <tr>
 <td><code>APB2CLKDivider = DIV1</code></td>
-<td><code>RCC-&gt;CFGR</code> 的 PPRE2<a href="bit13~11">2:0</a></td>
+<td><code>RCC-&gt;CFGR</code> 的 PPRE2<a href="bit13%EF%BD%9E11">2:0</a></td>
 <td><code>0b000</code></td>
 </tr>
 <tr>
 <td><code>FLASH_LATENCY_2</code></td>
-<td><code>FLASH-&gt;ACR</code> 的 LATENCY<a href="bit2~0">2:0</a></td>
+<td><code>FLASH-&gt;ACR</code> 的 LATENCY<a href="bit2%EF%BD%9E0">2:0</a></td>
 <td><code>0b010</code></td>
 </tr>
 </tbody></table>
@@ -594,7 +594,7 @@ while (HAL_GetTick() - start &lt; 500) { }  // 空转等它涨到 500
 <ul>
 <li><strong><code>= {0}</code></strong>：两个结构体都是栈上的局部变量。不清零，里面就是上一段代码留下的垃圾值，HAL 会把每个字段都读一遍——垃圾值直接变成一个荒唐的分频。表现是&quot;同一份代码偶发跑飞&quot;。</li>
 <li><strong><code>OscillatorType = RCC_OSCILLATORTYPE_HSE</code></strong>：只配 HSE。改成 <code>HSI</code> 而 <code>PLLSource</code> 仍是 HSE 时，<code>HAL_RCC_OscConfig()</code> 会因 HSE 没就绪返回错误进 <code>Error_Handler()</code>；要真用 HSI，还得把 <code>PLLSource</code> 改成 <code>RCC_PLLSOURCE_HSI_DIV2</code>。</li>
-<li><strong><code>HSEPredivValue = DIV1</code></strong>：F1 的 PLL 输入端有个 2 分频器，是给 8~16MHz 的晶振用的（HSE&gt;8MHz 时先二分频再进 PLL）。8MHz 再二分频，PLL 只能输出 36MHz，所有定时慢一倍。</li>
+<li><strong><code>HSEPredivValue = DIV1</code></strong>：F1 的 PLL 输入端有个 2 分频器，是给 8～16MHz 的晶振用的（HSE&gt;8MHz 时先二分频再进 PLL）。8MHz 再二分频，PLL 只能输出 36MHz，所有定时慢一倍。</li>
 <li><strong><code>APB1CLKDivider = RCC_HCLK_DIV2</code></strong>：F103 硬规定 APB1 ≤ 36MHz。改成 <code>DIV1</code> 时 HAL 不会报错（它只校验枚举值），PCLK1 会跑到 72MHz 超规格，外设可能异常；CubeMX 在生成阶段就会拦住。</li>
 <li><strong><code>FLASH_LATENCY_2</code></strong>：72MHz 下 Flash 来不及每个周期吐一条指令，必须等 2 个周期。填 <code>0</code> 会读到错指令（上电就 HardFault）；填 <code>3</code> 只是稍慢。CubeMX 按主频自动算，手改主频后要回头看这个数字。</li>
 </ul>
@@ -689,7 +689,7 @@ void MX_GPIO_Init(void)
 </section>
 <p>第 ② 行是 CubeMX 按你在 3.5 里选的 <code>GPIO output level</code> 生成的：选 <strong>Low</strong> 就写 <code>GPIO_PIN_RESET</code>（上电即亮），选 <strong>High</strong> 就写 <code>GPIO_PIN_SET</code>（上电先灭）。它总是&quot;先写 ODR、再跑 <code>HAL_GPIO_Init</code>&quot;，所以最终电平一定等于你配置的值；如果你看到的是 SET，回去检查一下配置是不是选成了 High。</p>
 <p>为什么不能把 ① 挪到后面：<code>HAL_GPIO_Init()</code> 最后是往 <code>GPIOC-&gt;CRH</code> 写值。GPIOC 时钟没开时，这几次写会被总线<strong>直接丢弃，不报错</strong>。挪错的后果就是&quot;编译过、下载成功、灯永远不亮&quot;，和第 6 节排障表里那条&quot;烧写成功但灯不亮&quot;长得一模一样。</p>
-<p>为什么不用寄存器直接配：等效写法是往 <code>GPIOC-&gt;CRH</code> 的 bit20~23 写 <code>0b0010</code>（输出、2MHz、推挽）。能省一次函数调用，但五个字段被压进一个 32 位寄存器的某 4 位里，改一个参数要重新数位宽；而且 pin8 是 CRL/CRH 的分界，很容易算错端口。HAL 的代价只是每次初始化多几十个周期，换来的是&quot;哪一行改了什么&quot;一眼可见。</p>
+<p>为什么不用寄存器直接配：等效写法是往 <code>GPIOC-&gt;CRH</code> 的 bit20～23 写 <code>0b0010</code>（输出、2MHz、推挽）。能省一次函数调用，但五个字段被压进一个 32 位寄存器的某 4 位里，改一个参数要重新数位宽；而且 pin8 是 CRL/CRH 的分界，很容易算错端口。HAL 的代价只是每次初始化多几十个周期，换来的是&quot;哪一行改了什么&quot;一眼可见。</p>
 <p>哪些没写：<strong>PA13/PA14 的 SWD 配置不在这个函数里</strong>，它在 <code>Core/Src/stm32f1xx_hal_msp.c</code> 的 <code>HAL_MspInit()</code> 中，由 CubeMX 按 SYS 的 <code>Serial Wire</code> 选项生成——那段代码打开 AFIO 时钟、关掉 JTAG 只留 SWD。两个脚虽然也是 GPIO，但它们是调试口，逻辑上不属于&quot;应用外设&quot;。</p>
 <h3>写入闪烁代码</h3>
 <p>在 <code>while(1)</code> 的 <code>USER CODE BEGIN 3</code> 和 <code>END 3</code> <strong>之间</strong>插入这两行。插完之后，整个 <code>main.c</code> 是这样（可以直接整份对照，<code>SystemClock_Config()</code> 与 <code>Error_Handler()</code> 相对上一块没有变化）：</p>
@@ -807,7 +807,7 @@ void Error_Handler(void)
 </tr>
 <tr>
 <td><code>MX_GPIO_Init()</code> → <code>HAL_GPIO_Init(GPIOC, &amp;s)</code></td>
-<td>算 PC13 在 CRH 的 bit20~23，写 <code>0b0010</code></td>
+<td>算 PC13 在 CRH 的 bit20～23，写 <code>0b0010</code></td>
 <td><code>GPIOC-&gt;CRH</code></td>
 </tr>
 <tr>
@@ -869,7 +869,7 @@ GPIOC-&gt;CRH  = (GPIOC-&gt;CRH &amp; ~(0xFU &lt;&lt; 20)) | (0x2U &lt;&lt; 20);
 </code></pre>
 <ul>
 <li><strong>做什么</strong>：先给 GPIOC 通电（时钟），再把 PC13 的 4 位配置成&quot;通用推挽输出、2MHz&quot;。</li>
-<li><strong>对应寄存器</strong>：<code>RCC-&gt;APB2ENR</code> 的 bit4、<code>GPIOC-&gt;CRH</code> 的 bit20~23。PC13 落在高 8 位那组，所以是 CRH 而不是 CRL，位移是 <code>(13-8)*4 = 20</code>。</li>
+<li><strong>对应寄存器</strong>：<code>RCC-&gt;APB2ENR</code> 的 bit4、<code>GPIOC-&gt;CRH</code> 的 bit20～23。PC13 落在高 8 位那组，所以是 CRH 而不是 CRL，位移是 <code>(13-8)*4 = 20</code>。</li>
 <li><strong>为什么这么写</strong>：<code>GPIO_SPEED_FREQ_LOW</code> 在 F1 的 HAL 里数值是 2，正好对应 <code>MODE=10</code>（2MHz），加上 <code>CNF=00</code>（推挽），4 位就是 <code>0b0010</code> = <code>0x2</code>。</li>
 <li><strong>写错会怎样</strong>：把 <code>HAL_GPIO_Init</code> 挪到开时钟之前，几次写全被总线丢弃，<strong>不报错</strong>，现象是&quot;编译过、下载成功、灯永远不亮&quot;；把 <code>Mode</code> 写成 <code>GPIO_MODE_OUTPUT_OD</code>（开漏），蓝板这种低电平点亮的接法仍能亮，但换成&quot;LED 接 GND、要引脚出高&quot;的接法就永远不亮。</li>
 </ul>

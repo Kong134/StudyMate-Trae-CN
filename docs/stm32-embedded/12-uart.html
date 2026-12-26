@@ -75,7 +75,7 @@
 </ol>
 
 <section class="callout note"><h3 class="callout-title">为什么串口能容忍&quot;时钟不准&quot;</h3><p>接收方在<strong>每一位的中点</strong>采样（16 倍过采样时取第 8、9、10 个时钟投票）。</p>
-<p>一帧 10 位，只要双方累计误差在停止位之前不超过<strong>半个位宽</strong>，采样点就还在正确的位上。算下来，波特率误差容忍大约 <strong>±2%~3%</strong>（10 位帧、无校验时约 ±5%）。</p>
+<p>一帧 10 位，只要双方累计误差在停止位之前不超过<strong>半个位宽</strong>，采样点就还在正确的位上。算下来，波特率误差容忍大约 <strong>±2%～3%</strong>（10 位帧、无校验时约 ±5%）。</p>
 <p>这就是为什么&quot;波特率差一点点也能通，差多了全是乱码&quot;——不是玄学，是误差累积到半个位宽了。</p>
 </section>
 <hr>
@@ -109,7 +109,7 @@
 </thead>
 <tbody><tr>
 <td>全是乱码/方块，但偶尔能认出几个字符</td>
-<td>波特率差 2%~10%（双方时钟偏差、或 BRR 小数位算错）</td>
+<td>波特率差 2%～10%（双方时钟偏差、或 BRR 小数位算错）</td>
 </tr>
 <tr>
 <td>一个字符都收不到</td>
@@ -145,7 +145,7 @@
 <td><code>USART1-&gt;BRR</code></td>
 <td>波特率分频（整数 12 位 + 小数 4 位）</td>
 <td><code>0x271</code> = 115200</td>
-<td>差几倍 → 全乱码；差 2%~10% → 偶尔能认出字符</td>
+<td>差几倍 → 全乱码；差 2%～10% → 偶尔能认出字符</td>
 </tr>
 <tr>
 <td><code>USART1-&gt;CR1</code> 的 <code>UE</code></td>
@@ -466,7 +466,7 @@ void Error_Handler(void)
 </ul>
 </section>
 
-<section class="callout note"><h3 class="callout-title">为什么不用 `HAL_UART_Receive_IT`</h3><p><code>HAL_UART_Receive_IT(&amp;huart1, buf, 10)</code> 是<strong>定长</strong>的：收满 10 字节才回调一次。对 <code>&quot;OK\r\n&quot;</code>（4 字节）永远等不到；对 200 字节的长包又只给你前 10 个。想用中断做不定长，只能&quot;每次收 1 字节、在回调里再挂一次&quot;，115200 下每秒 11520 次中断；按每次 1<del>3μs 算，CPU 占用约 2%</del>4%，真正麻烦的是每字节都要重挂 + 延迟解析，不是 CPU 被吃光。<strong>IDLE + DMA 是同一件事的省力版本：搬运不花 CPU，只在包尾打断一次。</strong></p>
+<section class="callout note"><h3 class="callout-title">为什么不用 `HAL_UART_Receive_IT`</h3><p><code>HAL_UART_Receive_IT(&amp;huart1, buf, 10)</code> 是<strong>定长</strong>的：收满 10 字节才回调一次。对 <code>&quot;OK\r\n&quot;</code>（4 字节）永远等不到；对 200 字节的长包又只给你前 10 个。想用中断做不定长，只能&quot;每次收 1 字节、在回调里再挂一次&quot;，115200 下每秒 11520 次中断；按每次 1～3μs 算，CPU 占用约 2%～4%，真正麻烦的是每字节都要重挂 + 延迟解析，不是 CPU 被吃光。<strong>IDLE + DMA 是同一件事的省力版本：搬运不花 CPU，只在包尾打断一次。</strong></p>
 </section>
 
 <section class="callout note"><h3 class="callout-title">哪些代码&quot;故意没写&quot;</h3><p><code>MX_USART1_UART_Init()</code> 负责 BRR/字长/停止位；<code>HAL_UART_MspInit()</code>（在 <code>Core/Src/usart.c</code>）负责开 USART1 和 DMA 时钟、把 PA9 配成复用推挽（AF_PP）、PA10 配成输入上拉（RX）、把 <code>hdma_usart1_rx</code> 绑到 <code>huart1.hdmarx</code>，勾了 USART1 global interrupt 后这里还会有 <code>HAL_NVIC_EnableIRQ(USART1_IRQn)</code>；<code>MX_DMA_Init()</code> 开 DMA1 时钟和 NVIC。<strong>这些手写只会漏</strong>：漏了 <code>MX_DMA_Init</code> 的典型现象是 <code>HAL_UART_Receive_DMA</code> 返回 <code>HAL_ERROR</code>、一个字节也收不到；漏勾 USART1 global interrupt 则是 DMA 照常收、但 IDLE 中断永远不进。</p>
@@ -510,7 +510,7 @@ void Error_Handler(void)
 <p><code>BSP_UART_Push</code> 和 <code>BSP_UART_GetByte</code> 从头到尾只做这一件事，所以中断里只花 O(len) 的字节拷贝时间（每字节几条指令，几十字节约几微秒），不会因为解析/打印而变慢。</p>
 
 <section class="callout note"><h3 class="callout-title">为什么用 `&amp; (UART_RING_SIZE-1)`，不用 `%`</h3><p><code>UART_RING_SIZE = 256</code> 时 <code>x &amp; 255</code> 和 <code>x % 256</code> 结果完全一样，但取模要除法（几十个周期），与运算只要 1 个周期。中断里每秒可能进上千次，这个差别值得较真。</p>
-<p>前提是 <code>UART_RING_SIZE</code> 必须是 <strong>2 的幂</strong>；写成 200 时 <code>&amp; 199</code> 的回绕点会错乱——指针在 0~7 之间打转（<code>8 &amp; 199 = 0</code>），环形缓冲退化到几格，大量数据被覆盖丢失，而且不会越界写坏数组，所以很难查。改不了 2 的幂，就老老实实写 <code>% UART_RING_SIZE</code>。</p>
+<p>前提是 <code>UART_RING_SIZE</code> 必须是 <strong>2 的幂</strong>；写成 200 时 <code>&amp; 199</code> 的回绕点会错乱——指针在 0～7 之间打转（<code>8 &amp; 199 = 0</code>），环形缓冲退化到几格，大量数据被覆盖丢失，而且不会越界写坏数组，所以很难查。改不了 2 的幂，就老老实实写 <code>% UART_RING_SIZE</code>。</p>
 <p>没有关中断：这是&quot;单生产者/单消费者&quot;，中断只动 head、主循环只动 tail，<code>uint16_t</code> 写是一条指令、原子完成，所以不需要 <code>__disable_irq()</code>；一旦有两个中断都往里塞，就必须加临界区。</p>
 </section>
 
@@ -1096,7 +1096,7 @@ if (next != s_tail) { s_ring[s_head] = data[i]; s_head = next; }
 </code></pre>
 <ul>
 <li>这两个函数<strong>一行寄存器都不碰</strong>，纯粹是内存操作——所以很快：每次进中断只做 O(len) 的字节拷贝（几十字节只要几微秒），不解析、不打印，而不是&quot;与数据量无关&quot;。</li>
-<li><strong><code>&amp; (SIZE - 1)</code> 的前提</strong>：<code>UART_RING_SIZE</code> 必须是 2 的幂。写成 200 时 <code>&amp; 199</code> 不会在 200 处回绕：指针会在 0~7 之间打转（<code>8 &amp; 199 = 0</code>），缓冲容量退化、数据被覆盖丢失（不会越界，所以更隐蔽）。应改用 <code>% UART_RING_SIZE</code>。</li>
+<li><strong><code>&amp; (SIZE - 1)</code> 的前提</strong>：<code>UART_RING_SIZE</code> 必须是 2 的幂。写成 200 时 <code>&amp; 199</code> 不会在 200 处回绕：指针会在 0～7 之间打转（<code>8 &amp; 199 = 0</code>），缓冲容量退化、数据被覆盖丢失（不会越界，所以更隐蔽）。应改用 <code>% UART_RING_SIZE</code>。</li>
 <li><strong>为什么不用关中断</strong>：中断只改 <code>s_head</code>、主循环只改 <code>s_tail</code>，<code>uint16_t</code> 的写在 Cortex-M3 上是一条 <code>STRH</code>，原子完成。一旦有两个中断都写 <code>head</code>，就必须加 <code>__disable_irq()</code>。</li>
 <li><strong>写错会怎样</strong>：<code>s_head</code>/<code>s_tail</code> 漏 <code>volatile</code>，编译器会把 <code>if (s_head == s_tail)</code> 优化成一次读取的结果，主循环永远认为&quot;没数据&quot;，现象是<strong>串口明明收到了、程序就是不理</strong>。</li>
 </ul>

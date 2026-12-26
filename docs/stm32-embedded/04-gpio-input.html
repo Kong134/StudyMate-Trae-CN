@@ -67,7 +67,7 @@
 <li><strong>下拉</strong>（Pull-down）：把引脚通过约 40kΩ 接到 GND。没东西驱动时读到 <strong>0</strong>。</li>
 </ul>
 <p>40kΩ 这个值决定了它的&quot;力气&quot;很小：你用一个 1kΩ 的开关接地，分压后引脚是 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>3.3</mn><mo>×</mo><mfrac><mn>1</mn><mn>41</mn></mfrac><mo>≈</mo><mn>0.08</mn><mtext>V</mtext></mrow><annotation encoding="application/x-tex">3.3 \times \frac{1}{41} \approx 0.08\text{V}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">3.3</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.1901em;vertical-align:-0.345em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8451em;"><span style="top:-2.655em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">41</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.394em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">1</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.345em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">0.08</span><span class="mord text"><span class="mord">V</span></span></span></span></span>，稳稳是低电平。但如果外部有强干扰，40kΩ 拉不住，还是会抖。</p>
-<p>所以内部上下拉适合<strong>短距离、干净环境</strong>；长线、工业环境要用外部 4.7k~10kΩ。</p>
+<p>所以内部上下拉适合<strong>短距离、干净环境</strong>；长线、工业环境要用外部 4.7k～10kΩ。</p>
 </section>
 <h3>底层原理：IDR、四种输入编码、上拉下拉由 ODR 决定</h3>
 <p><strong>① 一个电平要走完的四级电路</strong></p>
@@ -138,7 +138,7 @@
 <p>所以 <code>HAL_GPIO_Init()</code> 在输入模式下会<strong>写两个地方</strong>：<code>CRL/CRH</code> 定模式，<code>ODR</code> 那一位定上/下拉。反过来也成立：如果你的代码在后面无意中改了 <code>GPIOA-&gt;ODR</code> 的第 0 位，上拉会<strong>悄悄变成下拉</strong>，按键逻辑整体反转，而整个程序编译零警告。</p>
 <p><strong>④ 抖动的电气本质</strong></p>
 <p>按键是两片金属弹片。按下瞬间它们会<strong>多次碰撞</strong>，每次碰撞都让接触电阻在&quot;几欧&quot;和&quot;开路&quot;之间跳几次；引线电容（几十 pF）加上 40kΩ 上拉构成 RC 回路，每次通断都要充放电，于是引脚上出现一串上升/下降沿。</p>
-<p>施密特触发器把这串边沿整理成<strong>干净的数字方波</strong>——但边沿的<strong>个数一个不少</strong>。CPU 在 5~20ms 内就会读到几十次&quot;变了&quot;。所以消抖不是&quot;修电平&quot;，而是<strong>在时间上过滤过密的边沿</strong>：等 20ms 让机械部分安静下来，再看此刻的电平。</p>
+<p>施密特触发器把这串边沿整理成<strong>干净的数字方波</strong>——但边沿的<strong>个数一个不少</strong>。CPU 在 5～20ms 内就会读到几十次&quot;变了&quot;。所以消抖不是&quot;修电平&quot;，而是<strong>在时间上过滤过密的边沿</strong>：等 20ms 让机械部分安静下来，再看此刻的电平。</p>
 <p><strong>⑤ <code>HAL_GPIO_ReadPin()</code> 读的是 IDR</strong></p>
 <pre><code class="language-c">GPIO_PinState HAL_GPIO_ReadPin(GPIO_TypeDef *GPIOx, uint16_t GPIO_Pin)
 {
@@ -157,7 +157,7 @@
 </tr>
 </thead>
 <tbody><tr>
-<td><code>GPIOA-&gt;CRL</code> bit0~3 = <code>0x8</code></td>
+<td><code>GPIOA-&gt;CRL</code> bit0～3 = <code>0x8</code></td>
 <td>PA0 是&quot;上拉/下拉输入&quot;</td>
 </tr>
 <tr>
@@ -341,7 +341,7 @@
   <path d="M 512 170 L 780 170" stroke="#c0392b" stroke-width="2" fill="none"/></p>
   <line class="arrow" x1="240" y1="200" x2="512" y2="200"/>
   <polygon class="arrowhead" points="512,196 522,200 512,204"/>
-  <text class="sub" x="330" y="216" font-size="10.5">抖动区：5~20ms，CPU 会读到几十次跳变</text>
+  <text class="sub" x="330" y="216" font-size="10.5">抖动区：5～20ms，CPU 会读到几十次跳变</text>
 
 <p>  <text class="sub" x="80" y="200" font-size="10.5">松开稳定</text>
   <text class="sub" x="560" y="200" font-size="10.5">按下稳定</text>
@@ -569,9 +569,9 @@ void Error_Handler(void)
 <p>逐行说关键处：</p>
 <ul>
 <li><code>HAL_GetTick() - last_scan &gt;= KEY_SCAN_MS</code>：<strong>不要写成 <code>HAL_GetTick() &gt; last_scan + 10</code></strong>。前者是无符号减法，溢出（约 49 天）时结果依然正确；后者在溢出那一刻会突然失效，现象是&quot;板子连跑 49 天后按键失灵&quot;。这是嵌入式里必知的写法。</li>
-<li><code>KEY_CONFIRM_CNT</code>（=2）配合 <code>KEY_SCAN_MS</code>（=10ms）= <strong>相隔 10ms 的两次采样一致才确认</strong>，从边沿到确认的延迟是 10~20ms；要盖住持续 20ms 的抖动，需要连续 3 次或加大采样周期。</li>
+<li><code>KEY_CONFIRM_CNT</code>（=2）配合 <code>KEY_SCAN_MS</code>（=10ms）= <strong>相隔 10ms 的两次采样一致才确认</strong>，从边沿到确认的延迟是 10～20ms；要盖住持续 20ms 的抖动，需要连续 3 次或加大采样周期。</li>
 <li>只有 <code>key_state</code> 从 1 变 0 才算一次&quot;按下事件&quot;。如果按键一直按着，<code>raw</code> 一直是 0，<code>raw != key_state</code> 不成立，就不会重复触发。这就是&quot;按住不连发&quot;。</li>
-<li><code>KEY_SCAN_MS 10</code> 里的 10 不是随便取的：典型抖动约 10~20ms，采两次（稳定 10ms）能滤掉大多数短抖动；若抖动持续 20ms，需要连续 3 次或加大采样周期。采样太快（1ms）容易把抖动当真实变化，太慢（100ms）快速点按可能一次都采不到。</li>
+<li><code>KEY_SCAN_MS 10</code> 里的 10 不是随便取的：典型抖动约 10～20ms，采两次（稳定 10ms）能滤掉大多数短抖动；若抖动持续 20ms，需要连续 3 次或加大采样周期。采样太快（1ms）容易把抖动当真实变化，太慢（100ms）快速点按可能一次都采不到。</li>
 <li><code>key_state</code> 用 <code>uint8_t</code> 而不是 <code>bool</code>：F1 的 HAL 不依赖 <code>stdbool.h</code>，省得为一个变量多引头文件；值只有 0/1，语义一样。</li>
 <li>三个 <code>static</code> 变量放在 <code>key.c</code> 里、函数外：它们是按键的私有状态，跨调用要保留值，又不能让别的文件改。放 <code>main.c</code> 里也能跑，但那样&quot;按键&quot;这个模块就没封装起来。</li>
 </ul>
@@ -777,12 +777,12 @@ void Error_Handler(void)
 </tr>
 <tr>
 <td><code>HAL_GPIO_Init(GPIOC, &amp;s)</code>（PC13 推挽）</td>
-<td>CRH 的 bit20~23 写 <code>0b0010</code></td>
+<td>CRH 的 bit20～23 写 <code>0b0010</code></td>
 <td><code>GPIOC-&gt;CRH</code></td>
 </tr>
 <tr>
 <td><code>HAL_GPIO_Init(GPIOA, &amp;s)</code>（PA0 输入上拉）</td>
-<td>CRL 的 bit0~3 写 <code>0b1000</code>，并把 <code>ODR</code> bit0 置 1</td>
+<td>CRL 的 bit0～3 写 <code>0b1000</code>，并把 <code>ODR</code> bit0 置 1</td>
 <td><code>GPIOA-&gt;CRL</code>、<code>GPIOA-&gt;ODR</code></td>
 </tr>
 <tr>
@@ -826,8 +826,8 @@ RCC-&gt;APB2ENR |= (1U &lt;&lt; 4);   /* GPIOC */
 </code></pre>
 <ul>
 <li><strong>做什么</strong>：PC13 是第 13 号脚，落在 <code>CRH</code>，位移 <code>(13-8)*4 = 20</code>。</li>
-<li><strong>对应寄存器</strong>：<code>GPIOC-&gt;CRH</code> 的 bit20~23。</li>
-<li><strong>为什么这么写</strong>：先清 4 位再写，别动 PC8~PC12、PC14、PC15 的配置——PC14/PC15 是 LSE 晶振脚，被改掉会连带影响 RTC。</li>
+<li><strong>对应寄存器</strong>：<code>GPIOC-&gt;CRH</code> 的 bit20～23。</li>
+<li><strong>为什么这么写</strong>：先清 4 位再写，别动 PC8～PC12、PC14、PC15 的配置——PC14/PC15 是 LSE 晶振脚，被改掉会连带影响 RTC。</li>
 <li><strong>写错会怎样</strong>：写成 <code>0x8</code>（上拉输入），<code>HAL_GPIO_WritePin</code> 写 BSRR 只改 ODR 位、不改引脚，灯永远不亮。</li>
 </ul>
 <h3>第 3 句：<code>HAL_GPIO_Init(GPIOA, ...)</code> 配输入上拉——<strong>这句写两个寄存器</strong></h3>
@@ -836,7 +836,7 @@ GPIOA-&gt;BSRR = (1U &lt;&lt; 0);                    /* ODR bit0 = 1 → 选上�
 </code></pre>
 <ul>
 <li><strong>做什么</strong>：第一行决定&quot;是输入、带上/下拉&quot;，第二行决定&quot;到底是上拉还是下拉&quot;。</li>
-<li><strong>对应寄存器</strong>：<code>GPIOA-&gt;CRL</code> 的 bit0~3（<code>0x8</code>），以及 <code>GPIOA-&gt;ODR</code> 的 bit0。HAL 内部做的就是把这一位置 1。</li>
+<li><strong>对应寄存器</strong>：<code>GPIOA-&gt;CRL</code> 的 bit0～3（<code>0x8</code>），以及 <code>GPIOA-&gt;ODR</code> 的 bit0。HAL 内部做的就是把这一位置 1。</li>
 <li><strong>为什么这么写</strong>：F103 没有独立的上下拉寄存器，只能借 ODR 那一位当开关（见本课&quot;底层原理&quot;第 ③ 点）。</li>
 <li><strong>写错会怎样</strong>：只写了 CRL 没设 ODR，引脚处于<strong>下拉</strong>状态（ODR 复位值是 0），按键松开读到 0、按下也读到 0，现象是&quot;按键一直处于按下状态&quot;——这是最像&quot;代码没错但按键失灵&quot;的一种。</li>
 </ul>
@@ -1270,9 +1270,9 @@ void Error_Handler(void)
 
 <section class="callout exercise"><h3 class="callout-title">练习 2：抖动到底多久</h3><p>某按键数据手册写&quot;bounce time ≤ 5ms&quot;。如果用 10ms 采样、连续 2 次确认（相隔 10ms）消抖，最小能可靠识别多长的按键？如果人快速点按，最短间隔 50ms 会不会漏掉？</p>
 
-<details class="answer"><summary>参考答案</summary><div class="answer-body"><p><strong>能识别的最短按下时间</strong>：需要相隔 10ms 的 2 次采样都读到低。第一次采样可能在按下后 0<del>10ms 内，第二次在 10ms 后，所以按下持续约 <strong>10ms</strong> 就能被确认（从按下到确认的延迟是 10</del>20ms）。要保证盖住 20ms 的抖动，需要连续 3 次（稳定 20ms）或加大采样周期。</p>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p><strong>能识别的最短按下时间</strong>：需要相隔 10ms 的 2 次采样都读到低。第一次采样可能在按下后 0～10ms 内，第二次在 10ms 后，所以按下持续约 <strong>10ms</strong> 就能被确认（从按下到确认的延迟是 10～20ms）。要保证盖住 20ms 的抖动，需要连续 3 次（稳定 20ms）或加大采样周期。</p>
 <p><strong>50ms 快速点按</strong>：50ms 内会有 5 次采样，足够凑满 2 次连续低电平，<strong>不会漏</strong>。</p>
-<p>但注意松开也要 2 次采样确认（10~20ms）。如果松开后不到约 20ms 就又按下，可能出现&quot;松开还没确认就又被按下&quot;，逻辑上会当成<strong>一直按着</strong>，漏掉第二次按下；松开间隔 30ms 以上一般没问题。</p>
+<p>但注意松开也要 2 次采样确认（10～20ms）。如果松开后不到约 20ms 就又按下，可能出现&quot;松开还没确认就又被按下&quot;，逻辑上会当成<strong>一直按着</strong>，漏掉第二次按下；松开间隔 30ms 以上一般没问题。</p>
 <p>极端快速连点（松开间隔 &lt; 20ms）本来也不是人手的正常操作，工程上可以不管。要更灵敏就把采样周期降到 5ms。</p>
 </div></details></section>
 <hr>
@@ -1286,7 +1286,7 @@ void Error_Handler(void)
 <li>浮空输入 = 电平不确定，必须靠上拉/下拉给出默认值。</li>
 <li><strong>上拉配接地按键，下拉配接电源按键</strong>，这是最基础的配对规则。</li>
 <li>外部已有上拉时，CubeMX 选 <code>No pull</code>，避免并联耗电。</li>
-<li>机械按键抖动 5~20ms，必须消抖；20ms 是通用值。</li>
+<li>机械按键抖动 5～20ms，必须消抖；20ms 是通用值。</li>
 <li>消抖用&quot;周期采样 + 连续确认&quot;，不要用 <code>HAL_Delay</code> 阻塞。</li>
 <li>时间比较写 <code>HAL_GetTick() - last &gt;= N</code>，能自动处理溢出。</li>
 <li>&quot;事件只在状态跳变时产生一次&quot;——状态机的核心。</li>

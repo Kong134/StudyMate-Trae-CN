@@ -82,7 +82,7 @@ duration: 80
 
   <rect class="box acc" x="418" y="108" width="150" height="94" rx="8"/>
   <text class="label" x="434" y="132" font-size="12">CNT 计数器</text>
-  <text class="sub" x="434" y="152" font-size="10">16 位，0~65535</text>
+  <text class="sub" x="434" y="152" font-size="10">16 位，0～65535</text>
   <text class="sub" x="434" y="170" font-size="10">每来一个 CK_CNT 加 1</text>
   <text class="sub" x="434" y="188" font-size="10">可读可写（当前值）</text>
 
@@ -232,7 +232,7 @@ $$\frac{72\,000\,000}{(PSC+1)(ARR+1)} = 1$$
 
 所以 $(PSC+1)(ARR+1) = 72\,000\,000$。
 
-但两个数都必须在 1~65536 之间。7200万怎么拆？
+但两个数都必须在 1～65536 之间。7200万怎么拆？
 
 $$72\,000\,000 = 7200 \times 10000$$
 
@@ -770,7 +770,7 @@ TIM3->EGR = TIM_EGR_UG;                                             /* 立刻装
 - 为什么不直接赋值 `CR1 = ...`：`CR1` 里还有 `CEN` 等别的位，HAL 一律先读、清目标位、再写回。
 - 写错会怎样：把 `Period` 写 10000 而不是 9999 → 周期变成 10001 个计数，1 秒慢 0.01%（一天差 8 秒）；把 `ARPE` 关掉 → 运行中改 `ARR` 会出一个超长周期（§5）。
 
-### 第 3~4 句：`HAL_TIM_ConfigClockSource()` / `HAL_TIMEx_MasterConfigSynchronization()`
+### 第 3～4 句：`HAL_TIM_ConfigClockSource()` / `HAL_TIMEx_MasterConfigSynchronization()`
 
 ```c
 /* TIM_CLOCKSOURCE_INTERNAL：内部时钟，把从模式清零 */
@@ -810,7 +810,7 @@ __HAL_TIM_ENABLE(&htim3);                      /* TIM3->CR1  |= (1 << 0)：CEN *
 - 为什么必须带 `_IT`：不带 `_IT` 的 `HAL_TIM_Base_Start()` 只置 `CEN`，`UIF` 会一直涨但没人理——现象是"CNT 在跑、灯不闪"，非常好认。
 - 写错会怎样：先置 `CEN` 再置 `UIE` 也没问题，但如果两句都不写，前面的配置再完美也只是"配好了一台不启动的马达"。
 
-### 第 7~9 句：`TIM3_IRQHandler()` → `HAL_TIM_IRQHandler()` → 回调
+### 第 7～9 句：`TIM3_IRQHandler()` → `HAL_TIM_IRQHandler()` → 回调
 
 ```c
 void TIM3_IRQHandler(void)              /* stm32f1xx_it.c */

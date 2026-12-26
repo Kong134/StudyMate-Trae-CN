@@ -145,7 +145,7 @@ void Error_Handler(void)
 <li>RTOS：按键任务优先级高，按键一按下，<strong>下一个 tick（1ms）内就能响应</strong>。</li>
 </ul>
 <p>代价是：每个任务要有独立栈（吃 RAM）、调度要时间、共享数据要加保护（否则出诡异的 bug）。</p>
-<p><strong>什么时候该上 RTOS</strong>：任务超过 3~4 个、有明显&quot;慢任务&quot;、有硬实时要求。功能简单的小项目用裸机 + 状态机反而更省心。</p>
+<p><strong>什么时候该上 RTOS</strong>：任务超过 3～4 个、有明显&quot;慢任务&quot;、有硬实时要求。功能简单的小项目用裸机 + 状态机反而更省心。</p>
 </section>
 <hr>
 <h2 id="sec-2">2. 任务：一个有自己栈的无限循环</h2>
@@ -284,7 +284,7 @@ void App_Init(void)
 
 <section class="callout warn"><h3 class="callout-title">栈的单位是&quot;字&quot;，不是&quot;字节&quot;</h3><p><code>xTaskCreate</code> 的第三个参数 <code>usStackDepth</code> 单位是 <strong>StackType_t（32 位机上是 4 字节）</strong>。</p>
 <p>写 <code>128</code> 就是 <strong>512 字节</strong>，不是 128 字节。很多人以为给了 128 字节，结果一个 <code>printf</code> 就溢出。</p>
-<p>粗略估算：一个只做 GPIO 翻转的任务 128 字够；调用了 <code>printf</code>/浮点/I2C 驱动的任务，建议 <strong>256~512 字</strong>（1~2KB）。</p>
+<p>粗略估算：一个只做 GPIO 翻转的任务 128 字够；调用了 <code>printf</code>/浮点/I2C 驱动的任务，建议 <strong>256～512 字</strong>（1～2KB）。</p>
 </section>
 <h3>2.2 优先级和调度</h3>
 <p>FreeRTOS 默认是<strong>抢占式</strong>调度：</p>
@@ -604,7 +604,7 @@ void vTaskKey(void *p)
 <tr>
 <td>TOTAL_HEAP_SIZE</td>
 <td><strong>10240</strong></td>
-<td>10KB 堆，够 4~5 个任务</td>
+<td>10KB 堆，够 4～5 个任务</td>
 </tr>
 <tr>
 <td>Memory Management</td>
@@ -622,7 +622,7 @@ void vTaskKey(void *p)
 <td>—</td>
 </tr>
 </tbody></table>
-<p>另外必须把 <strong>SYS → Timebase Source 从 SysTick 改成 TIM2</strong>（F103C8T6 只有 TIM1~TIM4，没有 TIM6/TIM7），否则 <code>HAL_Delay</code> 和内核抢 SysTick。</p>
+<p>另外必须把 <strong>SYS → Timebase Source 从 SysTick 改成 TIM2</strong>（F103C8T6 只有 TIM1～TIM4，没有 TIM6/TIM7），否则 <code>HAL_Delay</code> 和内核抢 SysTick。</p>
 
 <section class="callout warn"><h3 class="callout-title">中断优先级必须 ≥ 5，否则 FromISR 会崩</h3><p>FreeRTOS 在 Cortex-M 上把中断分成两类：</p>
 <ul>
@@ -631,7 +631,7 @@ void vTaskKey(void *p)
 </ul>
 <p>Cortex-M 的优先级是<strong>数值越小越高</strong>，这一点和任务优先级正好相反，是新手最大的坑。</p>
 <p>现象：把 EXTI 优先级设成 2（很高），然后在里面调 <code>xSemaphoreGiveFromISR</code>，一按键就进 <code>HardFault</code> 或断言死循环。</p>
-<p><strong>规则：所有会调用 FromISR 的中断，NVIC 优先级数值都设成 5~15。</strong> 本课 CubeMX 里 EXTI0/EXTI1 都设 5。</p>
+<p><strong>规则：所有会调用 FromISR 的中断，NVIC 优先级数值都设成 5～15。</strong> 本课 CubeMX 里 EXTI0/EXTI1 都设 5。</p>
 </section>
 
 <section class="callout note"><h3 class="callout-title">为什么 CubeMX 要把 HAL 时基换成 TIM</h3><p>裸机时 <code>HAL_Delay</code> 靠 SysTick。上了 FreeRTOS，SysTick 归调度器所有（每个 tick 要切任务），不能再给 HAL 当时基。</p>
@@ -660,7 +660,7 @@ void vTaskKey(void *p)
 <td><code>CONTROL</code> 寄存器 bit1 <code>SPSEL = 1</code> 后线程模式用 PSP</td>
 </tr>
 </tbody></table>
-<p><code>vTaskStartScheduler()</code> 干的事：从 <code>heap_4</code> 里给空闲任务和每个任务各分一块栈，把 R4~R11、LR、PC、xPSR 按&quot;看起来像刚被中断过&quot;的样子压进任务栈；然后把 PendSV/SysTick 设成最低优先级，调用 <code>vPortStartFirstTask()</code> 把 PSP 设成第一个任务的栈顶并执行 <code>svc 0</code>；<code>vPortSVCHandler</code> 里用 <code>EXC_RETURN = 0xFFFFFFFD</code> 返回，硬件自动把线程模式切到 PSP 并弹出首任务上下文——主栈留给中断。</p>
+<p><code>vTaskStartScheduler()</code> 干的事：从 <code>heap_4</code> 里给空闲任务和每个任务各分一块栈，把 R4～R11、LR、PC、xPSR 按&quot;看起来像刚被中断过&quot;的样子压进任务栈；然后把 PendSV/SysTick 设成最低优先级，调用 <code>vPortStartFirstTask()</code> 把 PSP 设成第一个任务的栈顶并执行 <code>svc 0</code>；<code>vPortSVCHandler</code> 里用 <code>EXC_RETURN = 0xFFFFFFFD</code> 返回，硬件自动把线程模式切到 PSP 并弹出首任务上下文——主栈留给中断。</p>
 <p>一次切换的完整链路：</p>
 <pre><code class="language-text">SysTick 到期 → SysTick_Handler → xPortSysTickHandler → xTaskIncrementTick
   → 选出下一个要跑的任务，pxCurrentTCB 指向它
@@ -674,7 +674,7 @@ void vTaskKey(void *p)
 <ul>
 <li><code>R0~R3、R12、LR、PC、xPSR</code> 这 8 个是<strong>硬件在进异常时自动压栈</strong>的，<code>PendSV_Handler</code> 只补 <code>R4~R11</code>（软件压栈）。所以&quot;任务上下文&quot;= 硬件 8 个 + 软件 8 个。</li>
 <li><code>PendSV</code> 的优先级必须<strong>最低</strong>：这样它一定等到所有其他中断都处理完才切任务，不会打断一个正在跑的 ISR。</li>
-<li>切任务<strong>不碰任何外设寄存器</strong>，只是换 SP 和一堆通用寄存器——这就是&quot;切换开销约 1~2μs&quot;的来源。</li>
+<li>切任务<strong>不碰任何外设寄存器</strong>，只是换 SP 和一堆通用寄存器——这就是&quot;切换开销约 1～2μs&quot;的来源。</li>
 </ul>
 <p><strong>② 两个时基：SysTick 归内核，TIM2 归 HAL</strong></p>
 <table>
@@ -700,7 +700,7 @@ void vTaskKey(void *p)
 </tr>
 </tbody></table>
 <p>所以 <code>stm32f1xx_it.c</code> 里 <code>SysTick_Handler</code> 只剩一句 <code>xPortSysTickHandler()</code>，<code>TIM2_IRQHandler</code> 只剩 <code>HAL_TIM_IRQHandler(&amp;htim2)</code>。两者写反或都调 <code>HAL_IncTick()</code>，<code>HAL_Delay</code> 就会时快时慢（被 tick 额外加了一次）。</p>
-<p><strong>F103C8T6 只有 TIM1~TIM4</strong>：它没有 TIM6/TIM7（基本定时器），所以 CubeMX 的 <code>SYS → Timebase Source</code> 里根本选不到 TIM6/TIM7；本课选 <strong>TIM2</strong>。若 TIM2 已被你的 PWM/编码器占用，就换 TIM3/TIM4，别选不存在的。</p>
+<p><strong>F103C8T6 只有 TIM1～TIM4</strong>：它没有 TIM6/TIM7（基本定时器），所以 CubeMX 的 <code>SYS → Timebase Source</code> 里根本选不到 TIM6/TIM7；本课选 <strong>TIM2</strong>。若 TIM2 已被你的 PWM/编码器占用，就换 TIM3/TIM4，别选不存在的。</p>
 <p><strong>③ heap_4 怎么分配</strong></p>
 <p><code>heap_4.c</code> 里只有一块静态数组 <code>ucHeap[configTOTAL_HEAP_SIZE]</code>（本课 10240 字节），<code>pvPortMalloc</code> 不是标准 <code>malloc</code>：</p>
 <table>
@@ -727,7 +727,7 @@ void vTaskKey(void *p)
 <td><code>xPortGetFreeHeapSize()</code> 返回剩余总量，<code>xPortGetMinimumEverFreeHeapSize()</code> 返回历史最低</td>
 </tr>
 </tbody></table>
-<p><code>xTaskCreate</code>、<code>xQueueCreate</code>、<code>xSemaphoreCreateBinary</code> 全部从这里申请内存：任务 = TCB（约 80~100 字节）+ 栈（<code>usStackDepth × 4</code> 字节），队列 = <code>Queue_t</code> + 元素缓冲区。所以 <code>TOTAL_HEAP_SIZE</code> 不够时，<code>xTaskCreate</code> 返回 <code>errCOULD_NOT_ALLOCATE_REQUIRED_MEMORY</code>，并（若开了钩子）进 <code>vApplicationMallocFailedHook()</code>。</p>
+<p><code>xTaskCreate</code>、<code>xQueueCreate</code>、<code>xSemaphoreCreateBinary</code> 全部从这里申请内存：任务 = TCB（约 80～100 字节）+ 栈（<code>usStackDepth × 4</code> 字节），队列 = <code>Queue_t</code> + 元素缓冲区。所以 <code>TOTAL_HEAP_SIZE</code> 不够时，<code>xTaskCreate</code> 返回 <code>errCOULD_NOT_ALLOCATE_REQUIRED_MEMORY</code>，并（若开了钩子）进 <code>vApplicationMallocFailedHook()</code>。</p>
 <p><strong>④ 队列/信号量/互斥量的临界区怎么实现</strong></p>
 <table>
 <thead>
@@ -1877,7 +1877,7 @@ portYIELD_FROM_ISR(woken);                /* woken==pdTRUE → SCB-&gt;ICSR |= P
 <li>做什么：唤醒等待的按键任务，并请求&quot;退出中断时切过去&quot;。</li>
 <li>寄存器：<code>BASEPRI</code>（<code>MSR BASEPRI, r</code>）、<code>SCB-&gt;ICSR</code> 的 bit28。</li>
 <li>为什么不能在中断里直接切：中断上下文没有&quot;任务栈&quot;概念，切换必须等 <code>PendSV</code> 在异常返回时执行。</li>
-<li>写错会怎样：漏掉 <code>portYIELD_FROM_ISR</code> → 任务要等下一个 tick 才被唤醒，响应慢 1~10ms；在优先级 2 的 EXTI 里调用 → <code>BASEPRI=5</code> 屏蔽不住自己，内核链表被破坏，直接 HardFault。</li>
+<li>写错会怎样：漏掉 <code>portYIELD_FROM_ISR</code> → 任务要等下一个 tick 才被唤醒，响应慢 1～10ms；在优先级 2 的 EXTI 里调用 → <code>BASEPRI=5</code> 屏蔽不住自己，内核链表被破坏，直接 HardFault。</li>
 </ul>
 <h3>第 9 句：<code>vTaskDelay(pdMS_TO_TICKS(500))</code></h3>
 <pre><code class="language-c">vTaskDelay(pdMS_TO_TICKS(500));   /* 500 个 tick = 500ms */

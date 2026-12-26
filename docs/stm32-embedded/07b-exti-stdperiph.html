@@ -87,7 +87,7 @@
 </ul>
 </section>
 <h3>2.1 AFIO_EXTICR：把&quot;哪个端口的第 n 脚&quot;接到 EXTI 线 n</h3>
-<p>EXTI 一共 19 条线（EXTI0<del>18）：0</del>15 号对应&quot;某个端口的第 n 脚&quot;，16~18 号给 PVD / RTC / USB 唤醒等内部信号；19 号（Ethernet wakeup）只有互联型才有，C8T6 上没有。问题在于：A、B、C 三个端口<strong>都有</strong>第 1 脚，而 EXTI 只有一条 EXTI1。所以中间必须有选择器，这就是 AFIO 的 <code>EXTICR</code>。</p>
+<p>EXTI 一共 19 条线（EXTI0～18）：0～15 号对应&quot;某个端口的第 n 脚&quot;，16～18 号给 PVD / RTC / USB 唤醒等内部信号；19 号（Ethernet wakeup）只有互联型才有，C8T6 上没有。问题在于：A、B、C 三个端口<strong>都有</strong>第 1 脚，而 EXTI 只有一条 EXTI1。所以中间必须有选择器，这就是 AFIO 的 <code>EXTICR</code>。</p>
 <table>
 <thead>
 <tr>
@@ -98,22 +98,22 @@
 </thead>
 <tbody><tr>
 <td><code>AFIO-&gt;EXTICR[0]</code>（EXTICR1）</td>
-<td>EXTI0 ~ EXTI3</td>
+<td>EXTI0 ～ EXTI3</td>
 <td>4 位</td>
 </tr>
 <tr>
 <td><code>AFIO-&gt;EXTICR[1]</code>（EXTICR2）</td>
-<td>EXTI4 ~ EXTI7</td>
+<td>EXTI4 ～ EXTI7</td>
 <td>4 位</td>
 </tr>
 <tr>
 <td><code>AFIO-&gt;EXTICR[2]</code>（EXTICR3）</td>
-<td>EXTI8 ~ EXTI11</td>
+<td>EXTI8 ～ EXTI11</td>
 <td>4 位</td>
 </tr>
 <tr>
 <td><code>AFIO-&gt;EXTICR[3]</code>（EXTICR4）</td>
-<td>EXTI12 ~ EXTI15</td>
+<td>EXTI12 ～ EXTI15</td>
 <td>4 位</td>
 </tr>
 </tbody></table>
@@ -143,7 +143,7 @@
 </tr>
 </tbody></table>
 <p>定位公式：线号 n → 第 <code>n / 4</code> 个 EXTICR，位偏移 <code>(n % 4) * 4</code>。</p>
-<p>PB1 举例：n=1，落在 <code>EXTICR[0]</code>（EXTICR1）的 bit4~bit7：</p>
+<p>PB1 举例：n=1，落在 <code>EXTICR[0]</code>（EXTICR1）的 bit4～bit7：</p>
 <pre><code class="language-c">/* 等价于 GPIO_EXTILineConfig(GPIO_PortSourceGPIOB, GPIO_PinSource1) */
 AFIO-&gt;EXTICR[0] &amp;= ~(0xF &lt;&lt; 4);      /* 先清掉这 4 位 */
 AFIO-&gt;EXTICR[0] |=  (0x1 &lt;&lt; 4);      /* 0b0001 = 选 GPIOB */
@@ -277,12 +277,12 @@ EXTI1_IRQHandler
 <td>每根线独占一个</td>
 </tr>
 <tr>
-<td>EXTI5 ~ EXTI9</td>
+<td>EXTI5 ～ EXTI9</td>
 <td><code>EXTI9_5_IRQHandler</code></td>
 <td><strong>5 条线共用一个</strong>，里面要逐条判断</td>
 </tr>
 <tr>
-<td>EXTI10 ~ EXTI15</td>
+<td>EXTI10 ～ EXTI15</td>
 <td><code>EXTI15_10_IRQHandler</code></td>
 <td><strong>6 条线共用一个</strong></td>
 </tr>
@@ -320,10 +320,10 @@ EXTI1_IRQHandler
 GPIO_InitStructure.GPIO_Pin  = GPIO_Pin_1;
 GPIO_Init(GPIOB, &amp;GPIO_InitStructure);
 </code></pre>
-<p>把 <code>GPIOB-&gt;CRL</code> 的 bit4~bit7 写成 <code>CNF=10, MODE=00</code>（即 <code>0x8</code>）：上拉输入。上拉让空闲电平确定为高，按键接地时才产生干净的 1→0。</p>
+<p>把 <code>GPIOB-&gt;CRL</code> 的 bit4～bit7 写成 <code>CNF=10, MODE=00</code>（即 <code>0x8</code>）：上拉输入。上拉让空闲电平确定为高，按键接地时才产生干净的 1→0。</p>
 <pre><code class="language-c">GPIO_EXTILineConfig(GPIO_PortSourceGPIOB, GPIO_PinSource1);
 </code></pre>
-<p>写 <code>AFIO-&gt;EXTICR[0]</code> 的 bit4~bit7 = <code>0b0001</code>（GPIOB），把 EXTI1 接到 PB1。</p>
+<p>写 <code>AFIO-&gt;EXTICR[0]</code> 的 bit4～bit7 = <code>0b0001</code>（GPIOB），把 EXTI1 接到 PB1。</p>
 <pre><code class="language-c">EXTI_InitStructure.EXTI_Line    = EXTI_Line1;
 EXTI_InitStructure.EXTI_Mode    = EXTI_Mode_Interrupt;   /* 走 IMR */
 EXTI_InitStructure.EXTI_Trigger = EXTI_Trigger_Falling;  /* FTSR 置 1、RTSR 清 0 */
@@ -373,7 +373,7 @@ NVIC_Init(&amp;NVIC_InitStructure);
 <tr>
 <td>3</td>
 <td>不用接电阻</td>
-<td>PB1 用芯片内部上拉（30~50kΩ）</td>
+<td>PB1 用芯片内部上拉（30～50kΩ）</td>
 </tr>
 </tbody></table>
 <p>LED 沿用 s3b 的 PB0 外接 LED（PB0 → 470Ω → LED → GND），本课不新增接线。</p>
@@ -742,13 +742,13 @@ int main(void)
 <tbody><tr>
 <td><code>LED_Init()</code></td>
 <td>PB0 推挽输出</td>
-<td><code>RCC-&gt;APB2ENR</code> bit3、<code>GPIOB-&gt;CRL</code> bit0~3</td>
+<td><code>RCC-&gt;APB2ENR</code> bit3、<code>GPIOB-&gt;CRL</code> bit0～3</td>
 <td>灯不亮</td>
 </tr>
 <tr>
 <td><code>Key_Init()</code></td>
 <td>PB1 上拉输入</td>
-<td><code>GPIOB-&gt;CRL</code> bit4~7</td>
+<td><code>GPIOB-&gt;CRL</code> bit4～7</td>
 <td>空闲读数乱跳</td>
 </tr>
 <tr>
@@ -800,13 +800,13 @@ int main(void)
 </tr>
 <tr>
 <td>PB1 配 IPU</td>
-<td><code>GPIOB-&gt;CRL</code> bit4~7 = <code>0x8</code></td>
+<td><code>GPIOB-&gt;CRL</code> bit4～7 = <code>0x8</code></td>
 <td>空闲为高，按下才产生 1→0</td>
 <td>配浮空：悬空乱触发；配输出：按键直接短地</td>
 </tr>
 <tr>
 <td>选线</td>
-<td><code>AFIO-&gt;EXTICR[0]</code> bit4~7 = <code>0x1</code></td>
+<td><code>AFIO-&gt;EXTICR[0]</code> bit4～7 = <code>0x1</code></td>
 <td>决定 EXTI1 听 PA1 还是 PB1</td>
 <td>填 <code>0</code>（GPIOA）：按 PB1 永远没反应</td>
 </tr>
@@ -888,7 +888,7 @@ void Key_OnExti(void) { s_key_pressed = 1; }
 <tr>
 <td><code>Delay_ms(20)</code></td>
 <td>空循环，不碰寄存器</td>
-<td>等机械抖动平息（5~20ms）</td>
+<td>等机械抖动平息（5～20ms）</td>
 <td>延时太短：一次按下算两次</td>
 </tr>
 <tr>

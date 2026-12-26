@@ -101,7 +101,7 @@
 <ul>
 <li><strong>完全没上拉</strong>：SDA/SCL 永远是低或浮空，主机发不出起始信号。现象是 <code>HAL_I2C_Master_Transmit</code> 一直返回 <code>HAL_ERROR</code> 或 <code>HAL_TIMEOUT</code>，逻辑分析仪上看不到任何波形跳变。</li>
 <li><strong>上拉太大（100kΩ）</strong>：上升沿变缓，100kHz 下勉强能通，400kHz 下直接失败。示波器上看上升沿是个&quot;斜坡&quot;而不是&quot;台阶&quot;。</li>
-<li><strong>上拉过小（1kΩ）</strong>：不会通不了，但拉低时每个引脚要灌 3.3mA，功耗大、器件发热；一般不小于 1.5~2kΩ。低电平被判为高要看 VIL=0.3VDD≈0.99V，不是 0.4V（0.4V 是 VOL 规格）。</li>
+<li><strong>上拉过小（1kΩ）</strong>：不会通不了，但拉低时每个引脚要灌 3.3mA，功耗大、器件发热；一般不小于 1.5～2kΩ。低电平被判为高要看 VIL=0.3VDD≈0.99V，不是 0.4V（0.4V 是 VOL 规格）。</li>
 </ul>
 <p><strong>标准值：100kHz 用 4.7kΩ（Standard-mode，标准模式），400kHz 用 2.2kΩ（Fast-mode，快速模式）；短线可以用 10kΩ。</strong></p>
 <blockquote>
@@ -914,7 +914,7 @@ uint8_t I2C_Probe(uint8_t addr7)
 
 <section class="callout project"><h3 class="callout-title">动手项目</h3><p><strong>I2C 扫描器 + OLED 计数器</strong></p>
 <ol>
-<li>先写一个<strong>总线扫描</strong>：遍历 7 位地址 0x08~0x77，用 <code>HAL_I2C_IsDeviceReady()</code> 探测，把有应答的地址通过串口打印出来。</li>
+<li>先写一个<strong>总线扫描</strong>：遍历 7 位地址 0x08～0x77，用 <code>HAL_I2C_IsDeviceReady()</code> 探测，把有应答的地址通过串口打印出来。</li>
 <li>用扫描到的地址初始化 OLED，显示：<ul>
 <li>第一行：<code>STM32 I2C OK</code></li>
 <li>第二行：一个每秒加 1 的计数</li>
@@ -1468,7 +1468,7 @@ cmd[3] = 0x10U | (col &gt;&gt; 4);       /* 列高 4 位 */
 </code></pre>
 <ul>
 <li>SSD1306 没有&quot;写一个 8 位列地址&quot;的命令，只有&quot;设置列低 4 位&quot;和&quot;设置列高 4 位&quot;两条，所以必须拆。</li>
-<li><code>0x10</code> 那一位是命令码本身（0001xxxx），<code>col &gt;&gt; 4</code> 只有 0~7，永远不会和它撞位。</li>
+<li><code>0x10</code> 那一位是命令码本身（0001xxxx），<code>col &gt;&gt; 4</code> 只有 0～7，永远不会和它撞位。</li>
 <li><strong>写错会怎样</strong>：只写 <code>{0x00, 0xB0|page, 0x00, 0x10}</code>（老教程的写法），<code>col</code> 参数完全没生效，现象是<strong>点永远画在最左一列</strong>，看起来&quot;程序没错、显示就是不对&quot;。</li>
 </ul>
 <h3><code>OLED_Clear()</code> / <code>OLED_Dot()</code>：一字节 = 一列 8 像素</h3>

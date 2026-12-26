@@ -112,7 +112,7 @@
 <td><strong>App</strong></td>
 <td><code>0x08003000</code></td>
 <td>50KB</td>
-<td>业务程序（0x08003000 ~ 0x0800F7FF）</td>
+<td>业务程序（0x08003000 ～ 0x0800F7FF）</td>
 </tr>
 <tr>
 <td><strong>升级请求页</strong></td>
@@ -144,7 +144,7 @@
 
 <section class="callout warn"><h3 class="callout-title">分区是&quot;一次定死&quot;的，改起来很麻烦</h3><p>Bootloader 的大小决定了 App 的起始地址，而 App 的起始地址写死在<strong>链接脚本</strong>、<strong>VTOR</strong> 和<strong>跳转代码</strong>里。</p>
 <p>如果 Bootloader 一开始只留了 8KB，后来功能加多了超过 8KB，就会<strong>覆盖 App 的开头</strong>——现象是&quot;升级完 App 就起不来&quot;，因为 App 的向量表被 Bootloader 的代码盖掉了。</p>
-<p><strong>经验：Bootloader 预留空间按&quot;预计大小 × 2&quot;给</strong>。串口 IAP 的 Bootloader 通常 8~16KB，留 12KB 是稳妥的。</p>
+<p><strong>经验：Bootloader 预留空间按&quot;预计大小 × 2&quot;给</strong>。串口 IAP 的 Bootloader 通常 8～16KB，留 12KB 是稳妥的。</p>
 </section>
 <hr>
 <h2 id="sec-3">3. 跳转：四件事，顺序不能错</h2>
@@ -450,13 +450,13 @@ void Error_Handler(void)
 <td>Bootloader</td>
 <td><code>0x0800_0000</code></td>
 <td>12KB</td>
-<td>页 0~11</td>
+<td>页 0～11</td>
 </tr>
 <tr>
 <td>App</td>
 <td><code>0x0800_3000</code></td>
 <td>50KB（到 <code>0x0800_F7FF</code>）</td>
-<td>页 12~剩余</td>
+<td>页 12～剩余</td>
 </tr>
 <tr>
 <td>升级请求页</td>
@@ -898,9 +898,9 @@ void Boot_MarkInvalid(void)
 
 <details class="answer"><summary>参考答案</summary><div class="answer-body"><p>Flash 总量 64KB：</p>
 <ul>
-<li>Bootloader：0x08000000 ~ 0x08002FFF（12KB）</li>
+<li>Bootloader：0x08000000 ～ 0x08002FFF（12KB）</li>
 <li>App：0x08003000 开始</li>
-<li>升级请求页：0x0800F800 ~ 0x0800FBFF（1KB）</li>
+<li>升级请求页：0x0800F800 ～ 0x0800FBFF（1KB）</li>
 <li>状态页：<code>0x08000000 + 64KB - 1KB = 0x0800FC00</code></li>
 <li>App 上限：0x0800F7FF</li>
 </ul>
@@ -917,9 +917,9 @@ void Boot_MarkInvalid(void)
 <p>包数 = <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>30</mn><mo>×</mo><mn>1024</mn><mi mathvariant="normal">/</mi><mn>512</mn><mo>=</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">30 \times 1024 / 512 = 60</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">30</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">1024/512</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">60</span></span></span></span> 包：</p>
 <p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mn>60</mn><mo>×</mo><mn>45.3</mn><mi>m</mi><mi>s</mi><mo>=</mo><mn>2.72</mn><mi>s</mi></mrow><annotation encoding="application/x-tex">60 \times 45.3ms = 2.72s</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">60</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">45.3</span><span class="mord mathnormal">m</span><span class="mord mathnormal">s</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">2.72</span><span class="mord mathnormal">s</span></span></span></span></span></p>
 <p><strong>Flash 时间</strong>：</p>
-<p>30KB = 30 页，每页擦除约 <strong>20~40ms</strong>（F103 页擦除典型值），30 页约 <strong>0.6~1.2s</strong>；页编程每半字约 50μs，30KB = 15360 个半字，约 <strong>0.77s</strong>。</p>
-<p>合计约 <strong>4~4.7 秒</strong>。</p>
-<p><strong>结论</strong>：串口传输（2.7s）和 Flash 擦写（1.4<del>2.0s）在同一量级，都算瓶颈；而擦除那 20</del>40ms 会把 Bootloader 整段卡住。所以升级时上位机要等 Bootloader 回 ACK 再发下一包，不能&quot;发完就算&quot;。</p>
+<p>30KB = 30 页，每页擦除约 <strong>20～40ms</strong>（F103 页擦除典型值），30 页约 <strong>0.6～1.2s</strong>；页编程每半字约 50μs，30KB = 15360 个半字，约 <strong>0.77s</strong>。</p>
+<p>合计约 <strong>4～4.7 秒</strong>。</p>
+<p><strong>结论</strong>：串口传输（2.7s）和 Flash 擦写（1.4～2.0s）在同一量级，都算瓶颈；而擦除那 20～40ms 会把 Bootloader 整段卡住。所以升级时上位机要等 Bootloader 回 ACK 再发下一包，不能&quot;发完就算&quot;。</p>
 </div></details></section>
 <hr>
 <h2 id="sec-6">6. 跳转失败的排查表</h2>
