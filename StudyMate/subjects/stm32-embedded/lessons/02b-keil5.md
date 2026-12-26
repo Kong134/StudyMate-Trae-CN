@@ -284,7 +284,7 @@ Keil 的 Group 只是**工程窗口里的分类**，跟磁盘目录没有绑定�
 1. `File → New`，`Ctrl+S` 保存，路径选 `Hardware\`，文件名填 `led.c`，保存类型选 `C Source file (*.c)`；
 2. 再来一次，存成 `Hardware\led.h`，类型选 `C Header file (*.h)`；
 3. Project 窗口右键 `Hardware` 组 → `Add Existing Files...` → 选 `led.c`（`.h` 不挂）；
-4. 魔术棒 → `C/C++` → `Include Paths` 里要有 `.\Hardware`（第 4.3 节）；
+4. 魔术棒 → `C/C++` → `Include Paths` 里要有 `..\Hardware`（工程文件在 `Project\` 里，相对路径以它为准，第 4.3 节）；
 5. 写代码：`.h` 只放声明，`.c` 放实现。
 
 **文件：`Hardware\led.h`**
@@ -341,7 +341,7 @@ void LED_Toggle(void)
 
 ::: warn 建完文件最常见的两个报错
 - `Undefined symbol LED_Init`：`led.c` 建好了但没 `Add Existing Files` 挂进 `Hardware` 组。
-- `cannot open source input file "led.h"`：魔术棒 `Include Paths` 里漏了 `.\Hardware`。
+- `cannot open source input file "led.h"`：魔术棒 `Include Paths` 里漏了 `..\Hardware`。
 :::
 
 ### 3.5 把配好的工程存成模板，以后别再从零建
@@ -353,7 +353,7 @@ void LED_Toggle(void)
 3. 以后做新实验：复制模板 → 重命名文件夹 → 双击 `Project\` 里的 `.uvprojx` → 直接在 `Hardware\` 里加新外设。
 
 ::: warn 复制工程后编译报 `cannot open source input file`
-八成是魔术棒 `Include Paths` 里存成了绝对路径（`D:\mcu\...`）。改成相对路径 `.\Start;.\Library;.\User;.\System;.\Hardware`，工程才能跟着文件夹搬。
+八成是魔术棒 `Include Paths` 里存成了绝对路径（`D:\mcu\...`）。改成相对路径 `..\Start;..\Library;..\User;..\System;..\Hardware`（相对的是 `.uvprojx` 所在的 `Project\`），工程才能跟着文件夹搬。
 :::
 
 ### 3.6 补齐 delay 与 main（完整代码）
@@ -516,7 +516,7 @@ Keil MDK 5.37 以后安装包里不再自带 AC5。如果下拉框里只有 `ver
 | 设置项 | 设成什么 | 为什么 | 配错的现象 |
 | --- | --- | --- | --- |
 | Define | `USE_STDPERIPH_DRIVER,STM32F10X_MD` | 前者让 `stm32f10x.h` 去包含外设头文件；后者告诉库"我是中容量芯片" | 不写 `USE_STDPERIPH_DRIVER`：`GPIO_InitTypeDef` 未定义；不写 `STM32F10X_MD`：直接 `#error "Please select first the target STM32F10x device..."` |
-| Include Paths | `.\Start;.\Library;.\User;.\System;.\Hardware` | 告诉编译器去哪找 `#include "xxx.h"`，**每个放了 `.h` 的目录都要写** | 漏一个目录：`cannot open source input file "stm32f10x.h"` 或 `"led.h"` |
+| Include Paths | `..\Start;..\Library;..\User;..\System;..\Hardware` | 告诉编译器去哪找 `#include "xxx.h"`，**每个放了 `.h` 的目录都要写**；相对路径以 `.uvprojx` 所在的 `Project\` 为基准，所以要用 `..\` | 漏一个目录：`cannot open source input file "stm32f10x.h"` 或 `"led.h"` |
 | Optimization | `Level 0 (-O0)` | 学习阶段关优化，单步调试时变量值和代码行一一对应 | 开 -O3 后断点乱跳、变量显示 `<optimized out>`，根本没法调试 |
 
 ::: note Define 里两个宏的分工，别记混
@@ -917,7 +917,7 @@ Listings/
 ```
 
 ::: note 换电脑打不开工程的两个原因
-1. **Include Paths 写成了绝对路径**（`D:\mcu\...`）。在魔术棒 C/C++ 里改成 `.\Start;.\Library;.\User;.\System;.\Hardware;.\App` 这种相对路径，工程才能跟着文件夹走。
+1. **Include Paths 写成了绝对路径**（`D:\mcu\...`）。在魔术棒 C/C++ 里改成 `..\Start;..\Library;..\User;..\System;..\Hardware;..\App` 这种相对路径，工程才能跟着文件夹走。
 2. **只提交了 .uvprojx，没提交库文件**。别人 clone 下来缺 `stm32f10x_gpio.c`，一编译全是 `Undefined symbol`。库文件要么一起提交，要么在 README 里写清从哪下载哪个版本。
 :::
 
@@ -970,7 +970,7 @@ Command 路径里有空格要加英文引号。
 
 `GPIO_InitTypeDef` 这个类型定义在 `stm32f10x_gpio.h` 里，而 `stm32f10x_gpio.h` 是被 `stm32f10x.h` 通过 `#include "stm32f10x_conf.h"` 间接包含进来的。这个"间接包含"只有在定义了 `USE_STDPERIPH_DRIVER` 时才会发生。文件加进工程 ≠ 声明可见。
 
-（如果 Define 写对了还报这个错，第二嫌疑是 Include Paths 没加 `.\Library`。）
+（如果 Define 写对了还报这个错，第二嫌疑是 Include Paths 没加 `..\Library`。）
 :::
 
 ::: exercise 练习 2（现象判断）
@@ -1043,7 +1043,7 @@ for (i = 0; i < 1000; i++)
 ::: answer
 **两个可能**：
 
-1. 队友的 Include Paths 指向的是你电脑上的绝对路径（`D:\mcu\...`），他那边没有这个目录。改成 `.\Start;.\Library;.\User;.\System;.\Hardware` 相对路径再提交。
+1. 队友的 Include Paths 指向的是你电脑上的绝对路径（`D:\mcu\...`），他那边没有这个目录。改成 `..\Start;..\Library;..\User;..\System;..\Hardware` 相对路径再提交。
 2. 库文件根本没提交（`.gitignore` 误伤了 `Library/`，或者当初是复制粘贴没加进仓库），队友本地缺 `.c/.h`。把库文件补进仓库，或在 README 写清依赖。
 
 **忽略编译产物**：工程根目录的 `.gitignore` 里加 `Objects/`、`Listings/`、`*.uvguix.*`。已经误提交的产物要先 `git rm -r --cached Objects` 从索引里移除，再提交一次 `.gitignore`——光加 `.gitignore` 不会让已跟踪的文件自动消失。

@@ -346,7 +346,7 @@
 <td>延时，s2b 已建好</td>
 </tr>
 </tbody></table>
-<p>建完 <code>led.c</code>、<code>blink.c</code> 后：右键 <code>Hardware</code> / <code>App</code> 组 → <code>Add Existing Files</code>；魔术棒 → <code>C/C++</code> → <code>Include Paths</code> 加上 <code>.\Hardware</code>、<code>.\App</code>。</p>
+<p>建完 <code>led.c</code>、<code>blink.c</code> 后：右键 <code>Hardware</code> / <code>App</code> 组 → <code>Add Existing Files</code>；魔术棒 → <code>C/C++</code> → <code>Include Paths</code> 加上 <code>..\Hardware</code>、<code>..\App</code>（工程文件在 <code>Project\</code> 下，相对路径以它为准）。</p>
 <hr>
 <h2 id="sec-6">6. 完整代码</h2>
 <p><strong>文件：<code>Hardware\led.h</code></strong></p>
@@ -645,7 +645,7 @@ GPIO_WriteBit(LED_PORT, LED_PIN, (BitAction)(1 - level));
 </tr>
 <tr>
 <td>报 <code>cannot open source input file &quot;led.h&quot;</code></td>
-<td><code>Include Paths</code> 没加 <code>.\Hardware</code></td>
+<td><code>Include Paths</code> 没加 <code>..\Hardware</code></td>
 <td>魔术棒 → C/C++ → Include Paths</td>
 </tr>
 <tr>

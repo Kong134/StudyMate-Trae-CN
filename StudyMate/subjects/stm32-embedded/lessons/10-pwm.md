@@ -113,16 +113,16 @@ void MX_TIM2_Init(void)
   sConfigOC.Pulse      = 0;                       /* 上电占空比 0 */
   sConfigOC.OCPolarity = TIM_OCPOLARITY_LOW;      /* 共阳极 LED，低电平点亮 */
   sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;      /* 关快速模式：它只影响触发事件到输出的延迟，本课不用 */
-  sConfigOC.OCPreload  = TIM_OC_PRELOAD_ENABLE;   /* CCR 预装载：下个周期才生效 */
+  /* F1 HAL 的 TIM_OC_InitTypeDef 没有 OCPreload 成员；PWM 通道由库固定把 OC1PE 置 1 */
   if (HAL_TIM_PWM_ConfigChannel(&htim2, &sConfigOC, TIM_CHANNEL_1) != HAL_OK) { Error_Handler(); }
 
   HAL_TIM_MspPostInit(&htim2);                    /* 把 PA0 配成复用推挽，实现在 hal_msp.c */
 }
 ```
 
-开预装载后，`__HAL_TIM_SET_COMPARE()` 写的值会在下个周期生效，波形平滑；不开则立即生效，可能在一个周期中间产生毛刺。
+F1 HAL 的 `HAL_TIM_PWM_ConfigChannel()` 对 PWM 通道固定把 `CCMR1` 的 `OC1PE` 置 1（CCR 预装载恒开），所以 `__HAL_TIM_SET_COMPARE()` 写的值会在下个周期生效，波形平滑。若确实要关闭预装载，只能手动清 `TIM2->CCMR1` 的 `OC1PE` 位（不推荐）：关掉后写进去立刻生效，可能在一个周期中间产生毛刺。
 
-**调 PWM 一律开预装载**。
+**调 PWM 一律保持预装载开启**。
 :::
 
 ### 底层原理（HAL 视角）
@@ -197,7 +197,7 @@ void HAL_TIM_PWM_Start(TIM_HandleTypeDef *htim, uint32_t Channel)
 TIM2->CCR1 = duty;
 ```
 
-因为 `OC1PE = 1`，这句写进去的是**预装载寄存器**，真正的影子寄存器要等 `CNT` 回到 0（更新事件）才被改写——所以你在周期中间改占空比，当前这个周期不会被打断，波形没有毛刺。把 `OCPreload` 改 `DISABLE`，写进去立刻生效，可能出现"半个脉冲"。
+因为 `OC1PE = 1`，这句写进去的是**预装载寄存器**，真正的影子寄存器要等 `CNT` 回到 0（更新事件）才被改写——所以你在周期中间改占空比，当前这个周期不会被打断，波形没有毛刺。F1 HAL 的 `HAL_TIM_PWM_ConfigChannel()` 固定把 `OC1PE` 置 1；真要关只能手动清 `CCMR1` 的 `OC1PE` 位，关掉后写进去立刻生效，可能出现"半个脉冲"。
 
 ::: warn 改了 CCR 波形不变，按这个顺序查
 1. **引脚没配成 `TIM2_CH1`**（配成了普通 `GPIO_Output`）：`CC1E` 打开了也没有内部连线，量 PA0 一直是 0V 或 3.3V；
@@ -856,8 +856,8 @@ htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;    /* → CR1 的 
 sConfigOC.OCMode     = TIM_OCMODE_PWM1;                          /* → CCMR1 的 OC1M = 110 */
 sConfigOC.Pulse      = 0;                                        /* → CCR1 = 0 */
 sConfigOC.OCPolarity = TIM_OCPOLARITY_LOW;                       /* → CCER 的 CC1P = 1 */
-sConfigOC.OCPreload  = TIM_OC_PRELOAD_ENABLE;                    /* → CCMR1 的 OC1PE = 1 */
 sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;                       /* → CCMR1 的 OC1FE = 0 */
+/* HAL_TIM_PWM_ConfigChannel() 内部固定把 CCMR1 的 OC1PE 置 1（结构体里没有这个字段） */
 ```
 
 - 做什么：把"频率、模式、极性、初值"填进两个结构体，**本身不碰硬件**。

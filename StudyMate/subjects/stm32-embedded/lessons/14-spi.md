@@ -230,7 +230,7 @@ extern "C" {
 
 #define W25Q64_PAGE_SIZE     256U        /* 页编程一次最多 256 字节 */
 #define W25Q64_SECTOR_SIZE   4096U       /* 擦除最小单位 4KB */
-#define W25Q64_JEDEC_ID      0xEF4017U   /* EF = Winbond，40 = 64Mbit，17 = 系列 */
+#define W25Q64_JEDEC_ID      0xEF4017U   /* EF = Winbond，40 = Memory Type，17 = 容量代码（64Mbit） */
 
 uint32_t W25Q_ReadID(void);
 void     W25Q_Read(uint32_t addr, uint8_t *buf, uint16_t len);
@@ -254,7 +254,7 @@ void     W25Q_PageProgram(uint32_t addr, const uint8_t *buf, uint16_t len);
 #define CS_LOW()       HAL_GPIO_WritePin(W25Q_CS_PORT, W25Q_CS_PIN, GPIO_PIN_RESET)
 #define CS_HIGH()      HAL_GPIO_WritePin(W25Q_CS_PORT, W25Q_CS_PIN, GPIO_PIN_SET)
 
-/* 事务内发送/接收：超时 100ms，8MHz 下 4 字节约 4μs，余量极大 */
+/* 事务内发送/接收：超时 100ms，9MHz 下 4 字节约 3.6μs，余量极大 */
 static void W25Q_Send(const uint8_t *buf, uint16_t len)
 {
     HAL_SPI_Transmit(&hspi1, (uint8_t *)buf, len, 100);
@@ -349,11 +349,11 @@ void W25Q_PageProgram(uint32_t addr, const uint8_t *buf, uint16_t len)
 }
 ```
 
-正常返回 `0xEF4017`（EF = Winbond，40 = 容量 64Mbit，17 = 系列）。
+正常返回 `0xEF4017`（EF = Winbond，40 = Memory Type（SPI NOR），17 = 容量代码（64Mbit / 8MB））。
 
 ::: note 为什么是这几句
 - `CS_LOW()` 到 `CS_HIGH()` 之间**必须一次做完**：W25Q64 把"命令 + 后续数据"当成一个事务，中途放开 CS 会直接终止，命令作废。现象是**只有第一个字节对、后面全错**。
-- 超时 `100` 是毫秒。8MHz 下 4 个字节不到 5μs，给 100ms 已经非常宽松；写太小（比如 1）会在调试器暂停后误超时。
+- 超时 `100` 是毫秒。9MHz 下 4 个字节约 3.6μs，给 100ms 已经非常宽松；写太小（比如 1）会在调试器暂停后误超时。
 - 先 `Transmit` 再 `Receive` 是为了让代码看起来像"发完再收"。SPI 是同步总线，只要 CS 一直保持低，命令和数据之间允许任意空闲，分两次调用不会错位；换成 `HAL_SPI_TransmitReceive` 的收益是少一次函数调用和总线空档，不是正确性要求。
 - 组 ID 时显式转 `uint32_t` 再左移：`id[0]` 是 `uint8_t`，参与运算本来就会提升成 `int`，直接 `id[0] << 16` 并不会丢位；但显式转换能清楚表达"拼成 32 位 ID"的意图，也避免以后改成更宽的移位时踩坑。
 :::
@@ -561,7 +561,7 @@ extern "C" {
 
 #define W25Q64_PAGE_SIZE     256U        /* 页编程一次最多 256 字节 */
 #define W25Q64_SECTOR_SIZE   4096U       /* 擦除最小单位 4KB */
-#define W25Q64_JEDEC_ID      0xEF4017U   /* EF = Winbond，40 = 64Mbit，17 = 系列 */
+#define W25Q64_JEDEC_ID      0xEF4017U   /* EF = Winbond，40 = Memory Type，17 = 容量代码（64Mbit） */
 
 uint32_t W25Q_ReadID(void);
 void     W25Q_Read(uint32_t addr, uint8_t *buf, uint16_t len);
@@ -758,7 +758,7 @@ void W25Q_PageProgram(uint32_t addr, const uint8_t *buf, uint16_t len)
 ```c
 #include "key.h"
 
-/* 每 10ms 调一次：连续 3 次读到低电平才认一次按下，省掉 RC 消抖 */
+/* 每 10ms 调一次：电平稳定为低后，再连续 3 次（30ms）读到低电平才认一次按下，省掉 RC 消抖 */
 uint8_t Key_Scan(void)
 {
     static uint8_t s_last = 1;   /* 上一次电平：1 = 松开 */
@@ -942,7 +942,7 @@ void Error_Handler(void)
 | `W25Q_Recv` | 发 N 个哑字节并读回 | `SR.TXE`/`SR.RXNE` + `DR` 读写 | 写成 `HAL_SPI_Transmit` → 一个字节也读不到 |
 | `W25Q_WriteEnable` | 单独一个事务发 `0x06` | 同上，长度 1 | 和后面的擦/写命令拼在一个事务里 → WEL 还没生效，写被忽略 |
 | `W25Q_ReadStatus` | 发 `0x05` 再读 1 字节 | 同上 | 读成 `0x00` 就永远等不到 BUSY，擦除会立刻返回 |
-| `W25Q_ReadID` | 发 `0x9F` 再读 3 字节 | 同上 | 7 个模式/位序配错时得到 `FF FF FF` |
+| `W25Q_ReadID` | 发 `0x9F` 再读 3 字节 | 同上 | 模式/位序配错时得到 `FF FF FF` |
 | `W25Q_Read` | 发 `0x03`+24 位地址，再连续读 | 同上 | 地址高低字节写反 → 读到不相干的区域 |
 | `W25Q_SectorErase` | `0x06` → `0x20`+地址 → 轮询 BUSY | 同上 | 忘 `0x06` → 擦除被忽略，读回还是旧数据 |
 | `W25Q_PageProgram` | `0x06` → `0x02`+地址+数据 → 轮询 BUSY | 同上 | 超 256 字节 → 页内回卷，覆盖自己刚写的数据 |
@@ -1021,7 +1021,7 @@ if (now != s_last) { s_last = now; s_cnt = 0; return 0; }
 if (now == 0U && s_cnt < 3U) { s_cnt++; if (s_cnt == 3U) return 1; }
 ```
 
-- 读的是 `GPIOA->IDR` 的 bit0（PA0，CubeMX 配输入上拉）。连续 3 次（30ms）读到低才认一次按下。
+- 读的是 `GPIOA->IDR` 的 bit0（PA0，CubeMX 配输入上拉）。电平刚变低的那次只记录状态，之后连续 3 次（30ms）都为低才认一次按下。
 - **为什么必须固定 10ms 调一次**：`s_cnt == 3` 对应 30ms，主循环被 `printf` 拖慢就会变成"要按很久才响应"。
 - **写错会怎样**：`s_cnt` 在松手时没清零，下次按下 `s_cnt` 已经是 3，`if (s_cnt == 3)` 不再成立，现象是**只有第一次按键有效**。
 

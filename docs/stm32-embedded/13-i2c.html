@@ -866,7 +866,7 @@ uint8_t I2C_Probe(uint8_t addr7)
 <p>引脚配置：<strong>开漏输出 + 外部上拉</strong>（或者用内部上拉，但内部上拉 40kΩ 偏弱，只能低速短距离）。</p>
 
 <section class="callout note"><h3 class="callout-title">为什么没写&quot;把 SDA 切成输入&quot;</h3><p><code>SDA_READ()</code> 直接读就行。STM32 的引脚在<strong>开漏输出</strong>模式下，输入缓冲器依然是通的，<code>IDR</code> 反映的是引脚真实电平；输出 1 只是&quot;放手&quot;，不会和从机抢线。所以不需要 <code>GPIO_Init</code> 来回切方向——切方向反而会引入几个微秒的空窗，400kHz 下就是错位。</p>
-<p>反过来，如果配成<strong>推挽输出</strong>，写 1 会把线强拉高，从机拉不低，ACK 永远读成 1，现象就是&quot;程序以为每次都成功，其实从机根本没应答&quot;。</p>
+<p>反过来，如果配成<strong>推挽输出</strong>，写 1 会把线强拉高，从机拉不低，ACK 永远读成 1（NACK），现象就是&quot;每次读 ACK 都失败，从机根本没应答&quot;。</p>
 </section>
 
 <section class="callout note"><h3 class="callout-title">为什么延时是&quot;大约&quot;的</h3><p>I2C 只规定最高频率（100k/400k），没有最低频率，慢一点不会错，所以不需要精确延时。<code>delay_us</code> 里的 18 次循环是按 72MHz 估的；<code>-O0</code> 和 <code>-O2</code> 编译出来差一倍也没关系——真正要提速到 400kHz，把 <code>delay_us(5)</code> 改成 <code>delay_us(1)</code> 并重新估算循环次数即可。</p>
@@ -1440,7 +1440,7 @@ void Error_Handler(void)
 <td><code>I2C_SendByte</code> / <code>I2C_ReadByte</code></td>
 <td>软件收发 8 位 + 第 9 拍</td>
 <td><code>GPIOB-&gt;BSRR</code> 写、<code>GPIOB-&gt;IDR</code> 读</td>
-<td>读 ACK 前不放手上拉，ACK 永远读成 1</td>
+<td>读 ACK 前没释放 SDA（未写 <code>SDA_H()</code>），ACK 永远读成 0（假 ACK）</td>
 </tr>
 </tbody></table>
 <h3><code>OLED_WriteCmd()</code>：两字节一次事务</h3>

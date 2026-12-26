@@ -286,7 +286,7 @@ void Error_Handler(void)
 <tbody><tr>
 <td><strong>睡眠 Sleep</strong></td>
 <td>只停 CPU 时钟</td>
-<td>几 mA</td>
+<td>十几 mA（72MHz 时）</td>
 <td><strong>任意中断</strong></td>
 <td>继续执行</td>
 </tr>
@@ -370,7 +370,7 @@ void BSP_PowerEnterStopOnce(void)
 }
 </code></pre>
 <p><strong>为什么 Sleep 就一行</strong>：Sleep 只关 CPU 时钟，外设、时钟树、SRAM 全不动，所以没有任何寄存器要配；<code>__WFI()</code> 是 CMSIS intrinsic，编译出来就是一条 <code>WFI</code> 指令。醒来从下一句继续跑，局部变量都还在。</p>
-<p><strong>为什么不用别的</strong>：它只把几 mA 降到 1~2mA，适合&quot;等几十毫秒&quot;的场合；要到 μA 级必须用 2.2 的 Stop，代价是多一堆收尾。</p>
+<p><strong>为什么不用别的</strong>：它只省掉 CPU 的功耗（72MHz 下从几十 mA 降到十几 mA），适合&quot;等几十毫秒&quot;的场合；要到 μA 级必须用 2.2 的 Stop，代价是多一堆收尾。</p>
 <p><strong>哪些没写</strong>：进入/退出 Sleep 不需要 <code>HAL_PWR_xxx</code>，也不用重配时钟，这是它比 Stop 省心的地方。但&quot;什么时候允许睡&quot;要你自己判断，比如主循环里 <code>if (!key_pending &amp;&amp; !uart_busy) BSP_PowerSleepOnce();</code>，库不会替你做调度。</p>
 <h3>2.2 进 Stop 要配 EXTI</h3>
 <p>2.1 的 <code>BSP_PowerEnterStopOnce()</code> 就是完整的 Stop 流程：先喂一次狗，再按五步走，顺序不能换：</p>
@@ -583,7 +583,7 @@ void Param_Save(const Param_t *p)
 <li><strong>没解锁</strong>：<code>HAL_FLASH_Program</code> 一直返回 <code>HAL_ERROR</code>。现象是&quot;保存了但读出来还是旧值&quot;。</li>
 <li><strong>没擦除就写</strong>：Flash 只能 1→0，旧数据和新数据按位与，读出来是乱码。现象是&quot;参数越存越怪&quot;。</li>
 <li><strong>写入地址不是 2 字节对齐</strong>：半字写入要求地址是偶数，奇数地址直接报错或写坏相邻字节。</li>
-<li><strong>写一半断电</strong>：结构体只写了一部分，<code>magic</code> 对了但数据是旧的/坏的。所以要有 <strong>CRC 或双备份</strong>：写之前先写 <code>magic = 0</code>，写完再写回真 magic；读的时候 magic/CRC 不对就用默认值。</li>
+<li><strong>写一半断电</strong>：结构体只写了一部分，<code>magic</code> 对了但数据是旧的/坏的。所以要有 <strong>CRC 或双备份</strong>：Flash 只能 1→0，不能先写 <code>magic = 0</code> 再“写回”真值（那需要再擦一次）；可靠做法是<strong>数据字段先写、<code>magic</code> 最后写</strong>，或者像本课这样每次写都算 CRC；读的时候 magic/CRC 不对就用默认值。</li>
 </ol>
 </section>
 
@@ -636,13 +636,16 @@ void Param_Save(const Param_t *p)
 <p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>T</mi><mrow><mi>I</mi><mi>W</mi><mi>D</mi><mi>G</mi></mrow></msub><mo>=</mo><mfrac><mrow><mn>4</mn><mo>×</mo><msup><mn>2</mn><mrow><mi>P</mi><mi>R</mi></mrow></msup><mo>×</mo><mi>R</mi><mi>L</mi><mi>R</mi></mrow><msub><mi>f</mi><mrow><mi>L</mi><mi>S</mi><mi>I</mi></mrow></msub></mfrac><mo>=</mo><mfrac><mrow><mtext>预分频</mtext><mo>×</mo><mtext>重装值</mtext></mrow><mn>40000</mn></mfrac><mtext> </mtext><mo stretchy="false">(</mo><mtext>LSI</mtext><mo>=</mo><mn>40</mn><mtext>kHz</mtext><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">T_{IWDG} = \frac{4 \times 2^{PR} \times RLR}{f_{LSI}} = \frac{\text{预分频} \times \text{重装值}}{40000}\ (\text{LSI}=40\text{kHz})</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.13889em;">T</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.1389em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.07847em;">I</span><span class="mord mathnormal mtight" style="margin-right:0.13889em;">W</span><span class="mord mathnormal mtight" style="margin-right:0.02778em;">D</span><span class="mord mathnormal mtight">G</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.3988em;vertical-align:-0.8804em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.5183em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal" style="margin-right:0.10764em;">f</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.1076em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">L</span><span class="mord mathnormal mtight" style="margin-right:0.05764em;">S</span><span class="mord mathnormal mtight" style="margin-right:0.07847em;">I</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">4</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord"><span class="mord">2</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8413em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.00773em;">PR</span></span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord mathnormal" style="margin-right:0.00773em;">R</span><span class="mord mathnormal">L</span><span class="mord mathnormal" style="margin-right:0.00773em;">R</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.8804em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.0463em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3603em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">40000</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord text"><span class="mord cjk_fallback">预分频</span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord text"><span class="mord cjk_fallback">重装值</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace"> </span><span class="mopen">(</span><span class="mord text"><span class="mord">LSI</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">40</span><span class="mord text"><span class="mord">kHz</span></span><span class="mclose">)</span></span></span></span></span></p>
 <p>本课 <code>PR=4</code>（64 分频）、<code>RLR=1250</code>，代入就是 <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>64</mn><mo>×</mo><mn>1250</mn><mi mathvariant="normal">/</mi><mn>40000</mn><mo>=</mo><mn>2.0</mn><mtext>s</mtext></mrow><annotation encoding="application/x-tex">64 \times 1250 / 40000 = 2.0\text{s}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">64</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">1250/40000</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">2.0</span><span class="mord text"><span class="mord">s</span></span></span></span></span>。</p>
 <p>手写一遍启动流程（<code>HAL_IWDG_Init()</code> 干的就是这六句）：</p>
-<pre><code class="language-c">IWDG-&gt;KR  = 0x5555;        /* 解 PR/RLR 的写保护；不写这两句后面写了也不生效 */
+<pre><code class="language-c">IWDG-&gt;KR  = 0x5555;        /* 解 PR/RLR 的写保护；不写这一句后面写了也不生效 */
 IWDG-&gt;PR  = 4;             /* PR=100 → 4 × 2^4 = 64 分频 = 625Hz */
 IWDG-&gt;RLR = 1250;          /* 625Hz 数 1250 次 = 2 秒 */
 while (IWDG-&gt;SR &amp; 0x3U) { }/* 等 PVU/RVU 归 0，值真正进了计数器 */
 IWDG-&gt;KR  = 0xAAAA;        /* 重装计数器（第一次喂狗） */
 IWDG-&gt;KR  = 0xCCCC;        /* 启动：LSI 被强制打开，此后只有复位能停 */
 </code></pre>
+
+<section class="callout warn"><h3 class="callout-title">启动与解锁的顺序：HAL 是先启动再配置</h3><p><code>HAL_IWDG_Init()</code> 实际写的是<strong>先 <code>0xCCCC</code> 启动（顺手强制打开 LSI）→ 再 <code>0x5555</code> 解锁 → 写 <code>PR</code>/<code>RLR</code> → 等 <code>SR</code> → <code>0xAAAA</code></strong>（见下表）。自己手写时也照这个顺序：LSI 已经在跑，后面等 <code>PVU</code>/<code>RVU</code> 清零才不会卡死。</p>
+</section>
 <table>
 <thead>
 <tr>
@@ -1638,18 +1641,19 @@ hiwdg.Init.Reload     = 1250;                  /* → RLR = 1250 */
 <li>写错会怎样：<code>Reload</code> 填 4096 → 被截成 12 位（<code>0</code>），狗一启动立刻咬；填 0 → 同样立刻复位。</li>
 </ul>
 <h3>第 3 句：<code>HAL_IWDG_Init(&amp;hiwdg)</code> 的六步</h3>
-<pre><code class="language-c">IWDG-&gt;KR  = 0x5555;          /* 1. 解锁 PR/RLR */
-IWDG-&gt;PR  = IWDG_PRESCALER_64;   /* 2. 64 分频 */
-IWDG-&gt;RLR = 1250;            /* 3. 重装值 */
-while (IWDG-&gt;SR &amp; 0x3U) { }  /* 4. 等 PVU/RVU 清零 */
-IWDG-&gt;KR  = 0xAAAA;          /* 5. 重装（喂一次） */
-IWDG-&gt;KR  = 0xCCCC;          /* 6. 启动，LSI 被强制使能 */
+<pre><code class="language-c">IWDG-&gt;KR  = 0xCCCC;          /* 1. 启动，LSI 被强制使能（HAL 先写这一句） */
+IWDG-&gt;KR  = 0x5555;          /* 2. 解锁 PR/RLR */
+IWDG-&gt;PR  = IWDG_PRESCALER_64;   /* 3. 64 分频 */
+IWDG-&gt;RLR = 1250;            /* 4. 重装值 */
+while (IWDG-&gt;SR &amp; 0x3U) { }  /* 5. 等 PVU/RVU 清零 */
+IWDG-&gt;KR  = 0xAAAA;          /* 6. 重装（喂一次） */
 </code></pre>
 <ul>
-<li>做什么：配置 + 启动，六句顺序不能换。</li>
+<li>做什么：启动 + 配置 + 首次重装，六句顺序不能换（与上面 1.2 节末尾的表格一致）。</li>
 <li>寄存器：<code>KR</code>、<code>PR</code>、<code>RLR</code>、<code>SR</code>。</li>
-<li>为什么第 4 步要等：<code>PR</code>/<code>RLR</code> 是&quot;影子寄存器&quot;，写完要等内部同步完成（<code>PVU</code>/<code>RVU</code> 归 0）才算生效；不等就可能用旧分频开始数。</li>
-<li>写错会怎样：漏了第 1 步 → <code>PR</code>/<code>RLR</code> 写不进去，狗按复位值（4 分频、4095）跑，约 0.4 秒就咬。漏了第 6 步 → 狗根本没启动，程序跑飞也没人管。</li>
+<li>为什么第 1 步先启动：<code>0xCCCC</code> 会强制打开 LSI；LSI 没跑，后面写 <code>PR</code>/<code>RLR</code> 的同步标志 <code>PVU</code>/<code>RVU</code> 就清不掉，第 5 步会一直卡住。</li>
+<li>为什么第 5 步要等：<code>PR</code>/<code>RLR</code> 是&quot;影子寄存器&quot;，写完要等内部同步完成（<code>PVU</code>/<code>RVU</code> 归 0）才算生效；不等就可能用旧分频开始数。</li>
+<li>写错会怎样：漏了第 2 步 → <code>PR</code>/<code>RLR</code> 写不进去，狗按复位值（4 分频、4095）跑，约 0.4 秒就咬。漏了第 1 步 → 狗根本没启动，程序跑飞也没人管。</li>
 </ul>
 <h3>第 4 句：<code>__HAL_DBGMCU_FREEZE_IWDG()</code></h3>
 <pre><code class="language-c">DBGMCU-&gt;CR |= (1UL &lt;&lt; 8);    /* DBG_IWDG_STOP：内核被调试器停住时，IWDG 也停 */

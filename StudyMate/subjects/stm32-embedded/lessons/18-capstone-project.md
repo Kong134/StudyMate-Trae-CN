@@ -70,7 +70,7 @@ duration: 180
 
 ### 1.2 非功能需求（容易被忽略，但面试会问）
 
-- **刷新率**：屏幕 ≥ 5 帧/秒，按键响应 < 50ms。
+- **刷新率**：温度变化后 ≤ 1 秒内显示到屏幕（主页面每秒重绘一次，切页响应 ≤ 200ms），按键响应 < 50ms。
 - **稳定性**：连续运行 24 小时不死机（配合看门狗）。
 - **可维护性**：换一个传感器只改一个文件，不动主逻辑。
 - **资源**：RAM 占用 < 10KB，Flash < 40KB。
@@ -637,7 +637,7 @@ I2C 一次传输由"起始 → 地址 → 数据 → 停止"组成，中间不�
 
 1. M1~M7 每个阶段都有截图或串口日志留证。
 2. 三个功能需求（采集/显示/报警）同时工作，互不阻塞。
-3. 按键响应 < 50ms，屏幕刷新 ≥ 5 帧/秒。
+3. 按键响应 < 50ms，温度变化后 ≤ 1 秒内显示到屏幕（与 F2 的"每秒刷新"一致）。
 4. 断电重上电，阈值和亮度保持不变。
 5. 拔掉 OLED 再插上，系统能恢复（或至少不死机）。
 6. 连续运行 **2 小时**不死机（有条件就跑 24 小时）。
@@ -1844,7 +1844,7 @@ void EXTI1_IRQHandler(void)
 | 调用 | 实际动作 | 碰的寄存器 |
 | --- | --- | --- |
 | `HAL_Init()` | NVIC 分组 + `SysTick` 1ms 时基 | `SCB->AIRCR`、`SysTick->LOAD/CTRL` |
-| `MX_GPIO_Init()`（生成） | 8 个引脚写 `CRL/CRH`，PB0/PB1 配 EXTI | `GPIOx->CRL/CRH/ODR`、`AFIO->EXTICR`、`EXTI->IMR/FTSR` |
+| `MX_GPIO_Init()`（生成） | 4 个引脚写 `CRL/CRH`（PB0/PB1/PB5/PC13），PB0/PB1 配 EXTI | `GPIOx->CRL/CRH/ODR`、`AFIO->EXTICR`、`EXTI->IMR/FTSR` |
 | `MX_I2C1_Init()`（生成） | 400kHz 快速模式 | `I2C1->CR2/CCR/TRISE/CR1` |
 | `MX_ADC1_Init()`（生成） | 12 位、IN0、55.5 周期、12MHz | `RCC->CFGR`、`ADC1->SMPR2/SQR1/SQR3/CR1/CR2` |
 | `MX_USART1_UART_Init()`（生成） | 115200、开 RXNE 中断 | `USART1->BRR/CR1`、`NVIC->ISER` |
@@ -1867,7 +1867,7 @@ HAL_Init();   /* 内部：HAL_NVIC_SetPriorityGrouping + HAL_InitTick(1ms, 优�
 ```
 
 - 做什么：设中断优先级分组、启动 `SysTick` 做 1ms 时基。
-- 寄存器：`SCB->AIRCR`（`PRIGROUP`）、`SysTick->LOAD = 71999`、`SysTick->CTRL = 0x7`。
+- 寄存器：`SCB->AIRCR`（`PRIGROUP`）、`SysTick->LOAD = 71999`、`SysTick->CTRL = 0x7`（`HAL_Init()` 时主频还是 HSI 8MHz，先写 7999；随后 `SystemClock_Config()` 里的 `HAL_RCC_ClockConfig()` 按 72MHz 重写成 71999）。
 - 为什么放第一句：后面所有 `HAL_Delay()` 都依赖它；`HAL_Init()` 之前调 `HAL_Delay` 会死等。
 - 写错会怎样：不调 → `HAL_Delay` 永远不返回，现象是"程序卡在第一个初始化函数里"。
 
@@ -1884,7 +1884,7 @@ EXTI->IMR  |= 0x1U;                       /* 开 EXTI0 */
 EXTI->FTSR |= 0x1U;                       /* 下降沿触发 */
 ```
 
-- 做什么：8 个引脚各写 4 位；按键那条线再配 AFIO 映射和 EXTI 边沿。
+- 做什么：4 个引脚各写 4 位（PB0/PB1/PB5/PC13；另外 4 个 PB6/PB7/PA9/PA10 在 `HAL_I2C_MspInit()`/`HAL_UART_MspInit()` 里配）；按键那条线再配 AFIO 映射和 EXTI 边沿。
 - 寄存器：`GPIOx->CRL/CRH`、`GPIOB->ODR`、`AFIO->EXTICR[0]`、`EXTI->IMR/FTSR`。
 - 为什么上拉要靠 `ODR`：F1 没有独立的上/下拉寄存器，输入模式下 `ODR` 那一位当"接上拉还是下拉"的开关。
 - 写错会怎样：`EXTICR` 写成 0 → EXTI0 指向 PA0（PA0 是 ADC 脚），写成 `0x3` → 指向 PD0（48 脚封装上 PD0 接晶振，不是按键），按键都完全没反应；`FTSR` 没置 → 只有松开时进中断，消抖逻辑全乱。
@@ -1982,7 +1982,7 @@ HAL_FLASH_Lock();                                       /* CR.LOCK=1 */
 
 - 做什么：读是普通内存读；写要"解锁 → 擦整页 → 按半字写 → 上锁"。
 - 寄存器：`FLASH->KEYR`、`CR`（`PER`/`PG`/`STRT`/`LOCK`）、`AR`、`SR`（`BSY`/`PGERR`）。
-- 为什么只在 `dirty` 时写：页擦 20~40ms 会卡住整个循环，按键连加时每按一次都写就会丢按键。
+- 为什么只在 `dirty` 时写：页擦 20~40ms 会卡住整个循环；没有 `dirty` 标志就会每圈都擦写一次。注意当前实现按键连加时仍会每按一次写一次（见 9.6 末尾说明），要合并成"停手后只写最后一次"得再等 500ms 无新按键。
 - 写错会怎样：忘了擦除 → 新值按位与旧值，读出来是乱码；`PageAddress` 不是 1KB 对齐 → 擦错页，把代码擦掉。
 
 ### 第 10 句：`BSP_UartPrintf()` / `BSP_UartSendFrame()`

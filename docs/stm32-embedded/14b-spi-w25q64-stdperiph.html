@@ -284,7 +284,7 @@
 <td><strong>上升（第 2 个）</strong></td>
 </tr>
 </tbody></table>
-<p>W25Q64 手册写明支持<strong>模式 0 和模式 3</strong>。这两种模式有个共同点：<strong>采样都发生在 SCK 的上升沿</strong>，此时 SCK 正好从低变高、电平已经稳定了半个周期，从机有充裕的时间把数据摆上去。模式 1、2 的采样沿在&quot;数据刚变化的那一刻&quot;，对从机的时序要求更苛刻，所以 Flash 不保证支持。</p>
+<p>W25Q64 手册写明支持<strong>模式 0 和模式 3</strong>。这两种模式有个共同点：<strong>都在 SCK 的上升沿采样输入、下降沿移出数据</strong>（模式 0 的上升沿是第 1 个沿，模式 3 的上升沿是第 2 个沿）。模式 1、2 的采样沿是 SCK 的下降沿，和 W25Q64 的采样时序对不上，所以 Flash 不保证支持。</p>
 <p>所以模式配错的现象不是&quot;完全没反应&quot;，而是<strong>位对齐错了一拍</strong>——ID 会读成 <code>DE 80 2E</code> 这种&quot;看着像但差值&quot;的乱码，或者整字节变成 <code>FF</code>/<code>00</code>。</p>
 <h3>2.2 分频：72MHz 怎么变成 9MHz</h3>
 <p>SCK 频率 = APB2 频率 ÷ 分频系数；分频系数由 <code>CR1</code> 的 <code>BR[2:0]</code> 三位决定，硬件只提供 8 档（都是 2 的幂）：</p>
@@ -560,7 +560,7 @@
 <ul>
 <li><strong>地址永远是 24 位、高位先发</strong>。8MB 要 23 位地址，所以发 3 个字节，分别取 <code>addr &gt;&gt; 16</code>、<code>addr &gt;&gt; 8</code>、<code>addr</code> 的低 8 位。</li>
 <li><strong>状态寄存器 1 的 bit0 是 <code>BUSY</code></strong>。擦除/编程期间它一直是 1，此时芯片除了&quot;读状态&quot;什么都不接受。<code>0x05</code> 之后可以连续读，只要 CS 保持低，一直问到 <code>BUSY = 0</code>。</li>
-<li><strong><code>0x05</code> 读回的值里还有 <code>WEL</code>（写使能锁存位）在 bit1</strong>。它和 <code>BUSY</code> 只差一位，写错掩码（<code>&amp; 0x02</code> 而不是 <code>&amp; 0x01</code>）程序照样能编译、能跑，就是不等待——这是最隐蔽的一类错。</li>
+<li><strong><code>0x05</code> 读回的值里还有 <code>WEL</code>（写使能锁存位）在 bit1</strong>。它和 <code>BUSY</code> 只差一位，写错掩码（<code>&amp; 0x02</code> 而不是 <code>&amp; 0x01</code>）程序照样能编译、能跑：擦写期间 WEL 碰巧也是 1，看起来也在等，但它不是忙闲标志——WEL 本来就为 0 时会立刻退出，WEL 卡在 1 时又会死等，判断忙闲必须用 bit0 <code>BUSY</code>。</li>
 </ul>
 <h3>4.3 为什么写之前必须擦</h3>
 <p>Flash 的存储单元是浮栅 MOS 管，物理上只能做两件事：</p>
@@ -940,8 +940,8 @@ int main(void)
 </tr>
 <tr>
 <td><code>SPI1_Init</code></td>
-<td>开时钟、配 4 个引脚的 <code>CRL</code>、填 <code>CR1</code>/<code>CR2</code>、置 <code>SPE</code></td>
-<td><code>RCC-&gt;APB2ENR</code>、<code>GPIOA-&gt;CRL</code>、<code>SPI1-&gt;CR1</code>、<code>SPI1-&gt;CR2</code></td>
+<td>开时钟、配 4 个引脚的 <code>CRL</code>、填 <code>CR1</code>（及 <code>I2SCFGR</code>/<code>CRCPR</code>）、置 <code>SPE</code></td>
+<td><code>RCC-&gt;APB2ENR</code>、<code>GPIOA-&gt;CRL</code>、<code>SPI1-&gt;CR1</code>、<code>SPI1-&gt;I2SCFGR</code>、<code>SPI1-&gt;CRCPR</code></td>
 </tr>
 <tr>
 <td><code>SPI1_SwapByte</code></td>
@@ -1051,7 +1051,7 @@ RCC-&gt;APB2ENR |= (1 &lt;&lt; 2) | (1 &lt;&lt; 12);   /* bit2 = GPIOA，bit12 =
 <li><strong>PA4 必须是普通输出，不能是 <code>AF_PP</code></strong>：<code>AF_PP</code> 会让 <code>NSS</code> 接管这个脚，<code>GPIO_SetBits/ResetBits</code> 拉它没反应，芯片永远选不中，读 ID 得 <code>FF</code>。</li>
 </ul>
 <p>三次 <code>GPIO_Init</code> 都是&quot;读 <code>CRL</code> → 清掉那 4 位 → 写入新值 → 写回&quot;，所以改 PA5 不会动到 PA6/PA7/PA4。</p>
-<h3>第 5 句：<code>SPI_Init</code> 到底往 <code>CR1</code>/<code>CR2</code> 里写了什么</h3>
+<h3>第 5 句：<code>SPI_Init</code> 到底往 <code>CR1</code> 里写了什么（<code>CR2</code> 保持默认）</h3>
 <p>结构体本身不碰硬件，它只是一张&quot;配置清单&quot;；真正写寄存器的是 <code>SPI_Init</code>：</p>
 <table>
 <thead>
@@ -1202,7 +1202,7 @@ static void W25Q64_WaitBusy(void)
 <li><code>0x06</code> 后面紧跟 <code>CS_HIGH()</code> 不是多余动作：写使能被 CS 上升沿&quot;确认&quot;，而且它是<strong>一次性</strong>的——下一次擦/写执行完就失效，所以每条写/擦命令前都要重新发一次。</li>
 <li><code>WaitBusy</code> 里 <code>0x05</code> 之后连续读：芯片允许在 CS 保持低的情况下反复输出状态字节，<code>while</code> 可以一直问。<code>&amp; 0x01</code> 判断的正是 <code>BUSY</code>。</li>
 </ul>
-<p>写错会怎样：把 <code>&amp; 0x01</code> 写成 <code>&amp; 0x02</code>（那就成了 <code>WEL</code>）——擦除刚开始 <code>WEL = 1</code>，<code>while</code> 立刻退出，下一条命令在芯片还在擦的时候发过去被丢弃，读回来是乱码。<strong>这是本课最典型的&quot;流程看着全对但数据不对&quot;。</strong></p>
+<p>写错会怎样：把 <code>&amp; 0x01</code> 写成 <code>&amp; 0x02</code>（那就成了 <code>WEL</code>）——擦写期间 WEL 碰巧是 1，<code>while</code> 会继续等，看起来&quot;也能等到结束&quot;；但如果写使能没生效（WEL = 0），<code>while</code> 会立刻退出，下一条命令在芯片还在擦的时候发过去被丢弃，读回来是乱码。<strong>这是本课最典型的&quot;流程看着全对但数据不对&quot;。</strong></p>
 <h3>第 10 句：<code>W25Q64_ReadData</code> 的地址怎么发</h3>
 <pre><code class="language-c">SPI1_SwapByte(0x03);                    /* 命令 */
 SPI1_SwapByte((uint8_t)(addr &gt;&gt; 16));   /* bit23:16 先发 */

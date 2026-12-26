@@ -115,7 +115,7 @@
 </tbody></table>
 <h3>1.2 非功能需求（容易被忽略，但面试会问）</h3>
 <ul>
-<li><strong>刷新率</strong>：屏幕 ≥ 5 帧/秒，按键响应 &lt; 50ms。</li>
+<li><strong>刷新率</strong>：温度变化后 ≤ 1 秒内显示到屏幕（主页面每秒重绘一次，切页响应 ≤ 200ms），按键响应 &lt; 50ms。</li>
 <li><strong>稳定性</strong>：连续运行 24 小时不死机（配合看门狗）。</li>
 <li><strong>可维护性</strong>：换一个传感器只改一个文件，不动主逻辑。</li>
 <li><strong>资源</strong>：RAM 占用 &lt; 10KB，Flash &lt; 40KB。</li>
@@ -957,7 +957,7 @@ void App_TestCmd(const char *cmd)
 <ol>
 <li>M1~M7 每个阶段都有截图或串口日志留证。</li>
 <li>三个功能需求（采集/显示/报警）同时工作，互不阻塞。</li>
-<li>按键响应 &lt; 50ms，屏幕刷新 ≥ 5 帧/秒。</li>
+<li>按键响应 &lt; 50ms，温度变化后 ≤ 1 秒内显示到屏幕（与 F2 的&quot;每秒刷新&quot;一致）。</li>
 <li>断电重上电，阈值和亮度保持不变。</li>
 <li>拔掉 OLED 再插上，系统能恢复（或至少不死机）。</li>
 <li>连续运行 <strong>2 小时</strong>不死机（有条件就跑 24 小时）。</li>
@@ -2149,7 +2149,7 @@ void EXTI1_IRQHandler(void)
 </tr>
 <tr>
 <td><code>MX_GPIO_Init()</code>（生成）</td>
-<td>8 个引脚写 <code>CRL/CRH</code>，PB0/PB1 配 EXTI</td>
+<td>4 个引脚写 <code>CRL/CRH</code>（PB0/PB1/PB5/PC13），PB0/PB1 配 EXTI</td>
 <td><code>GPIOx-&gt;CRL/CRH/ODR</code>、<code>AFIO-&gt;EXTICR</code>、<code>EXTI-&gt;IMR/FTSR</code></td>
 </tr>
 <tr>
@@ -2228,7 +2228,7 @@ void EXTI1_IRQHandler(void)
 </code></pre>
 <ul>
 <li>做什么：设中断优先级分组、启动 <code>SysTick</code> 做 1ms 时基。</li>
-<li>寄存器：<code>SCB-&gt;AIRCR</code>（<code>PRIGROUP</code>）、<code>SysTick-&gt;LOAD = 71999</code>、<code>SysTick-&gt;CTRL = 0x7</code>。</li>
+<li>寄存器：<code>SCB-&gt;AIRCR</code>（<code>PRIGROUP</code>）、<code>SysTick-&gt;LOAD = 71999</code>、<code>SysTick-&gt;CTRL = 0x7</code>（<code>HAL_Init()</code> 时主频还是 HSI 8MHz，先写 7999；随后 <code>SystemClock_Config()</code> 里的 <code>HAL_RCC_ClockConfig()</code> 按 72MHz 重写成 71999）。</li>
 <li>为什么放第一句：后面所有 <code>HAL_Delay()</code> 都依赖它；<code>HAL_Init()</code> 之前调 <code>HAL_Delay</code> 会死等。</li>
 <li>写错会怎样：不调 → <code>HAL_Delay</code> 永远不返回，现象是&quot;程序卡在第一个初始化函数里&quot;。</li>
 </ul>
@@ -2243,7 +2243,7 @@ EXTI-&gt;IMR  |= 0x1U;                       /* 开 EXTI0 */
 EXTI-&gt;FTSR |= 0x1U;                       /* 下降沿触发 */
 </code></pre>
 <ul>
-<li>做什么：8 个引脚各写 4 位；按键那条线再配 AFIO 映射和 EXTI 边沿。</li>
+<li>做什么：4 个引脚各写 4 位（PB0/PB1/PB5/PC13；另外 4 个 PB6/PB7/PA9/PA10 在 <code>HAL_I2C_MspInit()</code>/<code>HAL_UART_MspInit()</code> 里配）；按键那条线再配 AFIO 映射和 EXTI 边沿。</li>
 <li>寄存器：<code>GPIOx-&gt;CRL/CRH</code>、<code>GPIOB-&gt;ODR</code>、<code>AFIO-&gt;EXTICR[0]</code>、<code>EXTI-&gt;IMR/FTSR</code>。</li>
 <li>为什么上拉要靠 <code>ODR</code>：F1 没有独立的上/下拉寄存器，输入模式下 <code>ODR</code> 那一位当&quot;接上拉还是下拉&quot;的开关。</li>
 <li>写错会怎样：<code>EXTICR</code> 写成 0 → EXTI0 指向 PA0（PA0 是 ADC 脚），写成 <code>0x3</code> → 指向 PD0（48 脚封装上 PD0 接晶振，不是按键），按键都完全没反应；<code>FTSR</code> 没置 → 只有松开时进中断，消抖逻辑全乱。</li>
@@ -2327,7 +2327,7 @@ HAL_FLASH_Lock();                                       /* CR.LOCK=1 */
 <ul>
 <li>做什么：读是普通内存读；写要&quot;解锁 → 擦整页 → 按半字写 → 上锁&quot;。</li>
 <li>寄存器：<code>FLASH-&gt;KEYR</code>、<code>CR</code>（<code>PER</code>/<code>PG</code>/<code>STRT</code>/<code>LOCK</code>）、<code>AR</code>、<code>SR</code>（<code>BSY</code>/<code>PGERR</code>）。</li>
-<li>为什么只在 <code>dirty</code> 时写：页擦 20~40ms 会卡住整个循环，按键连加时每按一次都写就会丢按键。</li>
+<li>为什么只在 <code>dirty</code> 时写：页擦 20~40ms 会卡住整个循环；没有 <code>dirty</code> 标志就会每圈都擦写一次。注意当前实现按键连加时仍会每按一次写一次（见 9.6 末尾说明），要合并成&quot;停手后只写最后一次&quot;得再等 500ms 无新按键。</li>
 <li>写错会怎样：忘了擦除 → 新值按位与旧值，读出来是乱码；<code>PageAddress</code> 不是 1KB 对齐 → 擦错页，把代码擦掉。</li>
 </ul>
 <h3>第 10 句：<code>BSP_UartPrintf()</code> / <code>BSP_UartSendFrame()</code></h3>

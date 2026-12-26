@@ -253,7 +253,7 @@ SCB-&gt;SHP[11] = (uint8_t)(15U &lt;&lt; 4);           /* SysTick_IRQn = -1，�
 <p><strong>注意优先级设为 15</strong>——这是 Cortex-M3 里<strong>最低</strong>的优先级（数值越小优先级越高）。这个设计有深意：</p>
 
 <section class="callout key"><h3 class="callout-title">为什么 SysTick 优先级最低</h3><p>因为它只是个&quot;计时打点&quot;的后台任务，不该抢占任何真实的业务中断（串口收数据、按键、ADC 转换完成）。</p>
-<p>如果 SysTick 优先级很高，它每秒打断 1000 次，高优先级的业务中断就会被推迟，串口可能丢字节。</p>
+<p>如果 SysTick 优先级很高，它每秒打断 1000 次，优先级比它低的业务中断就会被推迟，串口可能丢字节。</p>
 <p><strong>代价</strong>是：如果某个中断的优先级比 SysTick 高，并且在这个中断里调用 <code>HAL_Delay</code>，<code>uwTick</code> 就不会涨，<code>HAL_Delay</code> 永远等不到——死机。</p>
 </section>
 <hr>
@@ -1066,7 +1066,7 @@ void Error_Handler(void)
 <p><strong>为什么 <code>g_beat</code> 用 <code>volatile</code></strong>：它在 <code>app_tasks.c</code> 的定时逻辑里改、在调试器/Live Expressions 里读，编译器不能把它优化进寄存器，否则你看到的永远是旧值。</p>
 <p><strong>为什么短按清零放在 <code>Task_Key</code> 里</strong>：<code>Key_Scan()</code> 只报告&quot;发生了按下&quot;，&quot;按下要干什么&quot;是业务，属于 <code>app_tasks.c</code>。以后加&quot;长按重置所有状态&quot;，只改这一个函数。</p>
 <p><strong>哪些没写</strong>：<code>SysTick_Handler()</code> 在 <code>Core/Src/stm32f1xx_it.c</code>（内容只有 <code>HAL_IncTick()</code>），<code>HAL_Init()</code> 里的 1ms 配置也都由 CubeMX 生成；<code>APP_SCHED_MAX</code> 之外的动态增删、优先级、栈隔离都没有——那是 FreeRTOS 的活。</p>
-<p><strong>验收对照</strong>：Live Expressions 里同时放 <code>g_beat</code>、<code>uwTick</code>、<code>GPIOA-&gt;IDR</code> 的第 0 位；按住按键时第 0 位变 0，按下约 10~20ms（两次采样确认）后 <code>g_beat</code> 归零，按住期间保持 0，松手后重新累加，而闪灯节奏完全不受影响。</p>
+<p><strong>验收对照</strong>：Live Expressions 里同时放 <code>g_beat</code>、<code>uwTick</code>、<code>GPIOA-&gt;IDR</code> 的第 0 位；按住按键时第 0 位变 0，按下约 10~20ms（两次采样确认）后 <code>g_beat</code> 被清零，随后从 0 继续按 100ms 累加（按住期间只有 IDR 第 0 位保持 0，<code>g_beat</code> 不会一直停 0），而闪灯节奏完全不受影响。</p>
 </section>
 <h2 id="sec-7">代码逐行讲：每个函数改了哪个寄存器</h2>
 <p>先看总表（顺序就是上电后实际执行的顺序），再逐条拆：</p>
@@ -1111,7 +1111,7 @@ void Error_Handler(void)
 <tr>
 <td><code>HAL_GPIO_Init()</code></td>
 <td>按模式写 CRL/CRH 那 4 位</td>
-<td><code>GPIOC-&gt;CRL</code>、<code>GPIOA-&gt;CRL</code></td>
+<td><code>GPIOC-&gt;CRH</code>、<code>GPIOA-&gt;CRL</code></td>
 </tr>
 <tr>
 <td><code>HAL_GPIO_WritePin()</code></td>

@@ -107,7 +107,7 @@
 </tr>
 </tbody></table>
 <h3>1.1 IDR：读的永远是引脚上的真实电平</h3>
-<p><code>IDR</code>（Input Data Register）是 16 位只读寄存器，第 n 位就是第 n 号引脚此刻的电压。3.3V 供电时，手册保证高于约 <strong>1.8V</strong> 一定读成 1、低于约 <strong>0.8V</strong> 一定读成 0，中间 0.8~1.8V 是不确定区（输入脚内部带施密特触发器，有迟滞，会把缓变的电压整成干净的 0/1）。</p>
+<p><code>IDR</code>（Input Data Register）是 16 位只读寄存器，第 n 位就是第 n 号引脚此刻的电压。3.3V 供电时，手册保证高于约 <strong>2.0V</strong> 一定读成 1、低于约 <strong>0.8V</strong> 一定读成 0，中间 0.8~2.0V 是不确定区（输入脚内部带施密特触发器，有迟滞，会把缓变的电压整成干净的 0/1）。</p>
 <table>
 <thead>
 <tr>

@@ -116,7 +116,7 @@
 
   <rect class="box" x="14" y="310" width="852" height="76" rx="10"/>
   <text class="label" x="32" y="334" font-size="11.5">整个过程耗时：入栈、出栈各约 12 个时钟周期（合计约 24 个）</text>
-  <text class="sub" x="32" y="356" font-size="10.5">72MHz 下约 0.17μs。这就是"中断延迟"的下限——硬件压栈本身很快，慢的是你的 ISR。</text>
+  <text class="sub" x="32" y="356" font-size="10.5">72MHz 下约 0.33μs（单次压栈 12 周期约 0.17μs）。这就是"中断延迟"的下限——硬件压栈本身很快，慢的是你的 ISR。</text>
   <text class="sub" x="32" y="374" font-size="10.5">注意：压栈用的是当前栈（主程序用 MSP，中断里也用 MSP），所以栈必须留够空间。</text>
 </svg>
 
@@ -580,7 +580,7 @@ __set_PRIMASK(primask);               /* 原样恢复：外层关着就继续关
 
 <section class="callout note"><h3 class="callout-title">临界区要尽可能短</h3><p>关中断期间，所有中断都被延迟。关 100μs，串口就可能丢数据。</p>
 <p>经验值：临界区控制在<strong>几十个时钟周期</strong>内。超过就要重新设计数据结构（比如用无锁环形缓冲区、双缓冲）。</p>
-<p>HAL 里 <code>__HAL_LOCK()</code> / <code>__HAL_UNLOCK()</code> 就是干这个的——它防止两个任务同时操作同一个外设句柄。</p>
+<p>注意：HAL 的 <code>__HAL_LOCK()</code> / <code>__HAL_UNLOCK()</code> 与关中断临界区不是一回事——它只防止两个流程同时操作同一个外设句柄，挡不住 ISR 抢占（见本节上面&quot;为什么不用 <code>__HAL_LOCK()</code>&quot;）。</p>
 </section>
 <hr>
 <h2 id="sec-8">8. 一个完整例子：把 s6 的按键搬到中断</h2>

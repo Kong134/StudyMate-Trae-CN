@@ -200,7 +200,7 @@ PC13 属于备份域，官方限制**最大 3mA、速度 2MHz**，驱动能力�
 | `main.c` | `User\` | 只做初始化 + 调度 |
 | `delay.c/.h` | `System\` | 延时，s2b 已建好 |
 
-建完 `led.c`、`blink.c` 后：右键 `Hardware` / `App` 组 → `Add Existing Files`；魔术棒 → `C/C++` → `Include Paths` 加上 `.\Hardware`、`.\App`。
+建完 `led.c`、`blink.c` 后：右键 `Hardware` / `App` 组 → `Add Existing Files`；魔术棒 → `C/C++` → `Include Paths` 加上 `..\Hardware`、`..\App`（工程文件在 `Project\` 下，相对路径以它为准）。
 
 ---
 
@@ -492,7 +492,7 @@ for (i = 0; i < 7200; i++) { __NOP(); }
 | --- | --- | --- |
 | 灯完全不亮 | 没调 `LED_Init()`；或 `RCC_APB2PeriphClockCmd` 漏了 | 先量 PB0 电压，写 1 时应约 3.3V |
 | 编译报 `undefined symbol LED_Init` | `led.c` 没加进 `Hardware` 组 | 右键组 → `Add Existing Files` |
-| 报 `cannot open source input file "led.h"` | `Include Paths` 没加 `.\Hardware` | 魔术棒 → C/C++ → Include Paths |
+| 报 `cannot open source input file "led.h"` | `Include Paths` 没加 `..\Hardware` | 魔术棒 → C/C++ → Include Paths |
 | 灯常亮不闪 | `while(1)` 里没调 `Blink_Task()`；或 `Delay_ms` 里没真正延时 | 单步看是否卡在延时函数 |
 | 灯很暗 | 电阻过大；或误配成 `GPIO_Mode_Out_OD` 且没上拉 | 换 470Ω；模式改回 `Out_PP` |
 | 板载灯写 1 反而灭 | PC13 是低电平点亮 | 互换 On/Off 里的 `SetBits`/`ResetBits` |

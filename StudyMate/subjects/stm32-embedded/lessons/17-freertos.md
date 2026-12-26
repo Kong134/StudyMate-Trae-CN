@@ -662,7 +662,7 @@ Cortex-M3 有两个栈指针，同一个时刻只有一个在用：
 SysTick 到期 → SysTick_Handler → xPortSysTickHandler → xTaskIncrementTick
   → 选出下一个要跑的任务，pxCurrentTCB 指向它
       → 置 SCB->ICSR 的 PENDSVSET（bit28）：请求一次 PendSV 异常
-          → 退出中断时，硬件先执行 PendSV（它的优先级被设成最低 0xFF）
+          → 退出中断时，硬件先执行 PendSV（它的优先级被设成最低 0xF0，即 15<<4）
               → PendSV_Handler：把当前任务的 R4~R11 压进它的栈
                   → pxCurrentTCB->pxTopOfStack = 当前 SP
                       → 从下一个 TCB 的栈里弹出 R4~R11
@@ -1518,6 +1518,7 @@ void vApplicationMallocFailedHook(void)
 #include "FreeRTOS.h"
 #include "task.h"
 #include "tim.h"
+#include "usart.h"
 
 extern TIM_HandleTypeDef htim2;      /* 由 CubeMX 的 HAL 时基文件定义 */
 
@@ -1549,6 +1550,11 @@ void EXTI0_IRQHandler(void)
 void EXTI1_IRQHandler(void)
 {
   HAL_GPIO_EXTI_IRQHandler(KEY2_Pin);
+}
+
+void USART1_IRQHandler(void)
+{
+  HAL_UART_IRQHandler(&huart1);      /* BSP_UartInit() 开了 Receive_IT，收发全靠它 */
 }
 ```
 
@@ -1638,7 +1644,7 @@ void Error_Handler(void)
 | `App_CommInit()` → `xQueueCreate()` | 从 `heap_4` 申请 `Queue_t` + 元素缓冲，初始化两个等待链表 | `ucHeap[]`（RAM），不碰外设 |
 | `xSemaphoreCreateBinary()` | 本质是"长度 1、计数 0"的队列 | `ucHeap[]` |
 | `xTaskCreate()` | 申请 TCB + 栈，伪造一份"被中断过"的栈帧，挂进就绪链表 | `ucHeap[]`、`pxCurrentTCB` |
-| `vTaskStartScheduler()` | 建空闲任务、设 PendSV/SVC 优先级、切到 PSP 起第一个任务 | `NVIC->IP[14/15]`、`SCB->ICSR`、`CONTROL` |
+| `vTaskStartScheduler()` | 建空闲任务、设 PendSV/SVC 优先级、切到 PSP 起第一个任务 | `SCB->SHP[10]/SHP[11]`、`SCB->ICSR`、`CONTROL` |
 | `xQueueSend()` / `xQueueReceive()` | 进临界区 → 拷数据/改链表 → 出临界区（可能触发切换） | `BASEPRI`、内核链表 |
 | `xSemaphoreTake()` | 计数值减 1；为 0 时把当前任务挂到等待链表 | `BASEPRI`、内核链表 |
 | `xSemaphoreGiveFromISR()` | 用 `BASEPRI` 只屏蔽 ≥5 的中断，置 `*pxHigherPriorityTaskWoken` | `BASEPRI` |
@@ -1658,7 +1664,7 @@ htim2.Init.Prescaler     = 71;          /* 72MHz / 72 = 1MHz */
 htim2.Init.Period        = 999;         /* 1MHz 数 1000 次 = 1ms */
 HAL_TIM_Base_Init(&htim2);              /* → TIM2->PSC/ARR/CR1，末尾 EGR=UG 立即生效 */
 HAL_TIM_Base_Start_IT(&htim2);          /* → TIM2->DIER |= UIE；TIM2->CR1 |= CEN */
-HAL_NVIC_SetPriority(TIM2_IRQn, 0, 0);  /* → NVIC->IP[28] */
+HAL_NVIC_SetPriority(TIM2_IRQn, 15, 0); /* TickPriority = TICK_INT_PRIORITY（F1 默认 15）→ NVIC->IP[28] */
 HAL_NVIC_EnableIRQ(TIM2_IRQn);          /* → NVIC->ISER[0] bit28 */
 ```
 
@@ -1707,14 +1713,14 @@ xTaskCreate(vTaskKey, "KEY", 256, NULL, 4, NULL);
 
 ```c
 /* port.c 内部关键步骤 */
-NVIC->IP[14] = 0xFF;    /* PendSV 优先级最低：等所有中断处理完才切任务 */
-NVIC->IP[15] = 0xFF;    /* SysTick 同样设成最低 */
+SCB->SHP[10] = 0xF0;    /* PendSV（异常 14）优先级最低 15<<4：等所有中断处理完才切任务 */
+SCB->SHP[11] = 0xF0;    /* SysTick（异常 15）同样设成最低 */
 /* 然后 vPortStartFirstTask()：设 PSP = 首任务栈顶，执行 svc 0 */
 /* vPortSVCHandler：用 EXC_RETURN = 0xFFFFFFFD 返回，硬件置 SPSEL=1 并弹出首任务上下文 */
 ```
 
 - 做什么：建空闲任务（优先级 0）+ 定时器任务，设好两个内核异常的优先级，然后启动第一个任务，`main` 的 `while(1)` 再也不执行。
-- 寄存器：`NVIC->IP[14]`/`IP[15]`、`SCB->ICSR`（`PENDSVSET`）、`PSP`、`CONTROL` 的 bit1（由异常返回自动置位）、`SysTick->LOAD/CTRL`。
+- 寄存器：`SCB->SHP[10]`/`SHP[11]`（即 SHPR3 的低/高字节，内核异常不走 `NVIC->IP[]`）、`SCB->ICSR`（`PENDSVSET`）、`PSP`、`CONTROL` 的 bit1（由异常返回自动置位）、`SysTick->LOAD/CTRL`。
 - 为什么 PendSV 必须最低：它负责切上下文，若它比某个中断优先级高，就会打断正在跑的 ISR，把 ISR 的现场和任务的现场混在一起。
 - 写错会怎样：堆不够 → `xTaskCreate` 失败但你没检查返回值，调度器一起来就一个任务都没有，直接进 `vApplicationMallocFailedHook` 死循环。
 

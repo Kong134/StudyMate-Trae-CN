@@ -365,8 +365,7 @@ int main(void)
 
   while (1)
   {
-    App_UpgradeTick();           /* 轮询串口，收到 upgrade 就写请求页并复位 */
-    HAL_Delay(10);
+    App_UpgradeTick();           /* 轮询串口，收到 upgrade 就写请求页并复位；不能加 HAL_Delay，否则 87µs/字节会整串丢 */
   }
 }
 
@@ -434,7 +433,7 @@ App 能跑起来，`main` 里的代码都正常，**但一开中断就死**。
 
 ```c
 __disable_irq();                 /* CPSID i：PRIMASK = 1，除 NMI/HardFault 全关 */
-HAL_RCC_DeInit();                /* RCC->CR/CFGR/APB1ENR/APB2ENR 回复位值：PLL、HSE 全关，SYSCLK 回 HSI */
+HAL_RCC_DeInit();                /* RCC->CR/CFGR/APB1ENR/APB2ENR 恢复复位值：PLL、HSE 全关，SYSCLK 回 HSI */
 HAL_DeInit();                    /* HAL 的空钩子：声明"Bootloader 这层到此结束" */
 SysTick->CTRL = 0;               /* 停 tick，否则 App 还没配好就被 SysTick 中断打断 */
 SysTick->LOAD = 0; SysTick->VAL = 0;
@@ -708,14 +707,14 @@ uint8_t IAP_ReceiveAll(uint32_t *fw_size, uint32_t *fw_crc)
 }
 ```
 
-`HAL_FLASH_Lock()` 在每次写/擦后都要调，所以这里分了独立的解锁窗口；不要在擦除后不解锁直接编程。
+`HAL_FLASH_Lock()` 在每次写/擦后都要调，所以这里分了独立的解锁窗口；每次擦除或编程之前都必须重新 `HAL_FLASH_Unlock()`，不能擦完就直接写。
 
 **为什么先判 `addr % PAGE_SIZE == 0`**：Flash 只能 1→0，新页不擦就写会得到"旧值 & 新值"的乱码；判断放在写之前，每页只擦一次。**为什么不用别的**：不用"先把整个 App 区擦完再收"——那样中途断电就全丢，而且 50 页擦完要等一两秒；也不用"按字节写"——RM0008 写明 F1 的 FPEC 一次编程一个半字（16 位），根本没有字节编程模式。**哪些没写**：`FLASH` 的等待周期、擦写时序由 HAL 按 72MHz 处理；`HAL_FLASHEx_Erase` 的页地址必须是页首（0x400 对齐），本代码靠 `s_write_addr` 从页首起步、每包 512 字节来保证；重传同包的重复写问题见下面警告。
 
 ::: warn 写入前必须确认"这一页是空的"
 Flash 只能 1→0。如果 `s_write_addr` 指向的页**没擦过**，写进去的是"旧数据 & 新数据"，读出来是乱码。
 
-上面的代码靠 `(addr % PAGE_SIZE) == 0` 来判断"该擦页了"。但如果**重传**同一包（串口丢包重发），地址又回到页中间，就不会擦——第二次写入会把第一次的数据按位与，变成垃圾。
+上面的代码靠 `(addr % PAGE_SIZE) == 0` 来判断"该擦页了"。但如果**ACK 丢了、上位机重发同一包**，`s_write_addr` 已经前进，重发的包会写到下一个半页，后面所有包整体错位；如果改成"按原地址重写"，同一位置第二次写又变成"旧值 & 新值"。所以这个简化协议只在"每包都 ACK 成功、绝不重发"时成立。
 
 **稳妥做法**：
 1. 每页开始擦之前，先整页读一遍，确认是全 `0xFF`；不是就擦。
@@ -1040,8 +1039,8 @@ extern "C" {
 
 #define BOOT_PARAM_ADDR    0x0800FC00U   /* 状态页：最后 1KB */
 #define BOOT_REQ_ADDR      0x0800F800U   /* 升级请求页：App 区之后 1KB */
-#define BOOT_REQ_MAGIC     0x55504752U   /* 'UPGR' */
-#define BOOT_PARAM_MAGIC   0x424F4F54U   /* 'BOOT' */
+#define BOOT_REQ_MAGIC     0x52475055U   /* 内存里按小端存放就是 ASCII "UPGR" */
+#define BOOT_PARAM_MAGIC   0x544F4F42U   /* 内存里按小端存放就是 ASCII "BOOT" */
 
 typedef struct {
     uint32_t magic;
@@ -1675,7 +1674,7 @@ void App_UpgradeTick(void);   /* 主循环轮询串口命令 */
 #include <string.h>
 
 #define REQ_ADDR    0x0800F800U   /* 与 Bootloader 的 BOOT_REQ_ADDR 一致 */
-#define REQ_MAGIC   0x55504752U   /* 'UPGR' */
+#define REQ_MAGIC   0x52475055U   /* 与 Bootloader 的 BOOT_REQ_MAGIC 一致，内存里是 "UPGR" */
 #define CMD_MAX     16U
 
 static char    s_cmd[CMD_MAX];
@@ -1846,7 +1845,7 @@ void Error_Handler(void)
 ```c
 uint32_t v;
 memcpy(&v, (const void *)0x0800F800U, sizeof(v));
-return (v == 0x55504752U) ? 1U : 0U;      /* 'UPGR' */
+return (v == 0x52475055U) ? 1U : 0U;      /* 内存里是 "UPGR" */
 ```
 
 - 做什么：读请求页第一个 32 位字，等于 `'UPGR'` 就认为"App 要求升级"。
@@ -1911,7 +1910,7 @@ s_write_addr += (uint32_t)((len + 1U) & ~1U);            /* 半字对齐 */
 - 做什么：每页只擦一次，然后按半字写；写指针按 2 字节对齐前进。
 - 寄存器：间接用 `FLASH->CR/AR/SR`（在 `ErasePage`/`WritePacketData` 里）。
 - 为什么 512 字节一包正好是半页：页 1KB = 两包，`addr % 1024 == 0` 恰好落在页首。
-- 写错会怎样：重传同一包时地址回到页中间，不会再擦 → 第二次写是"旧值 & 新值"，结果乱码（就是 4.2 那条警告）。
+- 写错会怎样：ACK 丢失后上位机重发同一包时，写指针已经前进，重发的包写到下一个半页导致后续全部错位；若按原地址重写则是"旧值 & 新值"（就是 4.2 那条警告）。
 
 ### 第 6 句：`Boot_VerifyAndFinish()` 的三道体检
 

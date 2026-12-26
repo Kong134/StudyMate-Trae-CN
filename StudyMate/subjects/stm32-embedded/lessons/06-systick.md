@@ -188,7 +188,7 @@ HAL_Init()                                          /* Core/Src/main.c 第一句
 ::: key 为什么 SysTick 优先级最低
 因为它只是个"计时打点"的后台任务，不该抢占任何真实的业务中断（串口收数据、按键、ADC 转换完成）。
 
-如果 SysTick 优先级很高，它每秒打断 1000 次，高优先级的业务中断就会被推迟，串口可能丢字节。
+如果 SysTick 优先级很高，它每秒打断 1000 次，优先级比它低的业务中断就会被推迟，串口可能丢字节。
 
 **代价**是：如果某个中断的优先级比 SysTick 高，并且在这个中断里调用 `HAL_Delay`，`uwTick` 就不会涨，`HAL_Delay` 永远等不到——死机。
 :::
@@ -1052,7 +1052,7 @@ void Error_Handler(void)
 
 **哪些没写**：`SysTick_Handler()` 在 `Core/Src/stm32f1xx_it.c`（内容只有 `HAL_IncTick()`），`HAL_Init()` 里的 1ms 配置也都由 CubeMX 生成；`APP_SCHED_MAX` 之外的动态增删、优先级、栈隔离都没有——那是 FreeRTOS 的活。
 
-**验收对照**：Live Expressions 里同时放 `g_beat`、`uwTick`、`GPIOA->IDR` 的第 0 位；按住按键时第 0 位变 0，按下约 10~20ms（两次采样确认）后 `g_beat` 归零，按住期间保持 0，松手后重新累加，而闪灯节奏完全不受影响。
+**验收对照**：Live Expressions 里同时放 `g_beat`、`uwTick`、`GPIOA->IDR` 的第 0 位；按住按键时第 0 位变 0，按下约 10~20ms（两次采样确认）后 `g_beat` 被清零，随后从 0 继续按 100ms 累加（按住期间只有 IDR 第 0 位保持 0，`g_beat` 不会一直停 0），而闪灯节奏完全不受影响。
 :::
 
 ## 代码逐行讲：每个函数改了哪个寄存器
@@ -1067,7 +1067,7 @@ void Error_Handler(void)
 | `HAL_IncTick()` | `uwTick += uwTickFreq;` | 无 |
 | `SystemClock_Config()` | HSE + PLL×9、总线分频、Flash 等待 | `RCC->CR`、`RCC->CFGR`、`FLASH->ACR` |
 | `__HAL_RCC_GPIOC_CLK_ENABLE()` | APB2ENR 的 bit4 置 1 | `RCC->APB2ENR` |
-| `HAL_GPIO_Init()` | 按模式写 CRL/CRH 那 4 位 | `GPIOC->CRL`、`GPIOA->CRL` |
+| `HAL_GPIO_Init()` | 按模式写 CRL/CRH 那 4 位 | `GPIOC->CRH`、`GPIOA->CRL` |
 | `HAL_GPIO_WritePin()` | 置位写 BSRR 低位，复位写 BRR | `GPIOC->BSRR` / `BRR` |
 | `HAL_GPIO_TogglePin()` | 读 ODR 再写 BSRR | `GPIOC->ODR`、`BSRR` |
 | `HAL_GPIO_ReadPin()` | 读 IDR 的第 n 位 | `GPIOA->IDR` |

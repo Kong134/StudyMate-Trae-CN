@@ -506,7 +506,7 @@ while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) {}   /* 等 SR.TXE 
 | 串口乱码但接线正确 | 主频与波特率假设不一致 | 同上；确认先配时钟后开串口 |
 | APB1 外设全异常 | `RCC_PCLK1Config` 用了 Div1（72MHz 超限） | 改 `Div2` |
 | 定时器周期差一倍 | 忘了 APB1 定时器 ×2 倍频 | 按 72MHz 重算 PSC |
-| 卡在等 `PLLRDY` | PLL 输入不对 / Flash 等待周期没设 | 检查是否先 `FLASH_SetLatency(2)` |
+| 卡在等 `PLLRDY` | PLL 输入没起振 / PLL 源或倍频配错 | 检查 HSE 是否就绪、`RCC_PLLConfig` 的源与倍频 |
 | 程序跑飞、HardFault | Flash 等待周期为 0 却在 72MHz | 改 `FLASH_Latency_2` |
 | 换 12MHz 晶振后波特率不对 | 仍按 8MHz 算 PLL 与波特率 | 改 `PLLMul` 与波特率参数 |
 | 打印 72000000 但灯闪得不对 | 延时用空循环估算，未按 72MHz 标定 | 改用 s6b 的 SysTick 延时 |

@@ -363,7 +363,7 @@ Heap_Size   EQU  0x00000200    ; 512B 堆
 <li><code>File → New</code>，<code>Ctrl+S</code> 保存，路径选 <code>Hardware\</code>，文件名填 <code>led.c</code>，保存类型选 <code>C Source file (*.c)</code>；</li>
 <li>再来一次，存成 <code>Hardware\led.h</code>，类型选 <code>C Header file (*.h)</code>；</li>
 <li>Project 窗口右键 <code>Hardware</code> 组 → <code>Add Existing Files...</code> → 选 <code>led.c</code>（<code>.h</code> 不挂）；</li>
-<li>魔术棒 → <code>C/C++</code> → <code>Include Paths</code> 里要有 <code>.\Hardware</code>（第 4.3 节）；</li>
+<li>魔术棒 → <code>C/C++</code> → <code>Include Paths</code> 里要有 <code>..\Hardware</code>（工程文件在 <code>Project\</code> 里，相对路径以它为准，第 4.3 节）；</li>
 <li>写代码：<code>.h</code> 只放声明，<code>.c</code> 放实现。</li>
 </ol>
 <p><strong>文件：<code>Hardware\led.h</code></strong></p>
@@ -414,7 +414,7 @@ void LED_Toggle(void)
 
 <section class="callout warn"><h3 class="callout-title">建完文件最常见的两个报错</h3><ul>
 <li><code>Undefined symbol LED_Init</code>：<code>led.c</code> 建好了但没 <code>Add Existing Files</code> 挂进 <code>Hardware</code> 组。</li>
-<li><code>cannot open source input file &quot;led.h&quot;</code>：魔术棒 <code>Include Paths</code> 里漏了 <code>.\Hardware</code>。</li>
+<li><code>cannot open source input file &quot;led.h&quot;</code>：魔术棒 <code>Include Paths</code> 里漏了 <code>..\Hardware</code>。</li>
 </ul>
 </section>
 <h3>3.5 把配好的工程存成模板，以后别再从零建</h3>
@@ -425,7 +425,7 @@ void LED_Toggle(void)
 <li>以后做新实验：复制模板 → 重命名文件夹 → 双击 <code>Project\</code> 里的 <code>.uvprojx</code> → 直接在 <code>Hardware\</code> 里加新外设。</li>
 </ol>
 
-<section class="callout warn"><h3 class="callout-title">复制工程后编译报 `cannot open source input file`</h3><p>八成是魔术棒 <code>Include Paths</code> 里存成了绝对路径（<code>D:\mcu\...</code>）。改成相对路径 <code>.\Start;.\Library;.\User;.\System;.\Hardware</code>，工程才能跟着文件夹搬。</p>
+<section class="callout warn"><h3 class="callout-title">复制工程后编译报 `cannot open source input file`</h3><p>八成是魔术棒 <code>Include Paths</code> 里存成了绝对路径（<code>D:\mcu\...</code>）。改成相对路径 <code>..\Start;..\Library;..\User;..\System;..\Hardware</code>（相对的是 <code>.uvprojx</code> 所在的 <code>Project\</code>），工程才能跟着文件夹搬。</p>
 </section>
 <h3>3.6 补齐 delay 与 main（完整代码）</h3>
 <p><strong>文件：<code>System\delay.h</code></strong></p>
@@ -602,8 +602,8 @@ int main(void)
 </tr>
 <tr>
 <td>Include Paths</td>
-<td><code>.\Start;.\Library;.\User;.\System;.\Hardware</code></td>
-<td>告诉编译器去哪找 <code>#include &quot;xxx.h&quot;</code>，<strong>每个放了 <code>.h</code> 的目录都要写</strong></td>
+<td><code>..\Start;..\Library;..\User;..\System;..\Hardware</code></td>
+<td>告诉编译器去哪找 <code>#include &quot;xxx.h&quot;</code>，<strong>每个放了 <code>.h</code> 的目录都要写</strong>；相对路径以 <code>.uvprojx</code> 所在的 <code>Project\</code> 为基准，所以要用 <code>..\</code></td>
 <td>漏一个目录：<code>cannot open source input file &quot;stm32f10x.h&quot;</code> 或 <code>&quot;led.h&quot;</code></td>
 </tr>
 <tr>
@@ -1266,7 +1266,7 @@ Listings/
 </code></pre>
 
 <section class="callout note"><h3 class="callout-title">换电脑打不开工程的两个原因</h3><ol>
-<li><strong>Include Paths 写成了绝对路径</strong>（<code>D:\mcu\...</code>）。在魔术棒 C/C++ 里改成 <code>.\Start;.\Library;.\User;.\System;.\Hardware;.\App</code> 这种相对路径，工程才能跟着文件夹走。</li>
+<li><strong>Include Paths 写成了绝对路径</strong>（<code>D:\mcu\...</code>）。在魔术棒 C/C++ 里改成 <code>..\Start;..\Library;..\User;..\System;..\Hardware;..\App</code> 这种相对路径，工程才能跟着文件夹走。</li>
 <li><strong>只提交了 .uvprojx，没提交库文件</strong>。别人 clone 下来缺 <code>stm32f10x_gpio.c</code>，一编译全是 <code>Undefined symbol</code>。库文件要么一起提交，要么在 README 里写清从哪下载哪个版本。</li>
 </ol>
 </section>
@@ -1388,7 +1388,7 @@ Listings/
 
 <details class="answer"><summary>参考答案</summary><div class="answer-body"><p><strong>C/C++ 页的 <code>Define</code> 里没写 <code>USE_STDPERIPH_DRIVER</code></strong>。</p>
 <p><code>GPIO_InitTypeDef</code> 这个类型定义在 <code>stm32f10x_gpio.h</code> 里，而 <code>stm32f10x_gpio.h</code> 是被 <code>stm32f10x.h</code> 通过 <code>#include &quot;stm32f10x_conf.h&quot;</code> 间接包含进来的。这个&quot;间接包含&quot;只有在定义了 <code>USE_STDPERIPH_DRIVER</code> 时才会发生。文件加进工程 ≠ 声明可见。</p>
-<p>（如果 Define 写对了还报这个错，第二嫌疑是 Include Paths 没加 <code>.\Library</code>。）</p>
+<p>（如果 Define 写对了还报这个错，第二嫌疑是 Include Paths 没加 <code>..\Library</code>。）</p>
 </div></details>
 
 <section class="callout exercise"><h3 class="callout-title">练习 2（现象判断）</h3><p>现象：F8 下载后 Build Output 显示 <code>Programming Done.</code>，但板子上的灯一动不动，必须手按复位才开始闪。哪一项配置漏了？</p>
@@ -1446,7 +1446,7 @@ Listings/
 
 <details class="answer"><summary>参考答案</summary><div class="answer-body"><p><strong>两个可能</strong>：</p>
 <ol>
-<li>队友的 Include Paths 指向的是你电脑上的绝对路径（<code>D:\mcu\...</code>），他那边没有这个目录。改成 <code>.\Start;.\Library;.\User;.\System;.\Hardware</code> 相对路径再提交。</li>
+<li>队友的 Include Paths 指向的是你电脑上的绝对路径（<code>D:\mcu\...</code>），他那边没有这个目录。改成 <code>..\Start;..\Library;..\User;..\System;..\Hardware</code> 相对路径再提交。</li>
 <li>库文件根本没提交（<code>.gitignore</code> 误伤了 <code>Library/</code>，或者当初是复制粘贴没加进仓库），队友本地缺 <code>.c/.h</code>。把库文件补进仓库，或在 README 写清依赖。</li>
 </ol>
 <p><strong>忽略编译产物</strong>：工程根目录的 <code>.gitignore</code> 里加 <code>Objects/</code>、<code>Listings/</code>、<code>*.uvguix.*</code>。已经误提交的产物要先 <code>git rm -r --cached Objects</code> 从索引里移除，再提交一次 <code>.gitignore</code>——光加 <code>.gitignore</code> 不会让已跟踪的文件自动消失。</p>

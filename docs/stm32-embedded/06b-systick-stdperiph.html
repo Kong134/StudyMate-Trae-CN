@@ -74,7 +74,7 @@
 </tr>
 </tbody></table>
 <p>72MHz 下要 1µs，就数 72 次。<strong>寄存器填的值 = 次数 − 1</strong>，所以 <code>LOAD = 72 - 1 = 71</code>。</p>
-<p>24 位的上限：一次最多数 16,777,215 次，72MHz 下约 <strong>233ms</strong>。所以毫秒级延时不能一次数完，要循环。</p>
+<p>24 位的上限：<code>LOAD</code> 最大 16,777,215，一次最多数 16,777,216 个时钟（LOAD + 1），72MHz 下约 <strong>233ms</strong>。所以毫秒级延时不能一次数完，要循环。</p>
 <h3>2.1 它是内核外设，不在外设区：地址 0xE000E010</h3>
 <p>SysTick 不是 ST 加的外设，而是 <strong>ARM Cortex-M3 内核自带的</strong>。这个出身决定了它和 TIM2、SPI1 这些外设处处不同：</p>
 <table>
@@ -255,7 +255,7 @@
 <ul>
 <li>1µs（72 次）、1ms（72000 次）都能一次数完；</li>
 <li>想延时 1 秒，只能&quot;数很多次 1ms&quot;（本课 <code>Delay_ms</code> 的节拍方案、或路线 A 的循环），或者换 TIM 定时器（16 位预分频 + 16 位计数器，能做几十秒）；</li>
-<li><code>LOAD</code> 写超过 <code>0xFFFFFF</code> 会怎样：高位被硬件<strong>直接丢弃</strong>。比如写 <code>0x1000000</code>，实际生效的是 <code>0</code>——每来一个 HCLK 就&quot;数完一次&quot;，节拍快到失控。</li>
+<li><code>LOAD</code> 写超过 <code>0xFFFFFF</code> 会怎样：高位被硬件<strong>直接丢弃</strong>。比如写 <code>0x1000000</code>，实际生效的是 <code>0</code>——按 ARMv7-M 规定 <code>LOAD = 0</code> 时计数器<strong>不计数</strong>，SysTick 停摆，节拍和中断都不再产生。</li>
 </ul>
 <p>这个 233ms 的限制，正是&quot;毫秒延时不能靠一次计数解决&quot;的根源，也是为什么本课主线选&quot;1ms 节拍 + 软件累加&quot;而不是&quot;一次数 1 秒&quot;。</p>
 <hr>
@@ -333,7 +333,7 @@
 <p>错误写法：</p>
 <pre><code class="language-c">if (now &gt; last)              /* 错 */
 </code></pre>
-<p>回绕后 <code>now</code> 变成 0，<code>now &gt; last</code> 立刻为假，而且<strong>永远不会再为真</strong>——灯从此彻底不闪。这就是&quot;跑了两天好好的，第三天灯停了&quot;的经典原因。</p>
+<p>回绕后 <code>now</code> 变成 0，<code>now &gt; last</code> 立刻为假；要等 <code>now</code> 重新涨回 <code>last</code> 以上——也就是再走将近 <strong>49.7 天</strong>（2^32 ms）——才会再次为真，这期间灯一直不闪。这就是&quot;设备连续跑了 49 天左右，灯突然不闪了&quot;的经典原因。</p>
 <p>正确写法用无符号减法的<strong>模 2^32 特性</strong>：</p>
 <pre><code class="language-c">if ((uint32_t)(now - last) &gt;= ms)    /* 对 */
 </code></pre>
@@ -970,7 +970,7 @@ SysTick-&gt;CTRL = 7;
 
 <section class="callout exercise"><h3 class="callout-title">练习 2：为什么不能一次延 1 秒</h3><p>SysTick 是 24 位，72MHz 下最多数多久？想延 1 秒怎么办？</p>
 </section>
-<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>16,777,215 / 72,000,000 ≈ <strong>0.233 秒</strong>，一次最多 233ms。</p>
+<details class="answer"><summary>参考答案</summary><div class="answer-body"><p>16,777,216 / 72,000,000 ≈ <strong>0.233 秒</strong>，一次最多 233ms。</p>
 <p>要延 1 秒：要么循环 1000 次 1ms（本课 <code>Delay_ms</code> 就是这么做的），要么用定时器（TIM）代替。</p>
 </div></details>
 

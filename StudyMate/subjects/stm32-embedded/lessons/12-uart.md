@@ -391,7 +391,7 @@ void Error_Handler(void)
 :::
 
 ::: note 哪些代码"故意没写"
-`MX_USART1_UART_Init()` 负责 BRR/字长/停止位；`HAL_UART_MspInit()`（在 `Core/Src/usart.c`）负责开 USART1 和 DMA 时钟、把 PA9/PA10 配成复用推挽、把 `hdma_usart1_rx` 绑到 `huart1.hdmarx`，勾了 USART1 global interrupt 后这里还会有 `HAL_NVIC_EnableIRQ(USART1_IRQn)`；`MX_DMA_Init()` 开 DMA1 时钟和 NVIC。**这些手写只会漏**：漏了 `MX_DMA_Init` 的典型现象是 `HAL_UART_Receive_DMA` 返回 `HAL_ERROR`、一个字节也收不到；漏勾 USART1 global interrupt 则是 DMA 照常收、但 IDLE 中断永远不进。
+`MX_USART1_UART_Init()` 负责 BRR/字长/停止位；`HAL_UART_MspInit()`（在 `Core/Src/usart.c`）负责开 USART1 和 DMA 时钟、把 PA9 配成复用推挽（AF_PP）、PA10 配成输入上拉（RX）、把 `hdma_usart1_rx` 绑到 `huart1.hdmarx`，勾了 USART1 global interrupt 后这里还会有 `HAL_NVIC_EnableIRQ(USART1_IRQn)`；`MX_DMA_Init()` 开 DMA1 时钟和 NVIC。**这些手写只会漏**：漏了 `MX_DMA_Init` 的典型现象是 `HAL_UART_Receive_DMA` 返回 `HAL_ERROR`、一个字节也收不到；漏勾 USART1 global interrupt 则是 DMA 照常收、但 IDLE 中断永远不进。
 
 `SystemClock_Config()` 决定 PCLK2 = 72MHz，BRR 就是按这个频率算出来的。手动把主频改低、却没让 CubeMX 重新生成 BRR，现象就是第 2 节说的"全乱码"——**时钟和波特率是一对，改一个必须改另一个**。
 :::
@@ -419,7 +419,7 @@ UART 协议里，一帧结束后线上是高电平。如果连续 **1 个字节�
 ::: note 为什么用 `& (UART_RING_SIZE-1)`，不用 `%`
 `UART_RING_SIZE = 256` 时 `x & 255` 和 `x % 256` 结果完全一样，但取模要除法（几十个周期），与运算只要 1 个周期。中断里每秒可能进上千次，这个差别值得较真。
 
-前提是 `UART_RING_SIZE` 必须是 **2 的幂**；写成 200 就取不出正确的回绕位置，现象是**下标跑到 200 以后数组被写坏，程序随机死机**。改不了 2 的幂，就老老实实写 `% UART_RING_SIZE`。
+前提是 `UART_RING_SIZE` 必须是 **2 的幂**；写成 200 时 `& 199` 的回绕点会错乱——指针在 0~7 之间打转（`8 & 199 = 0`），环形缓冲退化到几格，大量数据被覆盖丢失，而且不会越界写坏数组，所以很难查。改不了 2 的幂，就老老实实写 `% UART_RING_SIZE`。
 
 没有关中断：这是"单生产者/单消费者"，中断只动 head、主循环只动 tail，`uint16_t` 写是一条指令、原子完成，所以不需要 `__disable_irq()`；一旦有两个中断都往里塞，就必须加临界区。
 :::
@@ -894,7 +894,7 @@ void USART1_IRQHandler(void)
 
 ::: note 这个项目里哪些代码是 CubeMX 生成的
 - `MX_USART1_UART_Init()`（在 `usart.c`）：115200、8 位、无校验、1 停止位。BRR 由 CubeMX 按 PCLK2 = 72MHz 算成 `0x271`（`USARTDIV = 72M/(16×115200) = 39.0625`）。
-- `HAL_UART_MspInit()`（在 `usart.c`）：开 USART1 和 DMA1 时钟、PA9/PA10 配复用推挽、`hdma_usart1_rx` 绑到 `huart1.hdmarx`，并调用 `HAL_NVIC_EnableIRQ(USART1_IRQn)`（来自 CubeMX 勾选 USART1 global interrupt）。
+- `HAL_UART_MspInit()`（在 `usart.c`）：开 USART1 和 DMA1 时钟、PA9 配复用推挽、PA10 配输入上拉、`hdma_usart1_rx` 绑到 `huart1.hdmarx`，并调用 `HAL_NVIC_EnableIRQ(USART1_IRQn)`（来自 CubeMX 勾选 USART1 global interrupt）。
 - `MX_DMA_Init()`（在 `dma.c`）：开 DMA1 时钟、配 NVIC。**漏掉它的现象是 `HAL_UART_Receive_DMA` 返回 `HAL_ERROR`，一个字节都收不到；漏勾 USART1 global interrupt 则是 DMA 照常收、但 IDLE 中断永远不进。**
 - `MX_TIM2_Init()`（在 `tim.c`）：TIM2 CH1 PWM，PSC = 71、ARR = 999 → 1kHz；PA0 复用推挽。
 - `SystemClock_Config()` 放在 `main.c` 里（CubeMX 也生成它），决定 PCLK1 = 36MHz、PCLK2 = 72MHz。**改了主频就必须重新生成 BRR**，否则就是第 2 节说的"全乱码"。
@@ -958,7 +958,7 @@ if (next != s_tail) { s_ring[s_head] = data[i]; s_head = next; }
 ```
 
 - 这两个函数**一行寄存器都不碰**，纯粹是内存操作——所以很快：每次进中断只做 O(len) 的字节拷贝（几十字节只要几微秒），不解析、不打印，而不是"与数据量无关"。
-- **`& (SIZE - 1)` 的前提**：`UART_RING_SIZE` 必须是 2 的幂。写成 200 时 `199 & 199` 不会回到 0，下标越跑越大，数组被写坏 → 随机死机。
+- **`& (SIZE - 1)` 的前提**：`UART_RING_SIZE` 必须是 2 的幂。写成 200 时 `& 199` 不会在 200 处回绕：指针会在 0~7 之间打转（`8 & 199 = 0`），缓冲容量退化、数据被覆盖丢失（不会越界，所以更隐蔽）。应改用 `% UART_RING_SIZE`。
 - **为什么不用关中断**：中断只改 `s_head`、主循环只改 `s_tail`，`uint16_t` 的写在 Cortex-M3 上是一条 `STRH`，原子完成。一旦有两个中断都写 `head`，就必须加 `__disable_irq()`。
 - **写错会怎样**：`s_head`/`s_tail` 漏 `volatile`，编译器会把 `if (s_head == s_tail)` 优化成一次读取的结果，主循环永远认为"没数据"，现象是**串口明明收到了、程序就是不理**。
 

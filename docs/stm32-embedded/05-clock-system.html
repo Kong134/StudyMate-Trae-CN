@@ -680,7 +680,7 @@ RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
 </code></pre>
 <ul>
 <li><strong>做什么</strong>：告诉 Flash 接口&quot;CPU 跑 72MHz 了，读你的时候要等 2 个周期&quot;。</li>
-<li><strong>对应寄存器</strong>：<code>FLASH-&gt;ACR</code> 的 LATENCY<a href="bit2~0">2:0</a> = <code>0b010</code>，同时打开预取缓冲。</li>
+<li><strong>对应寄存器</strong>：<code>FLASH-&gt;ACR</code> 的 LATENCY<a href="bit2~0">2:0</a> = <code>0b010</code>；预取缓冲位 PRFTBE 已由 <code>HAL_Init()</code> 打开，这里不动它。</li>
 <li><strong>为什么这么写</strong>：72MHz 下一个周期 13.9ns，而 Flash 读出数据要几十 ns。搭配预取缓冲，等 2 周期几乎不影响性能。</li>
 <li><strong>写错会怎样</strong>：填 <code>FLASH_LATENCY_0</code>，CPU 在等待周期没到时就读 Flash，取到错误指令——上电就 HardFault 或跑飞；填 <code>3</code> 只是稍慢，不报错。这个值是<strong>按主频算出来的</strong>，手改时钟树后必须回头看它。</li>
 </ul>
@@ -805,7 +805,7 @@ void Error_Handler(void)
 <li>TIM2（APB1 上）：APB1 分频 ≠ 1，所以 24 × 2 = <strong>48 MHz</strong></li>
 <li>TIM1（APB2 上）：APB2 分频 = 1，所以 = <strong>48 MHz</strong></li>
 </ul>
-<p>结论：<strong>只要 AHB 不分频、且 APB1 分频不为 1，所有定时器时钟都等于 SYSCLK</strong>。这条规律比背表好用。</p>
+<p>结论：<strong>只要 AHB 不分频，且 APB1 为 /2、APB2 为 /1，所有定时器时钟都等于 SYSCLK</strong>。APB 分频改成 /4 及以上时，定时器时钟只有 SYSCLK/2 或更低（APB1 /4 → PCLK1=18MHz → TIM2=36MHz）。这条规律比背表好用，但前提是分频没被改过。</p>
 </div></details></section>
 
 <section class="callout exercise"><h3 class="callout-title">练习 2：为什么不能 ×16</h3><p>有人想把 HSE 8MHz 用 PLL ×16 超频到 128MHz，会怎样？</p>

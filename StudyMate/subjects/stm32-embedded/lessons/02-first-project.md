@@ -680,7 +680,7 @@ CubeMX 重新生成代码时，会**整体重写** `main.c`，只保留 `/* USER
 | `SystemClock_Config()` → `HAL_RCC_ClockConfig()` | 写分频、写 Flash 等待、切 SW、等 SWS、重配 SysTick | `RCC->CFGR`、`FLASH->ACR`、`SysTick` |
 | `MX_GPIO_Init()` → `__HAL_RCC_GPIOC_CLK_ENABLE()` | APB2ENR 的 bit4 置 1 | `RCC->APB2ENR` |
 | `MX_GPIO_Init()` → `HAL_GPIO_Init(GPIOC, &s)` | 算 PC13 在 CRH 的 bit20~23，写 `0b0010` | `GPIOC->CRH` |
-| `MX_GPIO_Init()` → `HAL_GPIO_WritePin(..., RESET)` | BSRR 高 16 位写 bit13 | `GPIOC->BSRR` |
+| `MX_GPIO_Init()` → `HAL_GPIO_WritePin(..., RESET)` | 向 BRR 写 bit13（拉低） | `GPIOC->BRR` |
 | `HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13)` | 读 ODR，一次写 BSRR 完成翻转 | `GPIOC->ODR`、`GPIOC->BSRR` |
 | `HAL_Delay(500)` / `HAL_GetTick()` | 忙等 / 读取 `uwTick` | SysTick（`0xE000_E010`） |
 | `Error_Handler()` | 关总中断后死循环 | `PRIMASK`（内核寄存器，不属于 SCB） |

@@ -471,7 +471,7 @@ HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_2);
 ```
 
 - **做什么**：告诉 Flash 接口"CPU 跑 72MHz 了，读你的时候要等 2 个周期"。
-- **对应寄存器**：`FLASH->ACR` 的 LATENCY[2:0](bit2~0) = `0b010`，同时打开预取缓冲。
+- **对应寄存器**：`FLASH->ACR` 的 LATENCY[2:0](bit2~0) = `0b010`；预取缓冲位 PRFTBE 已由 `HAL_Init()` 打开，这里不动它。
 - **为什么这么写**：72MHz 下一个周期 13.9ns，而 Flash 读出数据要几十 ns。搭配预取缓冲，等 2 周期几乎不影响性能。
 - **写错会怎样**：填 `FLASH_LATENCY_0`，CPU 在等待周期没到时就读 Flash，取到错误指令——上电就 HardFault 或跑飞；填 `3` 只是稍慢，不报错。这个值是**按主频算出来的**，手改时钟树后必须回头看它。
 
@@ -556,7 +556,7 @@ USB 全速协议要求 48MHz ±0.25% 的时钟，F103 内部用 PLL 分频得到
 - TIM2（APB1 上）：APB1 分频 ≠ 1，所以 24 × 2 = **48 MHz**
 - TIM1（APB2 上）：APB2 分频 = 1，所以 = **48 MHz**
 
-结论：**只要 AHB 不分频、且 APB1 分频不为 1，所有定时器时钟都等于 SYSCLK**。这条规律比背表好用。
+结论：**只要 AHB 不分频，且 APB1 为 /2、APB2 为 /1，所有定时器时钟都等于 SYSCLK**。APB 分频改成 /4 及以上时，定时器时钟只有 SYSCLK/2 或更低（APB1 /4 → PCLK1=18MHz → TIM2=36MHz）。这条规律比背表好用，但前提是分频没被改过。
 :::
 :::
 

@@ -391,8 +391,7 @@ int main(void)
 
   while (1)
   {
-    App_UpgradeTick();           /* 轮询串口，收到 upgrade 就写请求页并复位 */
-    HAL_Delay(10);
+    App_UpgradeTick();           /* 轮询串口，收到 upgrade 就写请求页并复位；不能加 HAL_Delay，否则 87µs/字节会整串丢 */
   }
 }
 
@@ -480,7 +479,7 @@ void Error_Handler(void)
 </ol>
 <p><strong>② 跳转前：关中断 + 复位外设</strong></p>
 <pre><code class="language-c">__disable_irq();                 /* CPSID i：PRIMASK = 1，除 NMI/HardFault 全关 */
-HAL_RCC_DeInit();                /* RCC-&gt;CR/CFGR/APB1ENR/APB2ENR 回复位值：PLL、HSE 全关，SYSCLK 回 HSI */
+HAL_RCC_DeInit();                /* RCC-&gt;CR/CFGR/APB1ENR/APB2ENR 恢复复位值：PLL、HSE 全关，SYSCLK 回 HSI */
 HAL_DeInit();                    /* HAL 的空钩子：声明&quot;Bootloader 这层到此结束&quot; */
 SysTick-&gt;CTRL = 0;               /* 停 tick，否则 App 还没配好就被 SysTick 中断打断 */
 SysTick-&gt;LOAD = 0; SysTick-&gt;VAL = 0;
@@ -772,11 +771,11 @@ uint8_t IAP_ReceiveAll(uint32_t *fw_size, uint32_t *fw_crc)
     }
 }
 </code></pre>
-<p><code>HAL_FLASH_Lock()</code> 在每次写/擦后都要调，所以这里分了独立的解锁窗口；不要在擦除后不解锁直接编程。</p>
+<p><code>HAL_FLASH_Lock()</code> 在每次写/擦后都要调，所以这里分了独立的解锁窗口；每次擦除或编程之前都必须重新 <code>HAL_FLASH_Unlock()</code>，不能擦完就直接写。</p>
 <p><strong>为什么先判 <code>addr % PAGE_SIZE == 0</code></strong>：Flash 只能 1→0，新页不擦就写会得到&quot;旧值 &amp; 新值&quot;的乱码；判断放在写之前，每页只擦一次。<strong>为什么不用别的</strong>：不用&quot;先把整个 App 区擦完再收&quot;——那样中途断电就全丢，而且 50 页擦完要等一两秒；也不用&quot;按字节写&quot;——RM0008 写明 F1 的 FPEC 一次编程一个半字（16 位），根本没有字节编程模式。<strong>哪些没写</strong>：<code>FLASH</code> 的等待周期、擦写时序由 HAL 按 72MHz 处理；<code>HAL_FLASHEx_Erase</code> 的页地址必须是页首（0x400 对齐），本代码靠 <code>s_write_addr</code> 从页首起步、每包 512 字节来保证；重传同包的重复写问题见下面警告。</p>
 
 <section class="callout warn"><h3 class="callout-title">写入前必须确认&quot;这一页是空的&quot;</h3><p>Flash 只能 1→0。如果 <code>s_write_addr</code> 指向的页<strong>没擦过</strong>，写进去的是&quot;旧数据 &amp; 新数据&quot;，读出来是乱码。</p>
-<p>上面的代码靠 <code>(addr % PAGE_SIZE) == 0</code> 来判断&quot;该擦页了&quot;。但如果<strong>重传</strong>同一包（串口丢包重发），地址又回到页中间，就不会擦——第二次写入会把第一次的数据按位与，变成垃圾。</p>
+<p>上面的代码靠 <code>(addr % PAGE_SIZE) == 0</code> 来判断&quot;该擦页了&quot;。但如果<strong>ACK 丢了、上位机重发同一包</strong>，<code>s_write_addr</code> 已经前进，重发的包会写到下一个半页，后面所有包整体错位；如果改成&quot;按原地址重写&quot;，同一位置第二次写又变成&quot;旧值 &amp; 新值&quot;。所以这个简化协议只在&quot;每包都 ACK 成功、绝不重发&quot;时成立。</p>
 <p><strong>稳妥做法</strong>：</p>
 <ol>
 <li>每页开始擦之前，先整页读一遍，确认是全 <code>0xFF</code>；不是就擦。</li>
@@ -1156,8 +1155,8 @@ extern &quot;C&quot; {
 
 #define BOOT_PARAM_ADDR    0x0800FC00U   /* 状态页：最后 1KB */
 #define BOOT_REQ_ADDR      0x0800F800U   /* 升级请求页：App 区之后 1KB */
-#define BOOT_REQ_MAGIC     0x55504752U   /* &#39;UPGR&#39; */
-#define BOOT_PARAM_MAGIC   0x424F4F54U   /* &#39;BOOT&#39; */
+#define BOOT_REQ_MAGIC     0x52475055U   /* 内存里按小端存放就是 ASCII &quot;UPGR&quot; */
+#define BOOT_PARAM_MAGIC   0x544F4F42U   /* 内存里按小端存放就是 ASCII &quot;BOOT&quot; */
 
 typedef struct {
     uint32_t magic;
@@ -1750,7 +1749,7 @@ void App_UpgradeTick(void);   /* 主循环轮询串口命令 */
 #include &lt;string.h&gt;
 
 #define REQ_ADDR    0x0800F800U   /* 与 Bootloader 的 BOOT_REQ_ADDR 一致 */
-#define REQ_MAGIC   0x55504752U   /* &#39;UPGR&#39; */
+#define REQ_MAGIC   0x52475055U   /* 与 Bootloader 的 BOOT_REQ_MAGIC 一致，内存里是 &quot;UPGR&quot; */
 #define CMD_MAX     16U
 
 static char    s_cmd[CMD_MAX];
@@ -1964,7 +1963,7 @@ void Error_Handler(void)
 <h3>第 1 句：<code>BSP_ReqCheck()</code> —— 升级请求只是个魔数</h3>
 <pre><code class="language-c">uint32_t v;
 memcpy(&amp;v, (const void *)0x0800F800U, sizeof(v));
-return (v == 0x55504752U) ? 1U : 0U;      /* &#39;UPGR&#39; */
+return (v == 0x52475055U) ? 1U : 0U;      /* 内存里是 &quot;UPGR&quot; */
 </code></pre>
 <ul>
 <li>做什么：读请求页第一个 32 位字，等于 <code>&#39;UPGR&#39;</code> 就认为&quot;App 要求升级&quot;。</li>
@@ -2021,7 +2020,7 @@ s_write_addr += (uint32_t)((len + 1U) &amp; ~1U);            /* 半字对齐 */
 <li>做什么：每页只擦一次，然后按半字写；写指针按 2 字节对齐前进。</li>
 <li>寄存器：间接用 <code>FLASH-&gt;CR/AR/SR</code>（在 <code>ErasePage</code>/<code>WritePacketData</code> 里）。</li>
 <li>为什么 512 字节一包正好是半页：页 1KB = 两包，<code>addr % 1024 == 0</code> 恰好落在页首。</li>
-<li>写错会怎样：重传同一包时地址回到页中间，不会再擦 → 第二次写是&quot;旧值 &amp; 新值&quot;，结果乱码（就是 4.2 那条警告）。</li>
+<li>写错会怎样：ACK 丢失后上位机重发同一包时，写指针已经前进，重发的包写到下一个半页导致后续全部错位；若按原地址重写则是&quot;旧值 &amp; 新值&quot;（就是 4.2 那条警告）。</li>
 </ul>
 <h3>第 6 句：<code>Boot_VerifyAndFinish()</code> 的三道体检</h3>
 <pre><code class="language-c">if (fw_size &lt; 8U || fw_size &gt; (0x0800F800U - APP_ADDR)) { return 0; }   /* 长度 */

@@ -665,6 +665,7 @@ void Error_Handler(void)
 - **一行中断都没写**：加减法由定时器硬件完成，CPU 只在 `HAL_Delay(10)` 醒来时读一次。若改成"每个边沿进外部中断、软件判 A/B"，手一转快就是丢步——这是 s11 反复强调的"能用硬件就别用软件"。
 - `TIM_CHANNEL_ALL`：两路都要开。只传 `TIM_CHANNEL_1` 时 B 相不参与，现象是**转速只有一半、正反转也分不出来**。
 - 常数 `60000/10 = 6000`：`Encoder_DeltaToRpm(delta, 10)` 内部就是按 10ms 换算。把 `HAL_Delay(10)` 改成 20，就必须传 `20U`，否则 rpm 整体差一倍——这是最常见的"转速不准"原因。
+- `printf("%.1f")`：CubeIDE 默认的 newlib-nano 不链接浮点格式化，直接跑 rpm 会打印成空白；在链接选项加 `-u _printf_float`（见 s12），或者把 rpm 乘 10 后用整数自己拆小数点打印。
 - `__HAL_TIM_GET_COUNTER` / `SET_COUNTER` 都是直接读写 CNT 寄存器的宏，不经过 HAL 状态机，所以慢速轮询完全安全；不用它俩、改成"记住上次值再相减"也行，只是多一个变量要维护。
 - `MX_TIM3_Init()`、`HAL_TIM_Encoder_MspInit()`（开 TIM3 时钟、把 PA6/PA7 配成浮空/上拉输入）都由 CubeMX 生成，没写在这里；手写只会漏时钟，现象是 CNT 一动不动、中断不来（函数仍返回 `HAL_OK`）。
 :::

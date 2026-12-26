@@ -812,8 +812,8 @@ void Error_Handler(void)
 </tr>
 <tr>
 <td><code>MX_GPIO_Init()</code> → <code>HAL_GPIO_WritePin(..., RESET)</code></td>
-<td>BSRR 高 16 位写 bit13</td>
-<td><code>GPIOC-&gt;BSRR</code></td>
+<td>向 BRR 写 bit13（拉低）</td>
+<td><code>GPIOC-&gt;BRR</code></td>
 </tr>
 <tr>
 <td><code>HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13)</code></td>

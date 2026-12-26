@@ -881,8 +881,8 @@ while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) {}   /* 等 SR.TXE 
 </tr>
 <tr>
 <td>卡在等 <code>PLLRDY</code></td>
-<td>PLL 输入不对 / Flash 等待周期没设</td>
-<td>检查是否先 <code>FLASH_SetLatency(2)</code></td>
+<td>PLL 输入没起振 / PLL 源或倍频配错</td>
+<td>检查 HSE 是否就绪、<code>RCC_PLLConfig</code> 的源与倍频</td>
 </tr>
 <tr>
 <td>程序跑飞、HardFault</td>

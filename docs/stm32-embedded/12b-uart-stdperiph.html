@@ -401,7 +401,7 @@ uart_app 层：UART_RxCallback(ch) 把字节攒进 line[]
 </code></pre>
 <p>四个必须记住的点：</p>
 <ol>
-<li><strong>读 <code>DR</code> 会自动清 <code>RXNE</code></strong>。<code>RXNE</code> 的含义就是&quot;<code>DR</code> 里有新数据&quot;，数据被读走，标志自然消失。手动 <code>USART_ClearFlag</code> 反而是错的——标志清了但数据还在 <code>DR</code> 里，反而容易绕进死循环。</li>
+<li><strong>读 <code>DR</code> 会自动清 <code>RXNE</code></strong>。<code>RXNE</code> 的含义就是&quot;<code>DR</code> 里有新数据&quot;，数据被读走，标志自然消失。不要在没读 <code>DR</code> 时手动 <code>USART_ClearFlag</code> 清 <code>RXNE</code>——标志没了但旧数据还留在 <code>DR</code> 里，下一字节到来时会把它覆盖掉，表现为丢字节。</li>
 <li><strong>必须在下一个字节到来前把 <code>DR</code> 读走</strong>。115200 下你只有 <strong>87µs</strong>。超时未读，新来的字节进不了 <code>DR</code>（<code>DR</code> 保留旧值），硬件置位 <code>ORE</code>（溢出），新字节丢失——这是&quot;能收几个字，然后开始乱/丢了&quot;的典型原因。清 <code>ORE</code> 的办法是读 <code>SR</code> 再读 <code>DR</code>。</li>
 <li><strong><code>USART_GetITStatus</code> 和 <code>USART_GetFlagStatus</code> 不是一回事</strong>。前者判断&quot;该中断源<strong>使能了</strong> 且 标志置位&quot;，同时读 <code>CR1</code> 的 <code>RXNEIE</code> 和 <code>SR</code> 的 <code>RXNE</code>，是中断里该用的；后者只读 <code>SR</code>，不管使能位。</li>
 <li><strong><code>USART_ITConfig</code> 和 <code>NVIC_Init</code> 两级都要开</strong>。外设级（<code>CR1.RXNEIE</code>）决定&quot;外设要不要举手&quot;，内核级（NVIC）决定&quot;CPU 认不认这只手&quot;。只开一级，中断永远进不来。</li>
