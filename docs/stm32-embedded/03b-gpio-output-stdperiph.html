@@ -187,13 +187,13 @@
 <tr>
 <td><code>ODR</code></td>
 <td>输出数据</td>
-<td>16 位，对应 16 个脚当前输出电平</td>
+<td>32 位寄存器，低 16 位对应 16 个脚当前输出电平（高 16 位保留）</td>
 <td><strong>现在输出什么</strong></td>
 </tr>
 <tr>
 <td><code>IDR</code></td>
 <td>输入数据</td>
-<td>16 位，对应 16 个脚当前读到的电平</td>
+<td>32 位寄存器，低 16 位对应 16 个脚当前读到的电平（高 16 位读为 0）</td>
 <td><strong>外面是什么电平</strong></td>
 </tr>
 <tr>

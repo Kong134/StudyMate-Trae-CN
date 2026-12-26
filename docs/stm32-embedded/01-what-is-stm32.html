@@ -653,7 +653,7 @@ GPIOA-&gt;BRR  = (1U &lt;&lt; 0);        /* 拉低：BRR 写 1 */
 </ul>
 <p>调试时判断&quot;到底是没输出、还是输出被外部拉住了&quot;，就看这两个：<code>ODR</code> 位是 1 而 <code>IDR</code> 位是 0，说明引脚被外面拽住了。</p>
 
-<section class="callout note"><h3 class="callout-title">亲手验证一次</h3><p>调试器暂停后，打开 <code>Window → Show View → Memory</code>，在地址栏输入 <code>0x4001080C</code>（GPIOA 的 ODR），你会看到那 16 位二进制。执行一句 <code>GPIOA-&gt;BSRR = 1;</code> 再刷新，第 0 位从 0 变 1——<strong>&quot;操作寄存器&quot;这件事，到这里就不再是抽象概念了</strong>。</p>
+<section class="callout note"><h3 class="callout-title">亲手验证一次</h3><p>调试器暂停后，打开 <code>Window → Show View → Memory</code>，在地址栏输入 <code>0x4001080C</code>（GPIOA 的 ODR），你会看到这个 32 位寄存器的值（只有低 16 位有效，高 16 位为 0）。执行一句 <code>GPIOA-&gt;BSRR = 1;</code> 再刷新，第 0 位从 0 变 1——<strong>&quot;操作寄存器&quot;这件事，到这里就不再是抽象概念了</strong>。</p>
 </section>
 <hr>
 <h2 id="sec-7">6. 程序是怎么进芯片的</h2>

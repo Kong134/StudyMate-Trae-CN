@@ -419,7 +419,7 @@ while (1)
 }
 </code></pre>
 <p><code>GPIO_PIN_RESET</code> 就是 0，<code>GPIO_PIN_SET</code> 就是 1。别急着把 <code>s</code> 当 <code>0/1</code> 用：它是枚举 <code>GPIO_PinState</code>，编译器能帮你挡住&quot;传了个 2 进去&quot;这类错。用 <code>uint8_t</code> 也能跑，只是丢了这层保护。</p>
-<p>为什么不直接读 <code>GPIOA-&gt;IDR &amp; GPIO_PIN_0</code>：一句就能拿到位，还更快。但 <code>IDR</code> 是整个 16 位端口的值，你得自己 <code>&amp;</code>、自己判断、自己记住&quot;第 0 位对应 PA0&quot;；掩码一旦写错（写成 <code>GPIO_PIN_1</code>），读到的就是隔壁脚，现象是&quot;按下去没反应，手一靠近反而触发&quot;。HAL 包了这一层，代价是一次函数调用。</p>
+<p>为什么不直接读 <code>GPIOA-&gt;IDR &amp; GPIO_PIN_0</code>：一句就能拿到位，还更快。但 <code>IDR</code> 是 32 位寄存器、只有低 16 位对应整个端口的 16 个脚，你得自己 <code>&amp;</code>、自己判断、自己记住&quot;第 0 位对应 PA0&quot;；掩码一旦写错（写成 <code>GPIO_PIN_1</code>），读到的就是隔壁脚，现象是&quot;按下去没反应，手一靠近反而触发&quot;。HAL 包了这一层，代价是一次函数调用。</p>
 <p>哪些没写：上拉配置不在这一段，它在 <code>MX_GPIO_Init()</code> 里（<code>GPIO_InitStruct.Pull = GPIO_PULLUP</code>），由 4.1 的 CubeMX 表生成。也就是说&quot;松开读到 1&quot;不是 <code>ReadPin</code> 的功劳，是内部 40kΩ 上拉在撑着——<code>ReadPin</code> 只负责把引脚当前电平搬进变量。</p>
 <h3>4.3 非阻塞消抖</h3>
 <p>按键扫描属于外设驱动，按工程规范放 <code>Hardware/</code>；<code>main.c</code> 只负责&quot;拿到事件就办事&quot;。下面三个文件都是完整内容，可以直接照抄。</p>
