@@ -21,7 +21,7 @@
     <span class="badge">practice</span>
     <span class="badge lib">标准库</span>
     <span class="badge ghost">120 分钟</span>
-    
+    <span class="badge done">已完成</span>
   </div>
   <nav class="toc"><div class="toc-title">本页目录</div><ol><li><a href="#sec-0">这一课要解决的问题</a></li><li><a href="#sec-1">1. 一个引脚能干什么</a></li><li><a href="#sec-2">2. 为什么必须串电阻</a></li><li><a href="#sec-3">3. 第一步：先点板载 LED（一根线都不用接）</a></li><li><a href="#sec-4">4. 第二步：外接 LED 到 PB0</a></li><li><a href="#sec-5">5. Keil 里文件放哪</a></li><li><a href="#sec-6">6. 完整代码</a></li><li><a href="#sec-7">6.1 代码逐行讲：每个函数到底改了哪个寄存器</a></li><li><a href="#sec-8">7. 配错会看到什么</a></li><li><a href="#sec-9">8. 开漏到底什么时候用（先记住场景）</a></li><li><a href="#sec-10">9. 练习</a></li></ol></nav>
   <h2 id="sec-0">这一课要解决的问题</h2>
@@ -118,7 +118,7 @@
 <tr>
 <td>GPIOC</td>
 <td><code>0x4001_1000</code></td>
-<td>PC0 ~ PC15（板载 LED 在 PC13）</td>
+<td>PC13 ~ PC15（C8T6 只引出这 3 个，板载 LED 在 PC13）</td>
 </tr>
 </tbody></table>
 <p>&quot;操作引脚&quot;不是一句魔法，就是<strong>往这几个地址写数</strong>。标准库函数只是把&quot;算地址 + 置位&quot;包成了函数名。</p>

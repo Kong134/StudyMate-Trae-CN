@@ -47,7 +47,7 @@ SysTick 是 **Cortex-M3 内核自带**的定时器，不属于任何厂商的外
 | `LOAD` | 重装值。计数器从多少开始倒数 |
 | `VAL` | 当前值。每来一个时钟减 1 |
 | `CTRL` | 控制：使能、时钟源选择、中断使能 |
-| `CALIB` | 只读校准值（`TENMS`）。F103 上通常读回 0，本课不用，认识它就行 |
+| `CALIB` | 只读校准值（`TENMS`）。F103 上 `TENMS` 固定为 9000（9MHz 下 1ms），本课不用，认识它就行 |
 
 工作方式：`VAL` 从 `LOAD` 开始**递减**到 0 → 产生一次中断 → 自动重装 `LOAD` → 继续。
 
@@ -108,7 +108,7 @@ SysTick 的四个寄存器是连着的，基地址 `0xE000_E010`，在内核私�
 | `CTRL` | `0xE000_E010` | bit0 `ENABLE`、bit1 `TICKINT`、bit2 `CLKSOURCE`、bit16 `COUNTFLAG`（只读） | 开不开、要不要中断、用哪个时钟 |
 | `LOAD` | `0xE000_E014` | 只有低 24 位有效（`RELOAD`） | 从多少开始倒数 |
 | `VAL` | `0xE000_E018` | 低 24 位 | 现在数到几；**写任意值 = 清零** |
-| `CALIB` | `0xE000_E01C` | bit23:0 `TENMS`、bit30 `SKEW`、bit31 `NOREF` | 只读校准值，F103 上通常读回 0，本课不用 |
+| `CALIB` | `0xE000_E01C` | bit23:0 `TENMS`、bit30 `SKEW`、bit31 `NOREF` | 只读校准值，F103 的 `TENMS` 固定为 9000（9MHz 下 1ms），本课不用 |
 
 `CTRL` 里真正要管的就三位：
 
@@ -729,7 +729,7 @@ extern "C" {
 #include "main.h"
 
 #define KEY_SCAN_MS      10U     /* 采样周期 10ms */
-#define KEY_CONFIRM_CNT  2U      /* 连续 2 次 = 20ms 确认 */
+#define KEY_CONFIRM_CNT  2U      /* 连续 2 次（相隔 10ms）确认 */
 
 typedef enum
 {
@@ -1052,7 +1052,7 @@ void Error_Handler(void)
 
 **哪些没写**：`SysTick_Handler()` 在 `Core/Src/stm32f1xx_it.c`（内容只有 `HAL_IncTick()`），`HAL_Init()` 里的 1ms 配置也都由 CubeMX 生成；`APP_SCHED_MAX` 之外的动态增删、优先级、栈隔离都没有——那是 FreeRTOS 的活。
 
-**验收对照**：Live Expressions 里同时放 `g_beat`、`uwTick`、`GPIOA->IDR` 的第 0 位；按住按键时第 0 位变 0，按下约 20ms（两次采样确认）后 `g_beat` 归零，按住期间保持 0，松手后重新累加，而闪灯节奏完全不受影响。
+**验收对照**：Live Expressions 里同时放 `g_beat`、`uwTick`、`GPIOA->IDR` 的第 0 位；按住按键时第 0 位变 0，按下约 10~20ms（两次采样确认）后 `g_beat` 归零，按住期间保持 0，松手后重新累加，而闪灯节奏完全不受影响。
 :::
 
 ## 代码逐行讲：每个函数改了哪个寄存器
@@ -1131,7 +1131,7 @@ void HAL_IncTick(void)     { uwTick += (uint32_t)uwTickFreq; }
 - 做什么：每 1ms 让 `uwTick` 加 1。
 - 寄存器：**不需要清任何标志**。SysTick 的 `COUNTFLAG` 不用管，NVIC 的挂起位在进入异常时由硬件清掉。
 - 为什么单独一层 `HAL_IncTick`：它是 `__weak` 的，方便你在不改生成代码的前提下重写（例如顺便喂独立看门狗）。
-- 写错会怎样：把这个函数体改成空 → `uwTick` 不涨，`HAL_Delay`、本课所有任务、s8 的 20ms 消抖窗口全部失效（消抖判断变成"永远超过 20ms"，等于没消抖）。
+- 写错会怎样：把这个函数体改成空 → `uwTick` 不涨，`HAL_Delay` 死等，`Key_Scan()` 因为差值恒为 0 永远返回 `KEY_NONE`，调度器里的任务也永远不到点（全部失效）。
 
 ### 第 6 句：`SystemClock_Config()` —— 谁把 8MHz 变成 72MHz
 

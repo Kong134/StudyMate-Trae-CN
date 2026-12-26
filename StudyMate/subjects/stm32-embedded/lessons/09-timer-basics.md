@@ -856,7 +856,7 @@ HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);   /* GPIOC->BSRR = 1 << 13 
 - 做什么：上电先把 LED 置成"灭"，让初始状态由代码定死。
 - 寄存器：`GPIOC->BSRR`。
 - 为什么单独一个函数：`MX_GPIO_Init()` 里虽然也写了一次，但那属于 CubeMX 生成的内容，重新生成可能变；放在 App 层是"业务要求的初始状态"。
-- 写错会怎样：不写 → `MX_GPIO_Init()` 把 PC13 配成推挽后 ODR=0，输出低（低电平点亮），上电先亮一下再进入 1 秒闪的节奏，容易误判成"程序跑飞了"。
+- 写错会怎样：不写 → 初始电平完全由 CubeMX 里 `GPIO output level` 决定；如果选的是 Low，上电先亮一下再进入 1 秒闪的节奏，容易误判成"程序跑飞了"。
 
 ---
 

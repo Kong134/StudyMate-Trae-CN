@@ -323,7 +323,7 @@ HAL_GPIO_Init(GPIOC, &amp;GPIO_InitStruct);
 <li><strong><code>HAL_GPIO_WritePin</code> 写的是 BSRR/BRR</strong>，不是 <code>ODR |=</code>，所以不会影响同端口其他引脚。</li>
 </ol>
 <p><code>main.c</code> 的调用顺序也是固定的，顺序错了会出问题：</p>
-<pre><code class="language-c">HAL_Init();              /* 1. 复位外设、配 SysTick、设 NVIC 分组 */
+<pre><code class="language-c">HAL_Init();              /* 1. 开 Flash 预取、配 SysTick、设 NVIC 分组 */
 SystemClock_Config();    /* 2. 配 72MHz，之后才有正确的延时和串口 */
 MX_GPIO_Init();          /* 3. 配引脚（时钟已在里面开） */
 /* USER CODE BEGIN 2 */
@@ -332,7 +332,7 @@ LED_Init();              /* 4. 你的驱动 */
 <p>若把 <code>MX_GPIO_Init()</code> 写在 <code>SystemClock_Config()</code> 之前，GPIO 本身还能配（GPIO 不依赖 72MHz），但任何依赖系统时钟的初始化（串口、定时器）都会算错。</p>
 <hr>
 <h2 id="sec-8">7. 改了 <code>.ioc</code> 会怎样</h2>
-<p>CubeMX 重新生成时，会保留每个 <code>USER CODE</code> 区<strong>之间</strong>的代码，<code>main.c</code> 里至少有五处：</p>
+<p>CubeMX 重新生成时，只会保留每个 <code>USER CODE BEGIN</code> 与对应 <code>USER CODE END</code> <strong>之间</strong>的代码，<code>main.c</code> 里至少有五处：</p>
 <pre><code class="language-c">/* USER CODE BEGIN 0 */    /* USER CODE BEGIN 2 */    /* USER CODE BEGIN WHILE */
 /* 全局变量、函数原型 */    /* 初始化之后、主循环之前 */   /* while(1) 里的内容 */
 /* USER CODE END 0 */      /* USER CODE END 2 */      /* USER CODE END WHILE */

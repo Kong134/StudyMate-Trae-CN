@@ -314,7 +314,7 @@ float ADC_BSP_GetVoltage(uint8_t ch)
 <p><strong>校准（<code>RSTCAL</code> → <code>CAL</code> → 等 <code>EOCAL</code>）</strong>：ADC 内部比较器和 DAC 有制造偏差，上电后先做一次自校准，把偏移量记进内部寄存器。步骤是 <code>CR2.RSTCAL=1</code> 等它自动清零 → <code>CR2.CAL=1</code> 等 <code>SR.EOCAL=1</code>。不校准通常也能用，但如果发现<strong>所有通道都偏几十个 LSB</strong>，先补上这一步。</p>
 <p><strong><code>HAL_ADC_Start_DMA</code> 的启动顺序（这是最容易搞错的地方）</strong>：</p>
 <ol>
-<li>见 <code>CR2.ADON</code> 是否为 1，不是就先上电 ADC；</li>
+<li>先看 <code>CR2.ADON</code> 是否为 1，不是就先上电 ADC；</li>
 <li>调 <code>HAL_DMA_Start_IT(&amp;hdma_adc1, (uint32_t)&amp;hadc1.Instance-&gt;DR, (uint32_t)buf, 次数)</code>：把 <code>CPAR</code> 设成 <code>DR</code> 地址、<code>CMAR</code> 设成数组地址、<code>CNDTR</code> 设成 2，然后 <code>CCR.EN = 1</code>；</li>
 <li>把 <code>ADC1-&gt;CR2</code> 的 <code>DMA</code> 位置 1；</li>
 <li>最后写 <code>CR2.SWSTART</code>（或置 <code>EXTTRIG</code> 后由外部触发）真正开始转换。</li>

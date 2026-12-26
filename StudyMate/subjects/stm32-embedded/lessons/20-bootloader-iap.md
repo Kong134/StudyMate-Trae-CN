@@ -1994,15 +1994,15 @@ SCB->AIRCR = (0x5FAU << 16) | SCB_AIRCR_SYSRESETREQ_Msk;   /* 写 0x05FA0004 */
 - 为什么不用 `HAL_NVIC_SystemReset` 之外的办法：跳回 `main` 不会重置外设和时钟，软复位才是"真的重新上电"。
 - 写错会怎样：忘了 `0x5FA` 密钥 → 复位请求被硬件忽略，现象是"发了 upgrade 但没重启，Bootloader 也没进升级"。
 
-### 第 11 句：`App_UpgradeTick()` 的 10ms 轮询
+### 第 11 句：`App_UpgradeTick()` 的 1ms 轮询
 
 ```c
-if (HAL_UART_Receive(&huart1, &c, 1U, 10U) != HAL_OK) { return; }
+if (HAL_UART_Receive(&huart1, &c, 1U, 1U) != HAL_OK) { return; }
 ```
 
-- 做什么：每圈最多花 10ms 看有没有一个字节，没有就返回，不阻塞业务。
+- 做什么：每圈最多花 1ms 看有没有一个字节，没有就返回，不阻塞业务。
 - 寄存器：`USART1->SR` 的 `RXNE`、`USART1->DR`。
-- 为什么 App 用轮询、Bootloader 用阻塞：App 还要跑采集/显示，不能老花 10ms 以上；Bootloader 在升级模式下只干这一件事。
+- 为什么超时只给 1ms、而且中间不能加 `HAL_Delay(10)`：115200 下 87µs 就来一个字节，超时给 10ms 或每圈再睡 10ms，`upgrade` 这几个字节会整串丢掉；Bootloader 在升级模式下只干这一件事，用阻塞收包没关系。
 - 写错会怎样：App 里也开了 `RXNEIE` → 中断和轮询抢同一个 `DR`，字节随机丢，现象是"命令时灵时不灵"。
 
 ---

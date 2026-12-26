@@ -532,8 +532,8 @@ void MX_GPIO_Init(void)
   /* ① 先开 GPIOC 的时钟——顺序不是仪式，是必须 */
   __HAL_RCC_GPIOC_CLK_ENABLE();
 
-  /* ② 先把 PC13 置高（灭灯），避免初始化过程中灯闪一下 */
-  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
+  /* ② 先按你选的电平写一次 ODR（这里选的是 Low，所以写 RESET＝亮） */
+  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_RESET);
 
   /* ③ 选引脚、定模式 */
   GPIO_InitStruct.Pin   = GPIO_PIN_13;             /* PC13 */
@@ -565,7 +565,7 @@ STM32 为了省电，所有外设默认**时钟是关断的**。时钟关着的�
 **排查口诀**：外设没反应，先查三件事——时钟开了吗？引脚复用对吗？模式配对吗？
 :::
 
-第 ② 行 `WritePin(..., GPIO_PIN_SET)` 是把 PC13 先置**高**（灭灯）。注意这和我们在 CubeMX 里选的 `Low` 有出入——CubeMX 生成的顺序是"先按你选的电平写一次，再跑 `HAL_GPIO_Init`"。不同版本生成顺序略有差异，只要最终状态符合预期就行，不必纠结。
+第 ② 行是 CubeMX 按你在 3.5 里选的 `GPIO output level` 生成的：选 **Low** 就写 `GPIO_PIN_RESET`（上电即亮），选 **High** 就写 `GPIO_PIN_SET`（上电先灭）。它总是"先写 ODR、再跑 `HAL_GPIO_Init`"，所以最终电平一定等于你配置的值；如果你看到的是 SET，回去检查一下配置是不是选成了 High。
 
 为什么不能把 ① 挪到后面：`HAL_GPIO_Init()` 最后是往 `GPIOC->CRH` 写值。GPIOC 时钟没开时，这几次写会被总线**直接丢弃，不报错**。挪错的后果就是"编译过、下载成功、灯永远不亮"，和第 6 节排障表里那条"烧写成功但灯不亮"长得一模一样。
 
@@ -680,7 +680,7 @@ CubeMX 重新生成代码时，会**整体重写** `main.c`，只保留 `/* USER
 | `SystemClock_Config()` → `HAL_RCC_ClockConfig()` | 写分频、写 Flash 等待、切 SW、等 SWS、重配 SysTick | `RCC->CFGR`、`FLASH->ACR`、`SysTick` |
 | `MX_GPIO_Init()` → `__HAL_RCC_GPIOC_CLK_ENABLE()` | APB2ENR 的 bit4 置 1 | `RCC->APB2ENR` |
 | `MX_GPIO_Init()` → `HAL_GPIO_Init(GPIOC, &s)` | 算 PC13 在 CRH 的 bit20~23，写 `0b0010` | `GPIOC->CRH` |
-| `MX_GPIO_Init()` → `HAL_GPIO_WritePin(..., SET)` | BSRR 低 16 位写 bit13 | `GPIOC->BSRR` |
+| `MX_GPIO_Init()` → `HAL_GPIO_WritePin(..., RESET)` | BSRR 高 16 位写 bit13 | `GPIOC->BSRR` |
 | `HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13)` | 读 ODR，一次写 BSRR 完成翻转 | `GPIOC->ODR`、`GPIOC->BSRR` |
 | `HAL_Delay(500)` / `HAL_GetTick()` | 忙等 / 读取 `uwTick` | SysTick（`0xE000_E010`） |
 | `Error_Handler()` | 关总中断后死循环 | `PRIMASK`（内核寄存器，不属于 SCB） |
@@ -997,7 +997,7 @@ void App_Led_Task(void);              /* 主循环反复调用，跑完一轮约
 **文件：`Core/Src/gpio.c`**
 
 ```c
-/* Core/Src/gpio.c —— CubeMX 按"PC13 = GPIO_Output、Low、Push Pull、Low speed"生成 */
+/* Core/Src/gpio.c —— CubeMX 按"PC13 = GPIO_Output、High、Push Pull、Low speed"生成 */
 #include "gpio.h"
 
 void MX_GPIO_Init(void)

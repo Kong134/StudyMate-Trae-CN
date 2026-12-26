@@ -735,7 +735,7 @@ void Error_Handler(void)
 <section class="callout warn"><h3 class="callout-title">更阴险的一种：没有 Error_Handler 的工程</h3><p>有些旧工程（或者你自己写的）没检查返回值。HSE 起振失败时 <code>HAL_RCC_OscConfig()</code> 返回 <code>HAL_TIMEOUT</code>，但程序继续往下调 <code>HAL_RCC_ClockConfig()</code>：它会等 <code>SWS</code> 切到 PLL，等不到再超时返回——<strong>SYSCLK 最终仍停在 HSI 8MHz</strong>（<code>SystemCoreClock</code> 也不会被更新，仍是 8000000）。</p>
 <p>现象：CPU、定时器、延时全部慢 9 倍（定时 1 秒实际 9 秒）。串口波特率由 <code>MX_USART1_UART_Init()</code> 按实际 PCLK2 现算，可能反而正常，但 CPU 处理慢了容易丢数据。不同 HAL 版本下分频寄存器的最终状态可能有差异，不要依赖这种&quot;悄悄回落&quot;。</p>
 <p><strong>排查方法</strong>：调试器里看 <code>SystemCoreClock</code> 变量。正常是 <code>72000000</code>，如果是 <code>8000000</code>，就是 HSE 没起来。</p>
-<p>这个坑参考视频里作者亲身遇到过：他画的板子晶振两脚焊短路，定时器定 1 秒实际 10 秒。</p>
+<p>这个坑参考视频里作者亲身遇到过：他画的板子晶振两脚焊短路，定时器定 1 秒实际 9 秒。</p>
 </section>
 <hr>
 <h2 id="sec-8">7. 想改主频怎么办</h2>

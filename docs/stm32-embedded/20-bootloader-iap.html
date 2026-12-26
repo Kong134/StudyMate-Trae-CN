@@ -2094,13 +2094,13 @@ __enable_irq();                                         /* CPSIE i */
 <li>为什么不用 <code>HAL_NVIC_SystemReset</code> 之外的办法：跳回 <code>main</code> 不会重置外设和时钟，软复位才是&quot;真的重新上电&quot;。</li>
 <li>写错会怎样：忘了 <code>0x5FA</code> 密钥 → 复位请求被硬件忽略，现象是&quot;发了 upgrade 但没重启，Bootloader 也没进升级&quot;。</li>
 </ul>
-<h3>第 11 句：<code>App_UpgradeTick()</code> 的 10ms 轮询</h3>
-<pre><code class="language-c">if (HAL_UART_Receive(&amp;huart1, &amp;c, 1U, 10U) != HAL_OK) { return; }
+<h3>第 11 句：<code>App_UpgradeTick()</code> 的 1ms 轮询</h3>
+<pre><code class="language-c">if (HAL_UART_Receive(&amp;huart1, &amp;c, 1U, 1U) != HAL_OK) { return; }
 </code></pre>
 <ul>
-<li>做什么：每圈最多花 10ms 看有没有一个字节，没有就返回，不阻塞业务。</li>
+<li>做什么：每圈最多花 1ms 看有没有一个字节，没有就返回，不阻塞业务。</li>
 <li>寄存器：<code>USART1-&gt;SR</code> 的 <code>RXNE</code>、<code>USART1-&gt;DR</code>。</li>
-<li>为什么 App 用轮询、Bootloader 用阻塞：App 还要跑采集/显示，不能老花 10ms 以上；Bootloader 在升级模式下只干这一件事。</li>
+<li>为什么超时只给 1ms、而且中间不能加 <code>HAL_Delay(10)</code>：115200 下 87µs 就来一个字节，超时给 10ms 或每圈再睡 10ms，<code>upgrade</code> 这几个字节会整串丢掉；Bootloader 在升级模式下只干这一件事，用阻塞收包没关系。</li>
 <li>写错会怎样：App 里也开了 <code>RXNEIE</code> → 中断和轮询抢同一个 <code>DR</code>，字节随机丢，现象是&quot;命令时灵时不灵&quot;。</li>
 </ul>
 <hr>

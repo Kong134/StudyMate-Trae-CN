@@ -270,7 +270,7 @@ uint32_t App_BitField(uint32_t reg, uint32_t val)
 <h3>3.1 上电到 main 发生了什么</h3>
 <ol>
 <li>复位，CPU 从 <strong>0x08000000</strong> 读<strong>初始 MSP</strong>（栈顶地址），从 <strong>0x08000004</strong> 读<strong>复位向量</strong>（Reset_Handler 地址）。</li>
-<li><code>Reset_Handler</code> 调用 <code>SystemInit()</code>：配时钟（HSE→PLL→72MHz）。</li>
+<li><code>Reset_Handler</code> 调用 <code>SystemInit()</code>：设向量表、复位 RCC（标准库模板里顺带把时钟配到 HSE→PLL→72MHz；CubeMX 的 HAL 工程只复位到 HSI，72MHz 由 <code>main()</code> 里的 <code>SystemClock_Config()</code> 配）。</li>
 <li>把 <code>.data</code> 段从 Flash 拷贝到 RAM，把 <code>.bss</code> 段清零。</li>
 <li>调用 <code>__libc_init_array()</code>（C++ 全局构造、<code>__attribute__((constructor))</code>）。</li>
 <li>进入 <code>main()</code>。</li>
@@ -494,7 +494,7 @@ LED_BSRR = (1U &lt;&lt; 5);      /* 没有 volatile，-O2 可能把两次相同�
 <td>同上</td>
 </tr>
 </tbody></table>
-<p><code>Reset_Handler</code> 干四件事：<code>SystemInit()</code>（设 <code>SCB-&gt;VTOR</code>、配时钟）→ 把 <code>.data</code> 的初值从 Flash（<code>_sidata</code>）拷到 RAM（<code>_sdata</code><del><code>_edata</code>）→ 把 <code>.bss</code>（<code>_sbss</code></del><code>_ebss</code>）清零 → <code>__libc_init_array()</code> → <code>main()</code>。</p>
+<p><code>Reset_Handler</code> 干四件事：<code>SystemInit()</code>（设 <code>SCB-&gt;VTOR</code>、复位 RCC；标准库模板还会把主频配到 72MHz，HAL 工程则由 <code>main()</code> 里的 <code>SystemClock_Config()</code> 配）→ 把 <code>.data</code> 的初值从 Flash（<code>_sidata</code>）拷到 RAM（<code>_sdata</code><del><code>_edata</code>）→ 把 <code>.bss</code>（<code>_sbss</code></del><code>_ebss</code>）清零 → <code>__libc_init_array()</code> → <code>main()</code>。</p>
 <p>F1 上 <code>0x00000000</code> 是被<strong>别名</strong>到启动区域的：<code>BOOT0=0</code> 时别名到 Flash，所以&quot;从 0x08000000 启动&quot;和&quot;从 0 启动&quot;其实是同一块存储。</p>
 <hr>
 <h2 id="sec-4">4. 通信与外设：一张对比表打天下</h2>

@@ -2224,7 +2224,7 @@ void EXTI1_IRQHandler(void)
 </tr>
 </tbody></table>
 <h3>第 1 句：<code>HAL_Init()</code></h3>
-<pre><code class="language-c">HAL_Init();   /* 内部：HAL_NVIC_SetPriorityGrouping + HAL_InitTick(1ms, 优先级 0) */
+<pre><code class="language-c">HAL_Init();   /* 内部：HAL_NVIC_SetPriorityGrouping + HAL_InitTick(1ms, 优先级 15) */
 </code></pre>
 <ul>
 <li>做什么：设中断优先级分组、启动 <code>SysTick</code> 做 1ms 时基。</li>
@@ -2246,7 +2246,7 @@ EXTI-&gt;FTSR |= 0x1U;                       /* 下降沿触发 */
 <li>做什么：8 个引脚各写 4 位；按键那条线再配 AFIO 映射和 EXTI 边沿。</li>
 <li>寄存器：<code>GPIOx-&gt;CRL/CRH</code>、<code>GPIOB-&gt;ODR</code>、<code>AFIO-&gt;EXTICR[0]</code>、<code>EXTI-&gt;IMR/FTSR</code>。</li>
 <li>为什么上拉要靠 <code>ODR</code>：F1 没有独立的上/下拉寄存器，输入模式下 <code>ODR</code> 那一位当&quot;接上拉还是下拉&quot;的开关。</li>
-<li>写错会怎样：<code>EXTICR</code> 写成 0 → EXTI0 指向 PA0（PA0 是 ADC 脚），写成 <code>0x3</code> → 指向不存在的 PD0，按键都完全没反应；<code>FTSR</code> 没置 → 只有松开时进中断，消抖逻辑全乱。</li>
+<li>写错会怎样：<code>EXTICR</code> 写成 0 → EXTI0 指向 PA0（PA0 是 ADC 脚），写成 <code>0x3</code> → 指向 PD0（48 脚封装上 PD0 接晶振，不是按键），按键都完全没反应；<code>FTSR</code> 没置 → 只有松开时进中断，消抖逻辑全乱。</li>
 </ul>
 <h3>第 3 句：<code>BSP_AdcInit()</code> → <code>HAL_ADCEx_Calibration_Start(&amp;hadc1)</code></h3>
 <pre><code class="language-c">ADC1-&gt;CR2 |= ADC_CR2_RSTCAL;               /* 复位校准寄存器 */

@@ -260,7 +260,7 @@ Keil 的 Group 只是**工程窗口里的分类**，跟磁盘目录没有绑定�
 - 选中 `Library` 组 → 加 3 个**源文件**：`stm32f10x_gpio.c`、`stm32f10x_rcc.c`、`misc.c`（第 2 课只用这三个就够）；
 - `User` 组加 `main.c`、`stm32f10x_it.c`；`System` 组加 `delay.c`；`Hardware` 组加 `led.c`；
 - `App` 组先空着，第 3 课建 `blink.c` 时再挂进去；
-- **`.h` 文件和 `.c` 一样都不挂进组**——注意：`.h` 不挂，`.c` 必须挂。编译器靠 Include Paths 找 `.h`，第 4 节配；
+- **`.h` 文件不挂进组，`.c` 必须挂**——编译器靠 Include Paths 找 `.h`，第 4 节配；
 - OK。
 
 ::: warn 为什么只加 3 个而不是"6 个全加"

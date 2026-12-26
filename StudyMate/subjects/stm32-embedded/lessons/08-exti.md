@@ -934,7 +934,7 @@ if (now - s_blink_tick >= 100U) { s_blink_tick = now; HAL_GPIO_TogglePin(GPIOC, 
 - 调用链：硬件 → 向量表 → `EXTI0_IRQHandler` → `HAL_GPIO_EXTI_IRQHandler`（清标志）→ `HAL_GPIO_EXTI_Callback`（你的代码）。
 - **挂起位必须清**，HAL 已代劳；不清会导致中断风暴。
 - 按键接 GND 配 `Pull-up` + 下降沿；接 3.3V 配 `Pull-down` + 上升沿。配反了永不触发。
-- ISR 里**不能**用 `HAL_Delay`（优先级低于 SysTick 会死锁），只置标志。
+- ISR 里**不能**用 `HAL_Delay`（EXTI 抢占级 2 比 SysTick 的 15 高，SysTick 抢不进来会死锁），只置标志。
 - 消抖用"时间戳窗口"，窗口要大于最大抖动时间（一般 20ms）。
 - 按键实际项目多用轮询，中断留给"丢了就麻烦"的信号。
 - 工程结构：回调与消抖在 `Hardware/Src/key.c`，业务在 `App/Src/app_main.c`，`main.c` 只留着初始化和 `App_Task()`。

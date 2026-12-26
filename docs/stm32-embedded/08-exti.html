@@ -1059,7 +1059,7 @@ s_event = 1;                                    /* 一个字节的写操作，�
 <li>调用链：硬件 → 向量表 → <code>EXTI0_IRQHandler</code> → <code>HAL_GPIO_EXTI_IRQHandler</code>（清标志）→ <code>HAL_GPIO_EXTI_Callback</code>（你的代码）。</li>
 <li><strong>挂起位必须清</strong>，HAL 已代劳；不清会导致中断风暴。</li>
 <li>按键接 GND 配 <code>Pull-up</code> + 下降沿；接 3.3V 配 <code>Pull-down</code> + 上升沿。配反了永不触发。</li>
-<li>ISR 里<strong>不能</strong>用 <code>HAL_Delay</code>（优先级低于 SysTick 会死锁），只置标志。</li>
+<li>ISR 里<strong>不能</strong>用 <code>HAL_Delay</code>（EXTI 抢占级 2 比 SysTick 的 15 高，SysTick 抢不进来会死锁），只置标志。</li>
 <li>消抖用&quot;时间戳窗口&quot;，窗口要大于最大抖动时间（一般 20ms）。</li>
 <li>按键实际项目多用轮询，中断留给&quot;丢了就麻烦&quot;的信号。</li>
 <li>工程结构：回调与消抖在 <code>Hardware/Src/key.c</code>，业务在 <code>App/Src/app_main.c</code>，<code>main.c</code> 只留着初始化和 <code>App_Task()</code>。</li>

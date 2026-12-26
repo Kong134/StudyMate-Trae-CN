@@ -1065,7 +1065,7 @@ DWT-&gt;CTRL  |= DWT_CTRL_CYCCNTENA_Msk;             /* 0xE000_1000 的 bit0：�
 <ul>
 <li>做什么：启用 DWT 的 32 位周期计数器，每来一个 <code>HCLK</code> 加 1。</li>
 <li>寄存器：<code>CoreDebug-&gt;DEMCR</code>、<code>DWT-&gt;CYCCNT</code>、<code>DWT-&gt;CTRL</code>——全是内核私有寄存器，<strong>不需要开任何 RCC 时钟</strong>。</li>
-<li>为什么必须放在 <code>SystemClock_Config()</code> 之后：<code>CYCCNT</code> 每来一个 <code>HCLK</code> 加 1，而主频是由 <code>SystemClock_Config()</code> 定的（72MHz）；先把时钟配好再读，周期数换算成时间才对得上。这事和调试单元、<code>HAL_Init()</code> 无关——SWD 的 PA13/PA14 复位后默认就是调试功能，用户不需要配置；<code>HAL_Init()</code> 只做外设复位、SysTick 时基和 NVIC 优先级分组，<strong>不改系统主频</strong>。</li>
+<li>为什么必须放在 <code>SystemClock_Config()</code> 之后：<code>CYCCNT</code> 每来一个 <code>HCLK</code> 加 1，而主频是由 <code>SystemClock_Config()</code> 定的（72MHz）；先把时钟配好再读，周期数换算成时间才对得上。这事和调试单元、<code>HAL_Init()</code> 无关——SWD 的 PA13/PA14 复位后默认就是调试功能，用户不需要配置；<code>HAL_Init()</code> 只开 Flash 预取、配 SysTick 时基和 NVIC 优先级分组，<strong>不改系统主频</strong>。</li>
 <li>写错会怎样：只写 <code>DWT-&gt;CTRL</code> 忘了 <code>DEMCR</code> → <code>CYCCNT</code> 恒为 0，算出来的延迟永远是 0，看着像&quot;中断零延迟&quot;。</li>
 </ul>
 <h3>第 6 句：<code>Latency_Trigger()</code></h3>

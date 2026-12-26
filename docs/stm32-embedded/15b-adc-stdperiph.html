@@ -799,7 +799,7 @@ GPIO_Init(GPIOA, &amp;GPIO_InitStructure);
 <ul>
 <li>结构体本身<strong>不碰硬件</strong>，它只是一张清单，真正写寄存器的是 <code>ADC_Init</code>。</li>
 <li><code>DISABLE</code> 就是 0，所以 <code>ScanConvMode</code>/<code>ContinuousConvMode</code> 这两行其实是&quot;保证对应位是 0&quot;，不是&quot;打开什么&quot;。</li>
-<li><code>ADC_NbrOfChannel = 1</code> 写成 0 会怎样：<code>L</code> 字段表示&quot;序列长度 − 1&quot;，写 0 才是 1 个；如果误写成别的值，序列会多转几个&quot;通道 0&quot;，看起来读数正常但周期变长。</li>
+<li><code>ADC_NbrOfChannel = 1</code> 写成 0 会怎样：<code>L</code> 字段表示&quot;序列长度 − 1&quot;，库会把 0 减 1 再写进去（下溢成 15），序列长度变成 16 个转换；序列里没配的位默认是通道 0，看起来读数正常，但每次转换其实多转了好几遍。</li>
 </ul>
 <h3>第 4~6 句：<code>ADC_Cmd</code> 和两步校准</h3>
 <pre><code class="language-c">ADC_Cmd(ADC1, ENABLE);                    /* CR2.bit0  ADON = 1  */

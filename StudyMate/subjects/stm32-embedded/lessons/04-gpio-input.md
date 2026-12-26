@@ -524,7 +524,7 @@ extern "C" {
 #include "main.h"
 
 #define KEY_SCAN_MS      10U     /* 采样周期 10ms */
-#define KEY_CONFIRM_CNT  2U      /* 连续 2 次 = 20ms 确认 */
+#define KEY_CONFIRM_CNT  2U      /* 连续 2 次（相隔 10ms）确认 */
 #define KEY_LONG_MS      1000U   /* 按住 ≥1000ms 算长按（产品手感参数，可调） */
 
 typedef enum
@@ -569,7 +569,7 @@ KeyEvent Key_Scan(void)
 
   if (raw != key_state)
   {
-    if (++stable_cnt >= KEY_CONFIRM_CNT)      /* 20ms 确认 */
+    if (++stable_cnt >= KEY_CONFIRM_CNT)      /* 连续 2 次确认（相隔 10ms） */
     {
       key_state = raw;
       stable_cnt = 0;
@@ -882,7 +882,7 @@ extern "C" {
 #include "main.h"
 
 #define KEY_SCAN_MS      10U     /* 采样周期 10ms */
-#define KEY_CONFIRM_CNT  2U      /* 连续 2 次 = 20ms 确认 */
+#define KEY_CONFIRM_CNT  2U      /* 连续 2 次（相隔 10ms）确认 */
 #define KEY_LONG_MS      1000U   /* 按住 ≥1000ms 算长按 */
 
 typedef enum
@@ -1191,7 +1191,7 @@ void Error_Handler(void)
 :::
 
 ::: exercise 练习 2：抖动到底多久
-某按键数据手册写"bounce time ≤ 5ms"。如果用 10ms 采样、连续 2 次确认（20ms）消抖，最小能可靠识别多长的按键？如果人快速点按，最短间隔 50ms 会不会漏掉？
+某按键数据手册写"bounce time ≤ 5ms"。如果用 10ms 采样、连续 2 次确认（相隔 10ms）消抖，最小能可靠识别多长的按键？如果人快速点按，最短间隔 50ms 会不会漏掉？
 ::: answer
 **能识别的最短按下时间**：需要相隔 10ms 的 2 次采样都读到低。第一次采样可能在按下后 0~10ms 内，第二次在 10ms 后，所以按下持续约 **10ms** 就能被确认（从按下到确认的延迟是 10~20ms）。要保证盖住 20ms 的抖动，需要连续 3 次（稳定 20ms）或加大采样周期。
 

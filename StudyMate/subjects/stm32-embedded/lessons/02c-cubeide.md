@@ -177,7 +177,7 @@ HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
 `main.c` 的调用顺序也是固定的，顺序错了会出问题：
 
 ```c
-HAL_Init();              /* 1. 复位外设、配 SysTick、设 NVIC 分组 */
+HAL_Init();              /* 1. 开 Flash 预取、配 SysTick、设 NVIC 分组 */
 SystemClock_Config();    /* 2. 配 72MHz，之后才有正确的延时和串口 */
 MX_GPIO_Init();          /* 3. 配引脚（时钟已在里面开） */
 /* USER CODE BEGIN 2 */
@@ -190,7 +190,7 @@ LED_Init();              /* 4. 你的驱动 */
 
 ## 7. 改了 `.ioc` 会怎样
 
-CubeMX 重新生成时，会保留每个 `USER CODE` 区**之间**的代码，`main.c` 里至少有五处：
+CubeMX 重新生成时，只会保留每个 `USER CODE BEGIN` 与对应 `USER CODE END` **之间**的代码，`main.c` 里至少有五处：
 
 ```c
 /* USER CODE BEGIN 0 */    /* USER CODE BEGIN 2 */    /* USER CODE BEGIN WHILE */

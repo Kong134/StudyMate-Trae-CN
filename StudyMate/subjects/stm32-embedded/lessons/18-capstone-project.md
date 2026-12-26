@@ -1863,7 +1863,7 @@ void EXTI1_IRQHandler(void)
 ### 第 1 句：`HAL_Init()`
 
 ```c
-HAL_Init();   /* 内部：HAL_NVIC_SetPriorityGrouping + HAL_InitTick(1ms, 优先级 0) */
+HAL_Init();   /* 内部：HAL_NVIC_SetPriorityGrouping + HAL_InitTick(1ms, 优先级 15) */
 ```
 
 - 做什么：设中断优先级分组、启动 `SysTick` 做 1ms 时基。
@@ -1887,7 +1887,7 @@ EXTI->FTSR |= 0x1U;                       /* 下降沿触发 */
 - 做什么：8 个引脚各写 4 位；按键那条线再配 AFIO 映射和 EXTI 边沿。
 - 寄存器：`GPIOx->CRL/CRH`、`GPIOB->ODR`、`AFIO->EXTICR[0]`、`EXTI->IMR/FTSR`。
 - 为什么上拉要靠 `ODR`：F1 没有独立的上/下拉寄存器，输入模式下 `ODR` 那一位当"接上拉还是下拉"的开关。
-- 写错会怎样：`EXTICR` 写成 0 → EXTI0 指向 PA0（PA0 是 ADC 脚），写成 `0x3` → 指向不存在的 PD0，按键都完全没反应；`FTSR` 没置 → 只有松开时进中断，消抖逻辑全乱。
+- 写错会怎样：`EXTICR` 写成 0 → EXTI0 指向 PA0（PA0 是 ADC 脚），写成 `0x3` → 指向 PD0（48 脚封装上 PD0 接晶振，不是按键），按键都完全没反应；`FTSR` 没置 → 只有松开时进中断，消抖逻辑全乱。
 
 ### 第 3 句：`BSP_AdcInit()` → `HAL_ADCEx_Calibration_Start(&hadc1)`
 

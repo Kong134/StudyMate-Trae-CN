@@ -425,7 +425,7 @@ int main(void)
 - **为什么先配时钟再初始化串口？** 波特率是用当前主频算出来的。先开串口、后改主频，波特率就错了，现象是"能打印但全是乱码"。
 - **为什么配 PLL 之前先设 Flash 等待周期？** 72MHz 下 Flash 来不及一个周期读一次。先设好再提频，顺序反了会在切换瞬间取指失败。
 - **为什么 HSE 失败就返回、不继续切 PLL？** PLL 的输入必须是稳定时钟。HSE 没起来还切 PLL，芯片会停在异常状态，连串口都打不出来。返回错误、留在 HSI，你还能打印提示。
-- **为什么最后要 `SystemCoreClockUpdate()`？** `SystemCoreClock` 是库里的全局变量，串口、延时都读它。改了时钟不更新，库还以为你是 8MHz。
+- **为什么最后要 `SystemCoreClockUpdate()`？** `SystemCoreClock` 是库里的全局变量，`SysTick_Config()`、延时等函数读它（`USART_Init()` 例外，它自己从 `RCC->CFGR` 现场算 PCLK）。改了时钟不更新，库还以为你是 8MHz。
 :::
 
 ---

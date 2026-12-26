@@ -73,7 +73,7 @@
 </tr>
 <tr>
 <td><code>CALIB</code></td>
-<td>只读校准值（<code>TENMS</code>）。F103 上通常读回 0，本课不用，认识它就行</td>
+<td>只读校准值（<code>TENMS</code>）。F103 上 <code>TENMS</code> 固定为 9000（9MHz 下 1ms），本课不用，认识它就行</td>
 </tr>
 </tbody></table>
 <p>工作方式：<code>VAL</code> 从 <code>LOAD</code> 开始<strong>递减</strong>到 0 → 产生一次中断 → 自动重装 <code>LOAD</code> → 继续。</p>
@@ -154,7 +154,7 @@
 <td><code>CALIB</code></td>
 <td><code>0xE000_E01C</code></td>
 <td>bit23:0 <code>TENMS</code>、bit30 <code>SKEW</code>、bit31 <code>NOREF</code></td>
-<td>只读校准值，F103 上通常读回 0，本课不用</td>
+<td>只读校准值，F103 的 <code>TENMS</code> 固定为 9000（9MHz 下 1ms），本课不用</td>
 </tr>
 </tbody></table>
 <p><code>CTRL</code> 里真正要管的就三位：</p>
@@ -771,7 +771,7 @@ extern &quot;C&quot; {
 #include &quot;main.h&quot;
 
 #define KEY_SCAN_MS      10U     /* 采样周期 10ms */
-#define KEY_CONFIRM_CNT  2U      /* 连续 2 次 = 20ms 确认 */
+#define KEY_CONFIRM_CNT  2U      /* 连续 2 次（相隔 10ms）确认 */
 
 typedef enum
 {
@@ -1066,7 +1066,7 @@ void Error_Handler(void)
 <p><strong>为什么 <code>g_beat</code> 用 <code>volatile</code></strong>：它在 <code>app_tasks.c</code> 的定时逻辑里改、在调试器/Live Expressions 里读，编译器不能把它优化进寄存器，否则你看到的永远是旧值。</p>
 <p><strong>为什么短按清零放在 <code>Task_Key</code> 里</strong>：<code>Key_Scan()</code> 只报告&quot;发生了按下&quot;，&quot;按下要干什么&quot;是业务，属于 <code>app_tasks.c</code>。以后加&quot;长按重置所有状态&quot;，只改这一个函数。</p>
 <p><strong>哪些没写</strong>：<code>SysTick_Handler()</code> 在 <code>Core/Src/stm32f1xx_it.c</code>（内容只有 <code>HAL_IncTick()</code>），<code>HAL_Init()</code> 里的 1ms 配置也都由 CubeMX 生成；<code>APP_SCHED_MAX</code> 之外的动态增删、优先级、栈隔离都没有——那是 FreeRTOS 的活。</p>
-<p><strong>验收对照</strong>：Live Expressions 里同时放 <code>g_beat</code>、<code>uwTick</code>、<code>GPIOA-&gt;IDR</code> 的第 0 位；按住按键时第 0 位变 0，按下约 20ms（两次采样确认）后 <code>g_beat</code> 归零，按住期间保持 0，松手后重新累加，而闪灯节奏完全不受影响。</p>
+<p><strong>验收对照</strong>：Live Expressions 里同时放 <code>g_beat</code>、<code>uwTick</code>、<code>GPIOA-&gt;IDR</code> 的第 0 位；按住按键时第 0 位变 0，按下约 10~20ms（两次采样确认）后 <code>g_beat</code> 归零，按住期间保持 0，松手后重新累加，而闪灯节奏完全不受影响。</p>
 </section>
 <h2 id="sec-7">代码逐行讲：每个函数改了哪个寄存器</h2>
 <p>先看总表（顺序就是上电后实际执行的顺序），再逐条拆：</p>
@@ -1182,7 +1182,7 @@ void HAL_IncTick(void)     { uwTick += (uint32_t)uwTickFreq; }
 <li>做什么：每 1ms 让 <code>uwTick</code> 加 1。</li>
 <li>寄存器：<strong>不需要清任何标志</strong>。SysTick 的 <code>COUNTFLAG</code> 不用管，NVIC 的挂起位在进入异常时由硬件清掉。</li>
 <li>为什么单独一层 <code>HAL_IncTick</code>：它是 <code>__weak</code> 的，方便你在不改生成代码的前提下重写（例如顺便喂独立看门狗）。</li>
-<li>写错会怎样：把这个函数体改成空 → <code>uwTick</code> 不涨，<code>HAL_Delay</code>、本课所有任务、s8 的 20ms 消抖窗口全部失效（消抖判断变成&quot;永远超过 20ms&quot;，等于没消抖）。</li>
+<li>写错会怎样：把这个函数体改成空 → <code>uwTick</code> 不涨，<code>HAL_Delay</code> 死等，<code>Key_Scan()</code> 因为差值恒为 0 永远返回 <code>KEY_NONE</code>，调度器里的任务也永远不到点（全部失效）。</li>
 </ul>
 <h3>第 6 句：<code>SystemClock_Config()</code> —— 谁把 8MHz 变成 72MHz</h3>
 <table>

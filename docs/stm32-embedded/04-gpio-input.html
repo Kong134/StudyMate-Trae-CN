@@ -599,7 +599,7 @@ extern &quot;C&quot; {
 #include &quot;main.h&quot;
 
 #define KEY_SCAN_MS      10U     /* 采样周期 10ms */
-#define KEY_CONFIRM_CNT  2U      /* 连续 2 次 = 20ms 确认 */
+#define KEY_CONFIRM_CNT  2U      /* 连续 2 次（相隔 10ms）确认 */
 #define KEY_LONG_MS      1000U   /* 按住 ≥1000ms 算长按（产品手感参数，可调） */
 
 typedef enum
@@ -641,7 +641,7 @@ KeyEvent Key_Scan(void)
 
   if (raw != key_state)
   {
-    if (++stable_cnt &gt;= KEY_CONFIRM_CNT)      /* 20ms 确认 */
+    if (++stable_cnt &gt;= KEY_CONFIRM_CNT)      /* 连续 2 次确认（相隔 10ms） */
     {
       key_state = raw;
       stable_cnt = 0;
@@ -983,7 +983,7 @@ extern &quot;C&quot; {
 #include &quot;main.h&quot;
 
 #define KEY_SCAN_MS      10U     /* 采样周期 10ms */
-#define KEY_CONFIRM_CNT  2U      /* 连续 2 次 = 20ms 确认 */
+#define KEY_CONFIRM_CNT  2U      /* 连续 2 次（相隔 10ms）确认 */
 #define KEY_LONG_MS      1000U   /* 按住 ≥1000ms 算长按 */
 
 typedef enum
@@ -1268,7 +1268,7 @@ void Error_Handler(void)
 <p><strong>通用规则</strong>：上拉配&quot;另一端接地&quot;，下拉配&quot;另一端接电源&quot;。配对错了，电平永远不变。</p>
 </div></details></section>
 
-<section class="callout exercise"><h3 class="callout-title">练习 2：抖动到底多久</h3><p>某按键数据手册写&quot;bounce time ≤ 5ms&quot;。如果用 10ms 采样、连续 2 次确认（20ms）消抖，最小能可靠识别多长的按键？如果人快速点按，最短间隔 50ms 会不会漏掉？</p>
+<section class="callout exercise"><h3 class="callout-title">练习 2：抖动到底多久</h3><p>某按键数据手册写&quot;bounce time ≤ 5ms&quot;。如果用 10ms 采样、连续 2 次确认（相隔 10ms）消抖，最小能可靠识别多长的按键？如果人快速点按，最短间隔 50ms 会不会漏掉？</p>
 
 <details class="answer"><summary>参考答案</summary><div class="answer-body"><p><strong>能识别的最短按下时间</strong>：需要相隔 10ms 的 2 次采样都读到低。第一次采样可能在按下后 0<del>10ms 内，第二次在 10ms 后，所以按下持续约 <strong>10ms</strong> 就能被确认（从按下到确认的延迟是 10</del>20ms）。要保证盖住 20ms 的抖动，需要连续 3 次（稳定 20ms）或加大采样周期。</p>
 <p><strong>50ms 快速点按</strong>：50ms 内会有 5 次采样，足够凑满 2 次连续低电平，<strong>不会漏</strong>。</p>

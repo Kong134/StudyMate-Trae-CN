@@ -229,7 +229,7 @@ uint32_t App_BitField(uint32_t reg, uint32_t val)
 ### 3.1 上电到 main 发生了什么
 
 1. 复位，CPU 从 **0x08000000** 读**初始 MSP**（栈顶地址），从 **0x08000004** 读**复位向量**（Reset_Handler 地址）。
-2. `Reset_Handler` 调用 `SystemInit()`：配时钟（HSE→PLL→72MHz）。
+2. `Reset_Handler` 调用 `SystemInit()`：设向量表、复位 RCC（标准库模板里顺带把时钟配到 HSE→PLL→72MHz；CubeMX 的 HAL 工程只复位到 HSI，72MHz 由 `main()` 里的 `SystemClock_Config()` 配）。
 3. 把 `.data` 段从 Flash 拷贝到 RAM，把 `.bss` 段清零。
 4. 调用 `__libc_init_array()`（C++ 全局构造、`__attribute__((constructor))`）。
 5. 进入 `main()`。
@@ -373,7 +373,7 @@ F1 的栈从 `_estack`（20KB SRAM 的顶 `0x20005000`）**向下增长**，`_es
 | `0x08000004` | **Reset_Handler** 地址（奇数，bit0=1 表示 Thumb） | 启动文件 `startup_stm32f103xb.s` |
 | `0x08000008` 起 | NMI、HardFault、…… 各中断向量 | 同上 |
 
-`Reset_Handler` 干四件事：`SystemInit()`（设 `SCB->VTOR`、配时钟）→ 把 `.data` 的初值从 Flash（`_sidata`）拷到 RAM（`_sdata`~`_edata`）→ 把 `.bss`（`_sbss`~`_ebss`）清零 → `__libc_init_array()` → `main()`。
+`Reset_Handler` 干四件事：`SystemInit()`（设 `SCB->VTOR`、复位 RCC；标准库模板还会把主频配到 72MHz，HAL 工程则由 `main()` 里的 `SystemClock_Config()` 配）→ 把 `.data` 的初值从 Flash（`_sidata`）拷到 RAM（`_sdata`~`_edata`）→ 把 `.bss`（`_sbss`~`_ebss`）清零 → `__libc_init_array()` → `main()`。
 
 F1 上 `0x00000000` 是被**别名**到启动区域的：`BOOT0=0` 时别名到 Flash，所以"从 0x08000000 启动"和"从 0 启动"其实是同一块存储。
 

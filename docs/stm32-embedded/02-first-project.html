@@ -660,8 +660,8 @@ void MX_GPIO_Init(void)
   /* ① 先开 GPIOC 的时钟——顺序不是仪式，是必须 */
   __HAL_RCC_GPIOC_CLK_ENABLE();
 
-  /* ② 先把 PC13 置高（灭灯），避免初始化过程中灯闪一下 */
-  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
+  /* ② 先按你选的电平写一次 ODR（这里选的是 Low，所以写 RESET＝亮） */
+  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_RESET);
 
   /* ③ 选引脚、定模式 */
   GPIO_InitStruct.Pin   = GPIO_PIN_13;             /* PC13 */
@@ -687,7 +687,7 @@ void MX_GPIO_Init(void)
 <p><code>__HAL_RCC_GPIOC_CLK_ENABLE()</code> 展开后是往 <code>RCC-&gt;APB2ENR</code> 的第 4 位写 1。这一步在标准库里叫 <code>RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOC, ENABLE)</code>——名字不同，做的事完全一样。</p>
 <p><strong>排查口诀</strong>：外设没反应，先查三件事——时钟开了吗？引脚复用对吗？模式配对吗？</p>
 </section>
-<p>第 ② 行 <code>WritePin(..., GPIO_PIN_SET)</code> 是把 PC13 先置<strong>高</strong>（灭灯）。注意这和我们在 CubeMX 里选的 <code>Low</code> 有出入——CubeMX 生成的顺序是&quot;先按你选的电平写一次，再跑 <code>HAL_GPIO_Init</code>&quot;。不同版本生成顺序略有差异，只要最终状态符合预期就行，不必纠结。</p>
+<p>第 ② 行是 CubeMX 按你在 3.5 里选的 <code>GPIO output level</code> 生成的：选 <strong>Low</strong> 就写 <code>GPIO_PIN_RESET</code>（上电即亮），选 <strong>High</strong> 就写 <code>GPIO_PIN_SET</code>（上电先灭）。它总是&quot;先写 ODR、再跑 <code>HAL_GPIO_Init</code>&quot;，所以最终电平一定等于你配置的值；如果你看到的是 SET，回去检查一下配置是不是选成了 High。</p>
 <p>为什么不能把 ① 挪到后面：<code>HAL_GPIO_Init()</code> 最后是往 <code>GPIOC-&gt;CRH</code> 写值。GPIOC 时钟没开时，这几次写会被总线<strong>直接丢弃，不报错</strong>。挪错的后果就是&quot;编译过、下载成功、灯永远不亮&quot;，和第 6 节排障表里那条&quot;烧写成功但灯不亮&quot;长得一模一样。</p>
 <p>为什么不用寄存器直接配：等效写法是往 <code>GPIOC-&gt;CRH</code> 的 bit20~23 写 <code>0b0010</code>（输出、2MHz、推挽）。能省一次函数调用，但五个字段被压进一个 32 位寄存器的某 4 位里，改一个参数要重新数位宽；而且 pin8 是 CRL/CRH 的分界，很容易算错端口。HAL 的代价只是每次初始化多几十个周期，换来的是&quot;哪一行改了什么&quot;一眼可见。</p>
 <p>哪些没写：<strong>PA13/PA14 的 SWD 配置不在这个函数里</strong>，它在 <code>Core/Src/stm32f1xx_hal_msp.c</code> 的 <code>HAL_MspInit()</code> 中，由 CubeMX 按 SYS 的 <code>Serial Wire</code> 选项生成——那段代码打开 AFIO 时钟、关掉 JTAG 只留 SWD。两个脚虽然也是 GPIO，但它们是调试口，逻辑上不属于&quot;应用外设&quot;。</p>
@@ -811,8 +811,8 @@ void Error_Handler(void)
 <td><code>GPIOC-&gt;CRH</code></td>
 </tr>
 <tr>
-<td><code>MX_GPIO_Init()</code> → <code>HAL_GPIO_WritePin(..., SET)</code></td>
-<td>BSRR 低 16 位写 bit13</td>
+<td><code>MX_GPIO_Init()</code> → <code>HAL_GPIO_WritePin(..., RESET)</code></td>
+<td>BSRR 高 16 位写 bit13</td>
 <td><code>GPIOC-&gt;BSRR</code></td>
 </tr>
 <tr>
@@ -1206,7 +1206,7 @@ void App_Led_Task(void);              /* 主循环反复调用，跑完一轮约
 </code></pre>
 <p>二、驱动 / 初始化 .c</p>
 <p><strong>文件：<code>Core/Src/gpio.c</code></strong></p>
-<pre><code class="language-c">/* Core/Src/gpio.c —— CubeMX 按&quot;PC13 = GPIO_Output、Low、Push Pull、Low speed&quot;生成 */
+<pre><code class="language-c">/* Core/Src/gpio.c —— CubeMX 按&quot;PC13 = GPIO_Output、High、Push Pull、Low speed&quot;生成 */
 #include &quot;gpio.h&quot;
 
 void MX_GPIO_Init(void)

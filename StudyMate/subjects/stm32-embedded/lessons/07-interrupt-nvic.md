@@ -938,7 +938,7 @@ DWT->CTRL  |= DWT_CTRL_CYCCNTENA_Msk;             /* 0xE000_1000 的 bit0：开�
 
 - 做什么：启用 DWT 的 32 位周期计数器，每来一个 `HCLK` 加 1。
 - 寄存器：`CoreDebug->DEMCR`、`DWT->CYCCNT`、`DWT->CTRL`——全是内核私有寄存器，**不需要开任何 RCC 时钟**。
-- 为什么必须放在 `SystemClock_Config()` 之后：`CYCCNT` 每来一个 `HCLK` 加 1，而主频是由 `SystemClock_Config()` 定的（72MHz）；先把时钟配好再读，周期数换算成时间才对得上。这事和调试单元、`HAL_Init()` 无关——SWD 的 PA13/PA14 复位后默认就是调试功能，用户不需要配置；`HAL_Init()` 只做外设复位、SysTick 时基和 NVIC 优先级分组，**不改系统主频**。
+- 为什么必须放在 `SystemClock_Config()` 之后：`CYCCNT` 每来一个 `HCLK` 加 1，而主频是由 `SystemClock_Config()` 定的（72MHz）；先把时钟配好再读，周期数换算成时间才对得上。这事和调试单元、`HAL_Init()` 无关——SWD 的 PA13/PA14 复位后默认就是调试功能，用户不需要配置；`HAL_Init()` 只开 Flash 预取、配 SysTick 时基和 NVIC 优先级分组，**不改系统主频**。
 - 写错会怎样：只写 `DWT->CTRL` 忘了 `DEMCR` → `CYCCNT` 恒为 0，算出来的延迟永远是 0，看着像"中断零延迟"。
 
 ### 第 6 句：`Latency_Trigger()`

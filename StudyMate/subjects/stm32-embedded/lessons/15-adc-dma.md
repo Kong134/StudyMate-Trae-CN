@@ -243,7 +243,7 @@ $$1\text{ LSB} = \frac{3.3V}{4096} \approx 0.806mV$$
 
 **`HAL_ADC_Start_DMA` 的启动顺序（这是最容易搞错的地方）**：
 
-1. 见 `CR2.ADON` 是否为 1，不是就先上电 ADC；
+1. 先看 `CR2.ADON` 是否为 1，不是就先上电 ADC；
 2. 调 `HAL_DMA_Start_IT(&hdma_adc1, (uint32_t)&hadc1.Instance->DR, (uint32_t)buf, 次数)`：把 `CPAR` 设成 `DR` 地址、`CMAR` 设成数组地址、`CNDTR` 设成 2，然后 `CCR.EN = 1`；
 3. 把 `ADC1->CR2` 的 `DMA` 位置 1；
 4. 最后写 `CR2.SWSTART`（或置 `EXTTRIG` 后由外部触发）真正开始转换。

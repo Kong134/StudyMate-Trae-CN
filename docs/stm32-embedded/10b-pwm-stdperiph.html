@@ -647,7 +647,7 @@ RCC-&gt;APB2ENR |= (1 &lt;&lt; 2);    /* bit2 = GPIOAEN */
 </code></pre>
 <ul>
 <li><strong>TIM2 在 APB1、GPIOA 在 APB2</strong>，分属两条总线，必须开两次。只开 TIM2 不开 GPIOA：定时器跑得好好的，但引脚停在浮空输入，波形出不来（连万用表都量不到）。</li>
-<li>只开 GPIOA 不开 TIM2：可写 <code>CR1</code>/<code>ARR</code> 无效，<code>CNT</code> 一动不动，<code>CCR</code> 怎么改引脚都没反应。</li>
+<li>只开 GPIOA 不开 TIM2：写 <code>CR1</code>/<code>ARR</code> 无效，<code>CNT</code> 一动不动，<code>CCR</code> 怎么改引脚都没反应。</li>
 <li>两处都用 <code>|=</code>：同一寄存器里还开着别的外设。</li>
 </ul>
 <h3>第 3 句：<code>GPIO_Init</code> 配成复用推挽</h3>

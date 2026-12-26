@@ -342,7 +342,7 @@ Heap_Size   EQU  0x00000200    ; 512B 堆
 <li>选中 <code>Library</code> 组 → 加 3 个<strong>源文件</strong>：<code>stm32f10x_gpio.c</code>、<code>stm32f10x_rcc.c</code>、<code>misc.c</code>（第 2 课只用这三个就够）；</li>
 <li><code>User</code> 组加 <code>main.c</code>、<code>stm32f10x_it.c</code>；<code>System</code> 组加 <code>delay.c</code>；<code>Hardware</code> 组加 <code>led.c</code>；</li>
 <li><code>App</code> 组先空着，第 3 课建 <code>blink.c</code> 时再挂进去；</li>
-<li><strong><code>.h</code> 文件和 <code>.c</code> 一样都不挂进组</strong>——注意：<code>.h</code> 不挂，<code>.c</code> 必须挂。编译器靠 Include Paths 找 <code>.h</code>，第 4 节配；</li>
+<li><strong><code>.h</code> 文件不挂进组，<code>.c</code> 必须挂</strong>——编译器靠 Include Paths 找 <code>.h</code>，第 4 节配；</li>
 <li>OK。</li>
 </ul>
 

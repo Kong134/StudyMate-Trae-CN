@@ -1032,7 +1032,7 @@ void HAL_TIM_IRQHandler(TIM_HandleTypeDef *htim)
 <li>做什么：上电先把 LED 置成&quot;灭&quot;，让初始状态由代码定死。</li>
 <li>寄存器：<code>GPIOC-&gt;BSRR</code>。</li>
 <li>为什么单独一个函数：<code>MX_GPIO_Init()</code> 里虽然也写了一次，但那属于 CubeMX 生成的内容，重新生成可能变；放在 App 层是&quot;业务要求的初始状态&quot;。</li>
-<li>写错会怎样：不写 → <code>MX_GPIO_Init()</code> 把 PC13 配成推挽后 ODR=0，输出低（低电平点亮），上电先亮一下再进入 1 秒闪的节奏，容易误判成&quot;程序跑飞了&quot;。</li>
+<li>写错会怎样：不写 → 初始电平完全由 CubeMX 里 <code>GPIO output level</code> 决定；如果选的是 Low，上电先亮一下再进入 1 秒闪的节奏，容易误判成&quot;程序跑飞了&quot;。</li>
 </ul>
 <hr>
 
