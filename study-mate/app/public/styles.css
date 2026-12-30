@@ -408,11 +408,24 @@ details.answer p { font-size: 13px; line-height: 1.85; }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-/* ---------- 窄屏 / 侧栏视图 ---------- */
+/* ---------- 窄屏适配：始终保持「目录 + 正文 + 题目」三栏，极窄屏才折叠 ---------- */
 @media (max-width: 1180px) {
-  .sidepanel { width: 320px; }
+  .app { grid-template-columns: 48px 208px minmax(0, 1fr); }
+  .sidepanel { width: 312px; }
 }
 @media (max-width: 1000px) {
+  .app { grid-template-columns: 44px 188px minmax(0, 1fr); }
+  .sidepanel { width: 280px; }
+  .content-inner { padding: 32px 24px 70px; }
+}
+@media (max-width: 820px) {
+  .app { grid-template-columns: 44px 168px minmax(0, 1fr); }
+  .sidepanel { width: 236px; }
+  .content-inner { padding: 26px 16px 60px; }
+  .panel-body { padding: 14px 14px 18px; }
+  .panel-tabs { padding: 12px 14px; }
+}
+@media (max-width: 720px) {
   .app { grid-template-columns: 46px minmax(0, 1fr); }
   .explorer { display: none; }
   .workspace-body { flex-direction: column; }
